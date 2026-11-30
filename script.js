@@ -292,7 +292,7 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 3500);
         const geomParam = withGeometry ? '?overview=full&geometries=geojson' : '?overview=false';
-        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
+        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lon2}${geomParam}`;
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(timeoutId);
         if (res.ok) {
@@ -1814,12 +1814,12 @@ function createUnitHTML(unit) {
     `;
 }
 
+// --- FUNKCJA RENDERUJĄCA ZGŁOSZENIA (NAJNOWSZE NA GÓRZE) ---
 function renderEvents() {
     const tbody = document.getElementById('events-body');
     if(!tbody) return;
     tbody.innerHTML = '';
 
-    // Odwracamy tablicę events, aby najnowsze zgłoszenia były na samej górze
     [...events].reverse().forEach(ev => {
         const tr = document.createElement('tr');
         tr.className = (ev.status === 'ACTIVE' ? 'active-ev' : 'finished-ev') + (selectedEvIdForRadio === ev.id ? ' selected-ev' : '');
