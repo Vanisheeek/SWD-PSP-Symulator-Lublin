@@ -1453,9 +1453,7 @@ var RAW_PROFILES = [
             "gm. Jastków",
             51.32445232634477,
             22.429182260952583,
-            [
-                "ul. Widokowa"
-            ]
+            []
         ],
         [
             "Snopków",
