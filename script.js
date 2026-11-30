@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.39 (Lublin KM PSP - Robust OSRM & Fallback Routing)";
+const APP_VERSION = "SWDST 1.0 (Lublin KM PSP - Robust OSRM & Fallback Routing)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -272,6 +272,7 @@ function applyCountyProfile(countyId) {
     Object.keys(openRadioWindows).forEach(k => closeRadioWindow(k));
 
     loadSimulationState();
+    refreshSavedEventsNearestJRG();
     updateJrgSelectOptions();
     renderUnits(); renderEvents(); renderSelectedEventDetails();
 
@@ -364,14 +365,13 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
 }
 
 async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng = null) {
-    const firstUnitKey = Object.keys(unitExactLocations)[0];
-    const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
+    const unitLoc = unitExactLocations[unitName];
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
     const tCoords = (targetLat && targetLng) ? [targetLat, targetLng] : (gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter);
 
-    let kmRounded = 1.5;
-    let travelSec = 10;
+    let kmRounded = 999;
+    let travelSec = 999999;
     let routeCoords = null;
 
     if (unitLoc && tCoords) {
@@ -386,15 +386,35 @@ async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng
 }
 
 function getUnitProximity(unitName, city) {
-    const firstUnitKey = Object.keys(unitExactLocations)[0];
-    const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
+    const unitLoc = unitExactLocations[unitName];
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
     const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter;
 
-    const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.15 : 2.5;
+    const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.15 : 999;
     const kmRounded = Math.max(1.0, Math.round(dist * 10) / 10);
     return { sec: Math.max(5, Math.round(kmRounded * 20)), kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km` };
+}
+
+async function refreshSavedEventsNearestJRG() {
+    let changed = false;
+    for (const ev of events) {
+        if (!ev || !ev.city || !ev.street) continue;
+        const coords = await resolveExactCoordinates(ev.street, ev.city);
+        if (!coords) continue;
+        ev.lat = coords.lat;
+        ev.lng = coords.lng;
+        const nearest = findNearestJRGByCoordinates(coords.lat, coords.lng);
+        if (nearest && ev.jrg !== nearest.name) {
+            ev.jrg = nearest.name;
+            changed = true;
+        }
+    }
+    if (changed) {
+        renderEvents();
+        renderSelectedEventDetails();
+    }
+    saveSimulationState();
 }
 
 function generateDeparturePrepSeconds(unitName) {
@@ -434,6 +454,18 @@ function autoSelectJRGByCity(city) {
         const el = document.getElementById(id);
         if (el) el.value = bestJrg;
     });
+}
+
+// Dobiera JRG na podstawie współrzędnych konkretnego adresu, a nie środka miasta.
+function findNearestJRGByCoordinates(lat, lng) {
+    const profile = COUNTY_PROFILES[currentCountyId];
+    if (!profile || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    const ranked = (profile.jrgList || []).map(name => {
+        const loc = unitExactLocations[name];
+        if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng))) return null;
+        return { name, km: haversineKm(lat, lng, Number(loc.lat), Number(loc.lng)) };
+    }).filter(Boolean).sort((a, b) => a.km - b.km);
+    return ranked[0] || null;
 }
 
 const subtypesData = {
@@ -761,7 +793,7 @@ async function geocodeAllFireStationsExact() {
     if (stationsGeocoded) return;
     stationsGeocoded = true;
 
-    const cacheKey = `SWD_EXACT_STATIONS_${currentCountyId}_V8`;
+    const cacheKey = `SWD_EXACT_STATIONS_${currentCountyId}_V9`;
     try {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
@@ -855,8 +887,7 @@ function updateMapMarkers() {
     mapMarkersLayer.clearLayers();
 
     [...unitsPSP, ...unitsOSP].forEach(u => {
-        const firstKey = Object.keys(unitExactLocations)[0];
-        const loc = unitExactLocations[u.name] || unitExactLocations[firstKey];
+        const loc = unitExactLocations[u.name];
         if (!loc) return;
 
         const isPSP = u.name.includes("JRG") || u.name.includes("KP PSP") || u.name.includes("KM PSP");
@@ -887,7 +918,7 @@ function updateMapMarkers() {
 
         ev.vehicles.forEach(v => {
             if ((v.phase === 'TRAVEL' || v.phase === 'RETURN') && v.baseRouteSeconds > 0) {
-                const unitLoc = unitExactLocations[v.unitName] || Object.values(unitExactLocations)[0];
+                const unitLoc = unitExactLocations[v.unitName];
                 if (!unitLoc) return;
 
                 let progress = 0;
@@ -2109,20 +2140,19 @@ async function openDispatchModal() {
     
     if(!container) return;
     const targetCity = cityInput ? cityInput.value.trim() : "";
-    
+    const targetStreet = document.getElementById('inp-ev-street')?.value?.trim() || "";
     if(infoBar) {
-        infoBar.innerHTML = targetCity ? `📍 Najbliższe SiS (wg odległości geograficznej) dla: <span style="color:#b30000;">${targetCity}</span>` : `⚠️ Brak miejscowości`;
+        infoBar.innerHTML = targetCity ? `📍 Najbliższe SiS (według lokalizacji adresu) dla: <span style="color:#b30000;">${targetCity}${targetStreet ? ', ' + targetStreet : ''}</span>` : `⚠️ Brak miejscowości`;
     }
-
     if(modalDisp) modalDisp.style.display = 'flex';
-
     const allUnits = [...unitsPSP, ...unitsOSP].filter(u => u.vehicles.length > 0);
-    
-    const unitsWithProximity = allUnits.map(u => {
-        const prox = getUnitProximity(u.name, targetCity);
+    const targetCoords = targetStreet ? await resolveExactCoordinates(targetStreet, targetCity) : null;
+    const unitsWithProximity = await Promise.all(allUnits.map(async u => {
+        const prox = targetCoords
+            ? await getUnitProximityAsync(u.name, targetCity, targetCoords.lat, targetCoords.lng)
+            : getUnitProximity(u.name, targetCity);
         return { ...u, ...prox };
-    });
-
+    }));
     unitsWithProximity.sort((a, b) => a.sec - b.sec);
 
     container.innerHTML = '';
@@ -2229,6 +2259,8 @@ function saveEvent() {
     const streetVal = (streetInput && streetInput.value && !streetInput.value.includes('undefined')) ? streetInput.value.trim() : '';
 
     (async () => {
+        const resolvedAddress = streetVal ? await resolveExactCoordinates(streetVal, city) : null;
+        const nearestJrg = resolvedAddress ? findNearestJRGByCoordinates(resolvedAddress.lat, resolvedAddress.lng) : null;
         for (const sv of selectedVehicles) {
             if (!sv.phase) {
                 sv.phase = 'PREP';
@@ -2264,10 +2296,11 @@ function saveEvent() {
                 city: city,
                 region: regInput ? regInput.value : (locationsDatabase[city] || ''),
                 street: streetVal,
-                lat: fallback[0], lng: fallback[1],
+                lat: resolvedAddress ? resolvedAddress.lat : fallback[0],
+                lng: resolvedAddress ? resolvedAddress.lng : fallback[1],
                 desc: descVal, type: typeVal, subtype: subtypeVal,
                 remainingSeconds: calcDuration, firstArrived: false, radioReported: false, radioLogs: [],
-                jrg: jrgInput ? jrgInput.value : defJrg,
+                jrg: nearestJrg ? nearestJrg.name : (jrgInput ? jrgInput.value : defJrg),
                 services: { ...servicesState },
                 vehicles: [...selectedVehicles],
                 status: 'ACTIVE'
@@ -2279,6 +2312,8 @@ function saveEvent() {
             const ev = events.find(e => e.id === activeEditingId);
             if (ev) {
                 ev.city = city; ev.street = streetVal; ev.desc = descVal; ev.type = typeVal;
+                if (resolvedAddress) { ev.lat = resolvedAddress.lat; ev.lng = resolvedAddress.lng; }
+                if (nearestJrg) ev.jrg = nearestJrg.name;
                 ev.subtype = subtypeVal; ev.services = { ...servicesState }; ev.vehicles = [...selectedVehicles];
                 targetEventObj = ev;
             }
