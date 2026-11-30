@@ -1616,25 +1616,27 @@ async function simulateIncomingCPR() {
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
     
-    // Pobieranie miejscowości z profilu powiatu lubelskiego
-    const currentProfileTowns = (typeof activeProfile !== 'undefined' && activeProfile.towns && activeProfile.towns.length > 0) 
+    // Pobieramy absolutnie wszystkie miejscowości bezpośrednio z aktywnego profilu w profiles.js
+    const allTowns = (typeof activeProfile !== 'undefined' && activeProfile.towns && activeProfile.towns.length > 0) 
         ? activeProfile.towns 
         : [["Lublin", "Miasto Lublin", 51.2465, 22.5684, ["ul. Krakowskie Przedmieście", "ul. Narutowicza"]]];
 
-    const townEntry = currentProfileTowns[Math.floor(Math.random() * currentProfileTowns.length)];
-    const randomTown = townEntry[0]; 
+    const townEntry = allTowns[Math.floor(Math.random() * allTowns.length)];
+    const randomTown = townEntry[0]; // Nazwa wylosowanej miejscowości z Twojej listy
     
-    // Zabezpieczenie przed brakiem ulic w danej miejscowości
+    // Pobieramy ulice dla tej konkretnej miejscowości (indeks 4)
     let townStreets = townEntry[4];
+    
+    // Jeśli miejscowość nie ma zdefiniowanych ulic w tablicy (jej lista jest pusta []):
     if (!Array.isArray(townStreets) || townStreets.length === 0) {
-        townStreets = [`ul. Główna`, `ul. Polna`, `ul. Leśna`, `ul. Spokojna`];
+        townStreets = [`ul. Główna`, `ul. Polna`, `ul. Leśna`, `ul. Szkolna`];
     }
 
     const baseStreet = townStreets[Math.floor(Math.random() * townStreets.length)];
     const houseNum = Math.floor(Math.random() * 25) + 1;
     
-    // Składanie adresu bez błędu 'undefined'
-    const verifiedStreetAddress = baseStreet.startsWith("ul.") ? `${baseStreet} ${houseNum}` : `ul. ${baseStreet} ${houseNum}`;
+    // Składanie adresu (gwarancja braku 'undefined')
+    const verifiedStreetAddress = baseStreet.startsWith("ul.") || baseStreet.includes("-") ? `${baseStreet} ${houseNum}` : `ul. ${baseStreet} ${houseNum}`;
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
