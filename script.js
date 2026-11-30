@@ -1623,16 +1623,23 @@ async function simulateIncomingCPR() {
     const randomTown = townsList[Math.floor(Math.random() * townsList.length)] || "Lublin";
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
+    // Bezpieczne pobranie ulicy – jeśli tablica nie istnieje lub element to undefined, nie tworzymy śmieci
     const townStreets = realStreetsByTown[randomTown] || [];
-    const baseStreet = (townStreets.length > 0 && townStreets[Math.floor(Math.random() * townStreets.length)]) || "";
+    let baseStreet = "";
+    if (townStreets.length > 0) {
+        const rawS = townStreets[Math.floor(Math.random() * townStreets.length)];
+        if (rawS && !rawS.includes('undefined')) {
+            baseStreet = rawS;
+        }
+    }
     const houseNum = Math.floor(Math.random() * 25) + 1;
     
-    let cleanedBase = (baseStreet || "").replace(/undefined/gi, "").trim();
-    const verifiedStreetAddress = cleanedBase ? `${cleanedBase} ${houseNum}` : "";
+    // Składamy adres wyłącznie wtedy, gdy faktycznie mamy prawidłową nazwę ulicy
+    const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
-    safeSetElementText('cpr-street', verifiedStreetAddress.includes('undefined') ? '' : verifiedStreetAddress);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
     safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
     safeSetElementText('cpr-desc', "🤖 AI generuje unikalną treść formatki ze zgłoszenia...");
     
@@ -1642,7 +1649,7 @@ async function simulateIncomingCPR() {
     let generatedDesc = "";
     try {
         const aiPrompt = `Wygeneruj krótką, w 100% realistyczną i unikalną treść zgłoszenia od świadka dla operatora numeru 112 w Polsce.
-Typ zdarzenia: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe / Wypadek / Awaria'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress || randomTown}.
+Typ zdarzenia: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe / Wypadek / Awaria'}, miejscowość: ${randomTown}, adres: ${randomTown} ${verifiedStreetAddress}.
 Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12 słów.`;
         generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112), zapisujesz zgłoszenia od obywateli w systemie.", aiPrompt, false);
         generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
@@ -1664,7 +1671,7 @@ Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12
         const phrasesMZ = [
             "Samochód uderzył w przydrożne drzewo, kierowca zakleszczony", "Silny wiatr zerwał połowę dachu z budynku mieszkalnego",
             "Podejrzenie silnego wycieku gazu z instalacji w piwnicy", "Duże drzewo całkowicie zablokowało pas ruchu na drodze",
-            "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", "Konar drzewa zerwał linie energetyczne nad drogą",
+            "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", "Konar drzewo zerwał linie energetyczne nad drogą",
             "Kierowca uderzył w słup oświetleniowy, auto zablokowało przejazd", "Plama oleju napędowego na skrzyżowaniu na długości 200 metrów",
             "Zalana piwnica w budynku jednorodzinnym na wysokość 50 cm", "Osoba uwięziona w uszkodzonej windzie między piętrami",
             "Podejrzenie tlenku węgla w łazience, lokator z zawrotami głowy", "Usuwanie gniazda szerszeni przy wejściu do przedszkola",
@@ -1676,6 +1683,20 @@ Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12
         const arr = chosenType === 'P' ? phrasesP : phrasesMZ;
         generatedDesc = arr[Math.floor(Math.random() * arr.length)];
     }
+
+    const finalCaller = generateRandomPolishCaller();
+    currentCPRData = { id: newCprId, city: randomTown, street: verifiedStreetAddress, type: chosenType, subtype: generatedDesc, desc: generatedDesc, caller: finalCaller };
+
+    resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
+        if (coords && currentCPRData && currentCPRData.id === newCprId) { currentCPRData.lat = coords.lat; currentCPRData.lng = coords.lng; }
+    });
+
+    safeSetElementText('cpr-id', currentCPRData.id);
+    safeSetElementText('cpr-city', currentCPRData.city);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', currentCPRData.caller);
+    safeSetElementText('cpr-desc', currentCPRData.desc);
+}
 
     const finalCaller = generateRandomPolishCaller();
     currentCPRData = { id: newCprId, city: randomTown, street: verifiedStreetAddress, type: chosenType, subtype: generatedDesc, desc: generatedDesc, caller: finalCaller };
