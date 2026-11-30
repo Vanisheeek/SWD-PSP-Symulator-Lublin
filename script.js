@@ -102,7 +102,8 @@ function unpackProfile(raw) {
 
 // INICJALIZACJA PROFILU — LUBLIN JEST DOMYŚLNYM I JEDYNYM REJONEM
 
-{
+},
+  {
     "id": "lubelski",
     "name": "KM PSP Lublin / Powiat Lubelski",
     "radioCallsign": "Lublin 998",
