@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.36 (Lublin KM PSP - OSRM Road Geometry Routing)";
+const APP_VERSION = "SWDST 0.37 (Lublin KM PSP - OSRM Road Geometry Routing)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -78,7 +78,7 @@ async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
 
 // --- BEZPIECZNE FORMATOWANIE ADRESU (BEZ UNDEFINED) ---
 function getSafePlace(ev) {
-    if (!ev.street || ev.street.includes('undefined') || ev.street.trim() === '') {
+    if (!ev.street || ev.street.includes('undefined') || ev.street.trim() === '' || /^\d+$/.test(ev.street.trim())) {
         return ev.city;
     }
     return `${ev.city}, ${ev.street}`;
@@ -1623,14 +1623,16 @@ async function simulateIncomingCPR() {
     const randomTown = townsList[Math.floor(Math.random() * townsList.length)] || "Lublin";
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
-    const townStreets = realStreetsByTown[randomTown] || ["ul. Krakovská", "ul. Lipowa"];
-    const baseStreet = townStreets[Math.floor(Math.random() * townStreets.length)];
+    const townStreets = realStreetsByTown[randomTown] || [];
+    const baseStreet = (townStreets.length > 0 && townStreets[Math.floor(Math.random() * townStreets.length)]) || "";
     const houseNum = Math.floor(Math.random() * 25) + 1;
-    const verifiedStreetAddress = `${baseStreet} ${houseNum}`;
+    
+    let cleanedBase = (baseStreet || "").replace(/undefined/gi, "").trim();
+    const verifiedStreetAddress = cleanedBase ? `${cleanedBase} ${houseNum}` : "";
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
-    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-street', verifiedStreetAddress.includes('undefined') ? '' : verifiedStreetAddress);
     safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
     safeSetElementText('cpr-desc', "🤖 AI generuje unikalną treść formatki ze zgłoszenia...");
     
@@ -1640,7 +1642,7 @@ async function simulateIncomingCPR() {
     let generatedDesc = "";
     try {
         const aiPrompt = `Wygeneruj krótką, w 100% realistyczną i unikalną treść zgłoszenia od świadka dla operatora numeru 112 w Polsce.
-Typ zdarzenia: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe / Wypadek / Awaria'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}.
+Typ zdarzenia: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe / Wypadek / Awaria'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress || randomTown}.
 Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12 słów.`;
         generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112), zapisujesz zgłoszenia od obywateli w systemie.", aiPrompt, false);
         generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
@@ -1684,7 +1686,7 @@ Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12
 
     safeSetElementText('cpr-id', currentCPRData.id);
     safeSetElementText('cpr-city', currentCPRData.city);
-    safeSetElementText('cpr-street', currentCPRData.street);
+    safeSetElementText('cpr-street', verifiedStreetAddress.includes('undefined') ? '' : verifiedStreetAddress);
     safeSetElementText('cpr-caller', currentCPRData.caller);
     safeSetElementText('cpr-desc', currentCPRData.desc);
 }
@@ -1728,7 +1730,7 @@ function acceptCPRToEvent() {
     if(inpRec) inpRec.value = 'CPR';
     if(inpCity) inpCity.value = currentCPRData.city;
     if(inpReg) inpReg.value = locationsDatabase[currentCPRData.city] || '';
-    if(inpStreet) inpStreet.value = currentCPRData.street;
+    if(inpStreet) inpStreet.value = currentCPRData.street.includes('undefined') ? '' : currentCPRData.street;
     
     let cleanDesc = (currentCPRData.desc || "").replace(/^(P|MZ|AF|CW|WG|BL|ZPR)\s*-\s*/i, "").trim();
     if (inpDesc) inpDesc.value = cleanDesc;
@@ -2014,7 +2016,7 @@ function openEditEventModal(id) {
     if(timeEl) timeEl.value = ev.time;
     if(cityEl) cityEl.value = ev.city;
     if(regEl) regEl.value = ev.region;
-    if(streetEl) streetEl.value = ev.street;
+    if(streetEl) streetEl.value = ev.street.includes('undefined') ? '' : ev.street;
     if(descEl) descEl.value = ev.desc;
     if(countEl) countEl.innerText = "Wybrano pojazdów: " + selectedVehicles.length;
 
@@ -2166,7 +2168,7 @@ function saveEvent() {
     if (typeVal === 'PZR' && !descVal) descVal = `Przekazanie na zabezpieczenie rejonu operacyjnego (${city})`;
 
     const streetInput = document.getElementById('inp-ev-street');
-    const streetVal = streetInput ? streetInput.value.trim() : '';
+    const streetVal = (streetInput && !streetInput.value.includes('undefined')) ? streetInput.value.trim() : '';
 
     (async () => {
         for (const sv of selectedVehicles) {
