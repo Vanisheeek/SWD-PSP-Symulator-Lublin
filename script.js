@@ -1616,13 +1616,20 @@ async function simulateIncomingCPR() {
     saveSimulationState();
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
-    const randomTown = townsList[Math.floor(Math.random() * townsList.length)] || "Lublin";
-    const chosenType = Math.random() < 0.5 ? "P" : "MZ";
+    
+    // --- TUTAJ WKLEJAMY NOWY KOD POBIERANIA Z PROFILU ---
+    const currentProfileTowns = (typeof activeProfile !== 'undefined' && activeProfile.towns && activeProfile.towns.length > 0) 
+        ? activeProfile.towns 
+        : [["Lublin", "Miasto Lublin", 51.2465, 22.5684, ["ul. Krakowskie Przedmieście", "ul. Narutowicza"]]];
 
-    const townStreets = realStreetsByTown[randomTown] || ["ul. Krakovská", "ul. Warszawska"];
+    const townEntry = currentProfileTowns[Math.floor(Math.random() * currentProfileTowns.length)];
+    const randomTown = townEntry[0]; 
+    const townStreets = townEntry[4] && townEntry[4].length > 0 ? townEntry[4] : ["ul. Główna", "ul. Lubelska"];
+
     const baseStreet = townStreets[Math.floor(Math.random() * townStreets.length)];
     const houseNum = Math.floor(Math.random() * 25) + 1;
     const verifiedStreetAddress = `${baseStreet} ${houseNum}`;
+    // ----------------------------------------------------
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
