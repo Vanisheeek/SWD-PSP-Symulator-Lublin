@@ -1736,6 +1736,7 @@ async function simulateIncomingCPR() {
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
     
+    // 1. Inteligentne losowanie miejscowości (nacisk na główne ośrodki miejskie)
     const allTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
     const urbanNames = ["Lublin", "Bełżyce", "Bychawa"];
     const urbanTowns = allTowns.filter(t => urbanNames.some(u => t.toLowerCase().includes(u.toLowerCase())));
@@ -1750,8 +1751,12 @@ async function simulateIncomingCPR() {
         randomTown = allTowns[Math.floor(Math.random() * allTowns.length)];
     }
 
+    // 2. Losowanie typu zdarzenia (P - Pożar / MZ - Miejscowe Zagrożenie) oraz podkategorii
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
+    const availableSubtypes = (typeof subtypesData !== 'undefined' && subtypesData[chosenType]) ? subtypesData[chosenType] : ["Inne"];
+    const chosenSubtype = availableSubtypes[Math.floor(Math.random() * availableSubtypes.length)];
 
+    // 3. Losowanie ulicy dla danej miejscowości
     const streetsObj = (typeof realStreetsByTown !== 'undefined') ? realStreetsByTown : {};
     const townStreets = streetsObj[randomTown] || [];
     let baseStreet = "";
@@ -1761,6 +1766,52 @@ async function simulateIncomingCPR() {
             baseStreet = rawS.trim();
         }
     }
+    const houseNum = Math.floor(Math.random() * 25) + 1;
+    const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
+
+    // 4. Podstawienie danych do modalu CPR w interfejsie
+    safeSetElementText('cpr-id', newCprId);
+    safeSetElementText('cpr-city', randomTown);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
+    safeSetElementText('cpr-desc', `[${chosenSubtype}] Generowanie treści zgłoszenia...`);
+    
+    const cprModal = document.getElementById('cpr-modal');
+    if (cprModal) cprModal.style.display = 'flex';
+
+    let generatedDesc = chosenSubtype;
+    try {
+        const aiPrompt = `Opisz krótko zgłoszenie dla operatora 112 w Polsce pasujące do kategorii: "${chosenSubtype}", miejscowość: ${randomTown}. Maksymalnie 10 słów, bez cudzysłowów.`;
+        generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112).", aiPrompt, false);
+        generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
+    } catch (e) {}
+
+    const finalCaller = generateRandomPolishCaller();
+
+    // 5. Zapisanie pełnego obiektu zgłoszenia z flagami
+    currentCPRData = { 
+        id: newCprId, 
+        city: randomTown, 
+        street: verifiedStreetAddress, 
+        type: chosenType, 
+        subtype: chosenSubtype, 
+        desc: generatedDesc, 
+        caller: finalCaller 
+    };
+
+    resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
+        if (coords && currentCPRData && currentCPRData.id === newCprId) { 
+            currentCPRData.lat = coords.lat; 
+            currentCPRData.lng = coords.lng; 
+        }
+    });
+
+    safeSetElementText('cpr-id', currentCPRData.id);
+    safeSetElementText('cpr-city', currentCPRData.city);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', currentCPRData.caller);
+    safeSetElementText('cpr-desc', currentCPRData.desc);
+}
     const houseNum = Math.floor(Math.random() * 25) + 1;
     const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
