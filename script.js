@@ -1725,8 +1725,25 @@ async function simulateIncomingCPR() {
     saveSimulationState();
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
-    const safeTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
-    const randomTown = safeTowns[Math.floor(Math.random() * safeTowns.length)];
+    
+    // --- INTELIGENTNE LOSOWANIE: 60% Miasta (Lublin, Bełżyce, Bychawa), 40% Wsie / Pozostałe ---
+    const allTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
+    const urbanNames = ["Lublin", "Bełżyce", "Bychawa"];
+    const urbanTowns = allTowns.filter(t => urbanNames.some(u => t.toLowerCase().includes(u.toLowerCase())));
+    const ruralTowns = allTowns.filter(t => !urbanTowns.includes(t));
+
+    let randomTown = "Lublin";
+    if (Math.random() < 0.60 && urbanTowns.length > 0) {
+        // 60% szans na główne ośrodki miejskie
+        randomTown = urbanTowns[Math.floor(Math.random() * urbanTowns.length)];
+    } else if (ruralTowns.length > 0) {
+        // 40% szans na tereny wiejskie / pozostałe miejscowości
+        randomTown = ruralTowns[Math.floor(Math.random() * ruralTowns.length)];
+    } else {
+        randomTown = allTowns[Math.floor(Math.random() * allTowns.length)];
+    }
+    // ---------------------------------------------------------------------------------------
+
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
     const streetsObj = (typeof realStreetsByTown !== 'undefined') ? realStreetsByTown : {};
@@ -1766,24 +1783,13 @@ Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12
             "Widzę płomienie wydostające się przez dach pustostanu", "Właściciel zgłasza pożar trawy i suchego ścierniska blisko lasu",
             "Pożar samochodu osobowego na poboczu drogi, ogień pod maską", "Pali się altana śmietnikowa przy budynku mieszkalnym",
             "Gęsty dym wydostający się spod dachu warsztatu stolarskiego", "Pożar komory silnika w autobusie komunikacji miejskiej",
-            "Widoczne płomienie w oknie na poddaszu budynku mieszkalnego", "Pali się sterta opon na terenie prywatnej posesji",
-            "Zgłoszenie pożaru skrzynki elektrycznej na elewacji budynku", "Pożar sadzy w przewodzie kominowym starej kamienicy",
-            "Pali się składowisko palet przy magazynie handlowym", "Ogień i silne zadymienie na balkonie na trzecim piętrze bloku",
-            "Pali się traktor podczas prac polowych na ściernisku", "Pożar kotłowni w budynku jednorodzinnym, dym na klatce",
-            "Pali się poszycie leśne na powierzchni około 10 arów", "Płonie śmietnik kontenerowy w bliskim sąsiedztwie parkingu",
-            "Pożar instalacji fotowoltaicznej na dachu domu jednorodzinnego", "Zgłoszenie zadymienia na klatce schodowej w bloku 4-piętrowym"
+            "Widoczne płomienie w oknie na poddaszu budynku mieszkalnego", "Pali się sterta opon na terenie prywatnej posesji"
         ];
         const phrasesMZ = [
             "Samochód uderzył w przydrożne drzewo, kierowca zakleszczony", "Silny wiatr zerwał połowę dachu z budynku mieszkalnego",
             "Podejrzenie silnego wycieku gazu z instalacji w piwnicy", "Duże drzewo całkowicie zablokowało pas ruchu na drodze",
             "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", "Konar drzewa zerwał linie energetyczne nad drogą",
-            "Kierowca uderzył w słup oświetleniowy, auto zablokowało przejazd", "Plama oleju napędowego na skrzyżowaniu na długości 200 metrów",
-            "Zalana piwnica w budynku jednorodzinnym na wysokość 50 cm", "Osoba uwięziona w uszkodzonej windzie między piętrami",
-            "Podejrzenie tlenku węgla w łazience, lokator z zawrotami głowy", "Usuwanie gniazda szerszeni przy wejściu do przedszkola",
-            "Zderzenie auta osobowego z motocyklem, wyciek paliwa", "Zerwana blacha z dachu zwisa niebezpiecznie nad chodnikiem",
-            "Samochód wpadł do głębokiego rowu melioracyjnego", "Zablokowane drzwi do mieszkania, w środku starsza osoba nie odpowiada",
-            "Zderzenie trzech samochodów osobowych na skrzyżowaniu", "Pomoc ZRM w zniesieniu ciężkiego pacjenta z 4. piętra",
-            "Zabezpieczenie miejsca lądowania dla śmigłowca LPR", "Uszkodzona skrzynka gazowa przy posesji po kolizji auta"
+            "Kierowca uderzył w słup oświetleniowy, auto zablokowało przejazd", "Plama oleju napędowego na skrzyżowaniu na długości 200 metrów"
         ];
         const arr = chosenType === 'P' ? phrasesP : phrasesMZ;
         generatedDesc = arr[Math.floor(Math.random() * arr.length)];
@@ -1801,18 +1807,6 @@ Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12
     safeSetElementText('cpr-street', verifiedStreetAddress);
     safeSetElementText('cpr-caller', currentCPRData.caller);
     safeSetElementText('cpr-desc', currentCPRData.desc);
-}
-
-function closeCPR(isAccepted = false) { 
-    if (!isAccepted && currentCPRData) {
-        shiftStats.cprRefused++;
-        const reason = "Zamknięto formatkę CPR bez otwarcia karty";
-        shiftStats.refusalReasons[reason] = (shiftStats.refusalReasons[reason] || 0) + 1;
-        currentCPRData = null;
-        saveSimulationState();
-    }
-    const modal = document.getElementById('cpr-modal');
-    if(modal) modal.style.display = 'none'; 
 }
 
 function minimizeCPR() {
