@@ -293,64 +293,12 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// --- ROBUST OSRM ROUTING Z AUTOMATYCZNYM FALLBACKEM ---
-async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
-    try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2500); // Szybki timeout, żeby nie czekać
-        const geomParam = withGeometry ? '?overview=full&geometries=geojson' : '?overview=false';
-        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
-        const res = await fetch(url, { signal: controller.signal });
-        clearTimeout(timeoutId);
-        if (res.ok) {
-            const data = await res.json();
-            if (data.routes && data.routes.length > 0) {
-                const route = data.routes[0];
-                if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
-                    let coordinates = null;
-                    if (withGeometry && route.geometry && route.geometry.coordinates) {
-                        coordinates = route.geometry.coordinates.map(c => [c[1], c[0]]);
-                    }
-                    return {
-                        distanceKm: route.distance / 1000,
-                        durationSec: route.duration,
-                        coordinates: coordinates
-                    };
-                }
-            }
-        }
-    } catch (e) {}
-
-    // AUTOMATYCZNY FALLBACK: Jeśli OSRM niedostępny, wyliczamy trasę geometrycznie na bazie Haversine
-    const fallbackDist = haversineKm(lat1, lon1, lat2, lon2) * 1.25;
-    const kmRounded = Math.max(1.0, Math.round(fallbackDist * 10) / 10);
-    const travelSec = Math.max(10, Math.round(kmRounded * 45));
-    
-    let fallbackCoords = null;
-    if (withGeometry) {
-        // Generujemy płynną linię przelotową z punktu A do B
-        fallbackCoords = [];
-        const steps = 10;
-        for (let i = 0; i <= steps; i++) {
-            const f = i / steps;
-            fallbackCoords.push([lat1 + (lat2 - lat1) * f, lon1 + (lon2 - lon1) * f]);
-        }
-    }
-
-    return {
-        distanceKm: kmRounded,
-        durationSec: travelSec,
-        coordinates: fallbackCoords
-    };
-}
-
-// --- ROBUST OSRM ROUTING Z SZYBSZYM DOJAZDEM UPRZYWILEJOWANYM ---
+// --- ROBUST OSRM ROUTING Z SZYBSZYM DOJAZDEM UPRZYWILEJOWANYM I AUTOMATYCZNYM FALLBACKEM ---
 async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
     const straightLineKm = haversineKm(lat1, lon1, lat2, lon2);
     if (straightLineKm > 150) {
         const fallbackDist = straightLineKm * 1.15;
         const kmRounded = Math.max(1.0, Math.round(fallbackDist * 10) / 10);
-        // Zmniejszony przelicznik czasu (szybszy dojazd uprzywilejowany)
         const travelSec = Math.max(5, Math.round(kmRounded * 20));
         
         let fallbackCoords = null;
@@ -386,7 +334,6 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
                     }
                     return {
                         distanceKm: distKm,
-                        // Mnożnik 0.4 oznacza, że pojazd jedzie ponad 2x szybciej niż standardowy ruch drogowy
                         durationSec: Math.max(5, route.duration * 0.4),
                         coordinates: coordinates
                     };
@@ -397,7 +344,7 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
 
     const fallbackDist = straightLineKm * 1.15;
     const kmRounded = Math.max(1.0, Math.round(fallbackDist * 10) / 10);
-    const travelSec = Math.max(5, Math.round(kmRounded * 20)); // ok. 20 sek na 1 km w trybie alarmowym
+    const travelSec = Math.max(5, Math.round(kmRounded * 20));
     
     let fallbackCoords = null;
     if (withGeometry) {
@@ -431,7 +378,7 @@ async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng
         const roadRoute = await getRoadRouting(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1], true);
         if (roadRoute && !isNaN(roadRoute.durationSec) && roadRoute.durationSec > 0) {
             kmRounded = Math.max(1.0, Math.round(roadRoute.distanceKm * 10) / 10);
-            travelSec = Math.max(5, Math.round(roadRoute.durationSec)); // Bierzemy wyliczony szybki czas
+            travelSec = Math.max(5, Math.round(roadRoute.durationSec));
             routeCoords = roadRoute.coordinates;
         }
     }
@@ -450,28 +397,16 @@ function getUnitProximity(unitName, city) {
     return { sec: Math.max(5, Math.round(kmRounded * 20)), kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km` };
 }
 
-function getUnitProximity(unitName, city) {
-    const firstUnitKey = Object.keys(unitExactLocations)[0];
-    const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
-    const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
-    const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
-    const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter;
-
-    const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.25 : 2.5;
-    const kmRounded = Math.max(1.2, Math.round(dist * 10) / 10);
-    return { sec: Math.max(10, Math.round(kmRounded * 45)), kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km` };
-}
-
 function generateDeparturePrepSeconds(unitName) {
     const isPSP = unitName.includes("JRG") || unitName.includes("KP PSP") || unitName.includes("KM PSP");
     const isKSRG = unitName.includes("KSRG");
     
     if (isPSP) {
-        return Math.floor(Math.random() * (13 - 3 + 1)) + 3; // 3 - 13 sekund dla PSP
+        return Math.floor(Math.random() * (13 - 3 + 1)) + 3;
     } else if (isKSRG) {
-        return Math.floor(Math.random() * (60 - 20 + 1)) + 20; // 20 - 60 sekund dla OSP KSRG
+        return Math.floor(Math.random() * (60 - 20 + 1)) + 20;
     } else {
-        return Math.floor(Math.random() * (90 - 40 + 1)) + 40; // 40 - 90 sekund dla OSP spoza KSRG
+        return Math.floor(Math.random() * (90 - 40 + 1)) + 40;
     }
 }
 
@@ -1734,7 +1669,6 @@ async function simulateIncomingCPR() {
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
     
-    // --- INTELIGENTNE LOSOWANIE: 60% Miasta (Lublin, Bełżyce, Bychawa), 40% Wsie / Pozostałe ---
     const allTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
     const urbanNames = ["Lublin", "Bełżyce", "Bychawa"];
     const urbanTowns = allTowns.filter(t => urbanNames.some(u => t.toLowerCase().includes(u.toLowerCase())));
@@ -1742,15 +1676,12 @@ async function simulateIncomingCPR() {
 
     let randomTown = "Lublin";
     if (Math.random() < 0.60 && urbanTowns.length > 0) {
-        // 60% szans na główne ośrodki miejskie
         randomTown = urbanTowns[Math.floor(Math.random() * urbanTowns.length)];
     } else if (ruralTowns.length > 0) {
-        // 40% szans na tereny wiejskie / pozostałe miejscowości
         randomTown = ruralTowns[Math.floor(Math.random() * ruralTowns.length)];
     } else {
         randomTown = allTowns[Math.floor(Math.random() * allTowns.length)];
     }
-    // ---------------------------------------------------------------------------------------
 
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
@@ -1764,7 +1695,6 @@ async function simulateIncomingCPR() {
         }
     }
     const houseNum = Math.floor(Math.random() * 25) + 1;
-    
     const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
     safeSetElementText('cpr-id', newCprId);
@@ -1791,51 +1721,12 @@ Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12
             "Widzę płomienie wydostające się przez dach pustostanu", "Właściciel zgłasza pożar trawy i suchego ścierniska blisko lasu",
             "Pożar samochodu osobowego na poboczu drogi, ogień pod maską", "Pali się altana śmietnikowa przy budynku mieszkalnym",
             "Gęsty dym wydostający się spod dachu warsztatu stolarskiego", "Pożar komory silnika w autobusie komunikacji miejskiej",
-            "Widoczne płomienie w oknie na poddaszu budynku mieszkalnego", "Pali się sterta opon na terenie prywatnej posesji", "Pożar podkładów kolejowych przy nieczynnej bocznicy torowej",
-            "Gęsty dym wydobywa się z szybu towarowego w markecie budowlanym",
-            "Pali się suszarnia zbóż na terenie gospodarstwa rolnego",
-            "Pożar kabiny ciągnika siodłowego na parkingu przy obwodnicy",
-            "Pali się drewniany mostek dla pieszych nad lokalną rzeką",
-            "Zgłoszenie pożaru stacji bazowej telefonii komórkowej na dachu",
-            "Pali się sterta gałęzi i zrębków drzewnych na skraju lasu",
-            "Pożar oleju w smażalni w lokalu gastronomicznym w centrum",
-            "Zadymienie w szybie wentylacyjnym szpitala, uruchomiony system SSP",
-            "Pali się pustostan po starej cegielni, widoczne iskry i ogień",
-            "Pożar przyczepy kempingowej na terenie posesji prywatnej",
-            "Pali się rozdzielnia średniego napięcia w zakładzie produkcyjnym",
-            "Zgłoszenie pożaru torfowiska na terenach podmokłych za wsią",
-            "Pali się ambona myśliwska na skraju kompleksu leśnego",
-            "Pożar kosiarki spalinowej i kanistra z paliwem w garażu",
-            "Pali się izolacja rur ciepłowniczych w wykopie przy ulicy",
-            "Zadymienie na klatce schodowej w kamienicy, pali się wózek dziecięcy",
-            "Pożar nagrzewnicy olejowej w hali namiotowej na placu budowy",
-            "Pali się trzcina nad brzegiem zalewu, silny wiatr rozdmuchuje ogień",
-            "Zgłoszenie pożaru agregatu prądotwórczego na zapleczu sklepu"
+            "Widoczne płomienie w oknie na poddaszu budynku mieszkalnego", "Pali się sterta opon na terenie prywatnej posesji", "Pożar podkładów kolejowych przy nieczynnej bocznicy torowej"
         ];
         const phrasesMZ = [
             "Samochód uderzył w przydrożne drzewo, kierowca zakleszczony", "Silny wiatr zerwał połowę dachu z budynku mieszkalnego",
             "Podejrzenie silnego wycieku gazu z instalacji w piwnicy", "Duże drzewo całkowicie zablokowało pas ruchu na drodze",
-            "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", "Konar drzewa zerwał linie energetyczne nad drogą",
-            "Kierowca uderzył w słup oświetleniowy, auto zablokowało przejazd", "Plama oleju napędowego na skrzyżowaniu na długości 200 metrów",
-            "Łódka wędkarska przewróciła się na środku stawu, dwie osoby w wodzie",
-            "Wyciek amoniaku z instalacji chłodniczej w zakładzie przetwórstwa",
-            "Krowa wpadła do głębokiego kanału melioracyjnego na pastwisku",
-            "Zawalenie się fragmentu starego muru oporowego na chodnik",
-            "Samochód dostawczy zaklinował się pod zbyt niskim wiaduktem kolejowym",
-            "Uszkodzona rura wodociągowa podmywa jezdnię, zapada się asfalt",
-            "Sarna zaplątała się w metalowe ogrodzenie ogródków działkowych",
-            "Podejrzenie podłożenia nieznanego pakunku na dworcu autobusowym",
-            "Silny podmuch wiatru przewrócił rusztowanie budowlane przy bloku",
-            "Osoba starsza zaklinowała się w wannie i nie może samodzielnie wstać",
-            "Wyciek kwasu z uszkodzonego akumulatora wózków widłowych w magazynie",
-            "Zerwana trakcja trolejbusowa leży na jezdni, wstrzymany ruch",
-            "Bocian ze złamanym skrzydłem chodzi po ruchliwej drodze krajowej",
-            "Zatkana studzienka burzowa powoduje zalanie skrzyżowania po ulewie",
-            "Pomoc Policji w oświetleniu miejsca wypadku ze skutkiem śmiertelnym",
-            "Ulatniający się gaz z rozszczelnionej butli turystycznej w piwnicy",
-            "Kierowca wjechał autem na schody prowadzące do przejścia podziemnego",
-            "Zagrożenie zawaleniem się starej drewnianej stodoły po wichurze",
-            "Zabezpieczenie miejsca znalezienia niewybuchu z czasów II wojny światowej"
+            "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", "Konar drzewa zerwał linie energetyczne nad drogą"
         ];
         const arr = chosenType === 'P' ? phrasesP : phrasesMZ;
         generatedDesc = arr[Math.floor(Math.random() * arr.length)];
@@ -1912,6 +1803,17 @@ function acceptCPRToEvent() {
     closeCPR(true);
     currentCPRData = null;
     saveSimulationState();
+}
+
+function closeCPR(accepted = false) {
+    if (!accepted && currentCPRData) {
+        shiftStats.cprRefused++;
+        const reason = prompt("Podaj powód odrzucenia/zamknięcia formatki CPR:", "Zgłoszenie niepotwierdzone / fałszywe") || "Inne";
+        shiftStats.refusalReasons[reason] = (shiftStats.refusalReasons[reason] || 0) + 1;
+        saveSimulationState();
+    }
+    const modal = document.getElementById('cpr-modal');
+    if(modal) modal.style.display = 'none';
 }
 
 function formatMMSS(sec) {
@@ -2207,13 +2109,11 @@ async function openDispatchModal() {
 
     const allUnits = [...unitsPSP, ...unitsOSP].filter(u => u.vehicles.length > 0);
     
-    // Błyskawiczne i niezawodne wyliczenie odległości oraz czasu na bazie linii prostej (Haversine + przelicznik drogowy)
     const unitsWithProximity = allUnits.map(u => {
         const prox = getUnitProximity(u.name, targetCity);
         return { ...u, ...prox };
     });
 
-    // Sortowanie od najbliższej do najdalszej
     unitsWithProximity.sort((a, b) => a.sec - b.sec);
 
     container.innerHTML = '';
