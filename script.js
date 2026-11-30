@@ -2795,3 +2795,161 @@ function scheduleNextAutoCPR() {
 startSimulationLoop();
 scheduleNextAutoCPR();
 renderUnits();
+
+
+// --- CLEAN OVERRIDES ---
+async function simulateIncomingCPR() {
+    try {
+        if (typeof audioCpr !== 'undefined' && audioCpr) {
+            audioCpr.currentTime = 0; 
+            audioCpr.play().catch(() => {});
+        }
+    } catch (e) {}
+
+    shiftStats.cprTotalGenerated++;
+    saveSimulationState();
+
+    const newCprId = `WCPR-2026-${cprCounter++}`;
+    
+    const allTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
+    const urbanNames = ["Lublin", "Bełżyce", "Bychawa"];
+    const urbanTowns = allTowns.filter(t => urbanNames.some(u => t.toLowerCase().includes(u.toLowerCase())));
+    const ruralTowns = allTowns.filter(t => !urbanTowns.includes(t));
+
+    let randomTown = "Lublin";
+    if (Math.random() < 0.60 && urbanTowns.length > 0) {
+        randomTown = urbanTowns[Math.floor(Math.random() * urbanTowns.length)];
+    } else if (ruralTowns.length > 0) {
+        randomTown = ruralTowns[Math.floor(Math.random() * ruralTowns.length)];
+    } else {
+        randomTown = allTowns[Math.floor(Math.random() * allTowns.length)];
+    }
+
+    const chosenType = Math.random() < 0.5 ? "P" : "MZ";
+    const availableSubtypes = (typeof subtypesData !== 'undefined' && subtypesData[chosenType]) ? subtypesData[chosenType] : ["Inne"];
+    const chosenSubtype = availableSubtypes[Math.floor(Math.random() * availableSubtypes.length)];
+
+    const streetsObj = (typeof realStreetsByTown !== 'undefined') ? realStreetsByTown : {};
+    const townStreets = streetsObj[randomTown] || [];
+    let baseStreet = "";
+    if (Array.isArray(townStreets) && townStreets.length > 0) {
+        const rawS = townStreets[Math.floor(Math.random() * townStreets.length)];
+        if (rawS && typeof rawS === 'string' && !rawS.includes('undefined')) {
+            baseStreet = rawS.trim();
+        }
+    }
+    const houseNum = Math.floor(Math.random() * 25) + 1;
+    const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
+
+    safeSetElementText('cpr-id', newCprId);
+    safeSetElementText('cpr-city', randomTown);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
+    safeSetElementText('cpr-desc', `[${chosenSubtype}] AI generuje treść zgłoszenia...`);
+    
+    const cprModal = document.getElementById('cpr-modal');
+    if (cprModal) cprModal.style.display = 'flex';
+
+    let generatedDesc = chosenSubtype;
+    try {
+        if (typeof callUniversalAI === 'function') {
+            const aiPrompt = `Wygeneruj krótką, realistyczną treść zgłoszenia od świadka dla numeru 112 w Polsce. Kategoria: "${chosenSubtype}", miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}. Zwróć TYLKO treść po polsku, bez cudzysłowów, max 12 słów.`;
+            generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112).", aiPrompt, false);
+            generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
+        }
+    } catch (e) {}
+
+    const finalCaller = generateRandomPolishCaller();
+
+    currentCPRData = { 
+        id: newCprId, 
+        city: randomTown, 
+        street: verifiedStreetAddress, 
+        type: chosenType, 
+        subtype: chosenSubtype, 
+        desc: generatedDesc, 
+        caller: finalCaller 
+    };
+
+    if (typeof resolveExactCoordinates === 'function') {
+        resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
+            if (coords && currentCPRData && currentCPRData.id === newCprId) { 
+                currentCPRData.lat = coords.lat; 
+                currentCPRData.lng = coords.lng; 
+            }
+        });
+    }
+
+    safeSetElementText('cpr-id', currentCPRData.id);
+    safeSetElementText('cpr-city', currentCPRData.city);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', currentCPRData.caller);
+    safeSetElementText('cpr-desc', currentCPRData.desc);
+}
+
+function acceptCPRToEvent() {
+    if (!currentCPRData) return;
+    shiftStats.cprAccepted++;
+    
+    if (typeof openNewEventModal === 'function') {
+        openNewEventModal();
+    }
+
+    const inpRec = document.getElementById('inp-ev-received');
+    const inpCity = document.getElementById('inp-ev-city');
+    const inpReg = document.getElementById('inp-ev-region');
+    const inpStreet = document.getElementById('inp-ev-street');
+    const inpDesc = document.getElementById('inp-ev-desc');
+    
+    if (inpRec) inpRec.value = 'CPR';
+    if (inpCity) inpCity.value = currentCPRData.city || '';
+    if (inpReg && typeof locationsDatabase !== 'undefined') {
+        inpReg.value = locationsDatabase[currentCPRData.city] || '';
+    }
+    
+    let cleanStreet = (currentCPRData.street || "").replace(/undefined/gi, "").trim();
+    if (inpStreet) inpStreet.value = cleanStreet;
+    if (inpDesc) inpDesc.value = currentCPRData.desc || '';
+
+    if (typeof autoSelectJRGByCity === 'function') {
+        autoSelectJRGByCity(currentCPRData.city);
+    }
+
+    if (currentCPRData.type) {
+        const targetTypeRadio = document.querySelector(`input[name="ev-type"][value="${currentCPRData.type}"]`);
+        if (targetTypeRadio) {
+            targetTypeRadio.checked = true;
+        }
+        if (typeof updateSubtypes === 'function') {
+            updateSubtypes(currentCPRData.type);
+        }
+    }
+
+    const subSel = document.getElementById('inp-ev-subtype');
+    if (subSel && currentCPRData.subtype) {
+        setTimeout(() => {
+            subSel.value = currentCPRData.subtype;
+        }, 50);
+    }
+
+    const rawCaller = currentCPRData.caller || "";
+    const namePart = rawCaller.split(' (tel.')[0] || "";
+    const phoneMatch = rawCaller.match(/tel\.\s*([0-9\-]+)/);
+    const callerParts = namePart.trim().split(' ');
+    const lastNameVal = callerParts.length > 1 ? callerParts.pop() : '';
+    const firstNameVal = callerParts.join(' ');
+
+    const nameInp = document.getElementById('inp-caller-name');
+    const surInp = document.getElementById('inp-caller-surname');
+    const phoneInp = document.getElementById('inp-caller-phone');
+    
+    if (nameInp) nameInp.value = firstNameVal;
+    if (surInp) surInp.value = lastNameVal;
+    if (phoneInp && phoneMatch) phoneInp.value = phoneMatch[1];
+
+    if (typeof closeCPR === 'function') {
+        closeCPR(true);
+    }
+    currentCPRData = null;
+    saveSimulationState();
+}
