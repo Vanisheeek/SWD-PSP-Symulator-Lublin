@@ -464,7 +464,15 @@ function getUnitProximity(unitName, city) {
 
 function generateDeparturePrepSeconds(unitName) {
     const isPSP = unitName.includes("JRG") || unitName.includes("KP PSP") || unitName.includes("KM PSP");
-    return isPSP ? (Math.floor(Math.random() * 5) + 1) : (Math.floor(Math.random() * 10) + 1);
+    const isKSRG = unitName.includes("KSRG");
+    
+    if (isPSP) {
+        return Math.floor(Math.random() * 5) + 1; // 1 - 5 sekund dla PSP
+    } else if (isKSRG) {
+        return Math.floor(Math.random() * (70 - 20 + 1)) + 20; // 20 - 70 sekund dla OSP KSRG
+    } else {
+        return Math.floor(Math.random() * (90 - 35 + 1)) + 35; // 35 - 90 sekund dla OSP spoza KSRG
+    }
 }
 
 function calculateActionDurationSeconds(desc, subtype, type) {
