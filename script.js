@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.39 (Lublin KM PSP - Robust OSRM & Fallback Routing)";
+const APP_VERSION = "SWDST 0.41 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -455,7 +455,7 @@ const subtypesData = {
         "P - Inne pożary", "P - Instytucje, obiekty użyteczności publicznej", "P - Obiekty gospodarcze i inne rolnicze",
         "P - Obiekty magazynowe, place składowe", "P - Obiekty mieszkalne", "P - Obiekty produkcyjne, instalacje technologiczne",
         "P - Śmietniska, wysypiska", "P - Środki transportu drogowego", "P - Środki transportu kolejowego",
-        "P - Środki transportu lotniczego", "P - Środki transportu wodnego", "P - Trawy, torfowiska, lasy, pola, stogi,"
+        "P - Środki transportu lotniczego", "P - Środki transportu wodnego", "P - Trawy, torfowiska, lasy, pola, stogi"
     ],
     "MZ": [
         "Inne MZ", "MZ - Atmosferyczne", "MZ - Budowlane", "MZ - Chemiczne", "MZ - Drogowe", "MZ - Kolejowe",
@@ -472,6 +472,97 @@ const subtypesData = {
     "PZR": []
 };
 
+const cprEventTemplates = {
+    P: [
+        { desc: "Pali się sadza w kominie, z komina lecą iskry na dach", subtype: "P - Inne pożary" },
+        { desc: "Mieszkaniec zgłasza gęsty czarny dym z budynku gospodarczego", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
+        { desc: "Widzę płomienie wydostające się przez dach pustostanu", subtype: "P - Obiekty mieszkalne" },
+        { desc: "Właściciel zgłasza pożar trawy i suchego ścierniska blisko lasu", subtype: "P - Trawy, torfowiska, lasy, pola, stogi" },
+        { desc: "Pożar samochodu osobowego na poboczu drogi, ogień pod maską", subtype: "P - Środki transportu drogowego" },
+        { desc: "Pali się altana śmietnikowa przy budynku mieszkalnym", subtype: "P - Śmietniska, wysypiska" },
+        { desc: "Gęsty dym wydostający się spod dachu warsztatu stolarskiego", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" },
+        { desc: "Pożar komory silnika w autobusie komunikacji miejskiej", subtype: "P - Środki transportu drogowego" },
+        { desc: "Widoczne płomienie w oknie na poddaszu budynku mieszkalnego", subtype: "P - Obiekty mieszkalne" },
+        { desc: "Pali się sterta opon na terenie prywatnej posesji", subtype: "P - Śmietniska, wysypiska" },
+        { desc: "Pożar podkładów kolejowych przy nieczynnej bocznicy torowej", subtype: "P - Środki transportu kolejowego" },
+        { desc: "Gęsty dym wydobywa się z szybu towarowego w markecie budowlanym", subtype: "P - Instytucje, obiekty użyteczności publicznej" },
+        { desc: "Pali się suszarnia zbóż na terenie gospodarstwa rolnego", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
+        { desc: "Pożar kabiny ciągnika siodłowego na parkingu przy obwodnicy", subtype: "P - Środki transportu drogowego" },
+        { desc: "Pali się drewniany mostek dla pieszych nad lokalną rzeką", subtype: "P - Inne pożary" },
+        { desc: "Zgłoszenie pożaru stacji bazowej telefonii komórkowej na dachu", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" },
+        { desc: "Pali się sterta gałęzi i zrębków drzewnych na skraju lasu", subtype: "P - Trawy, torfowiska, lasy, pola, stogi" },
+        { desc: "Pożar oleju w smażalni w lokalu gastronomicznym w centrum", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" },
+        { desc: "Zadymienie w szybie wentylacyjnym szpitala, uruchomiony system SSP", subtype: "P - Instytucje, obiekty użyteczności publicznej" },
+        { desc: "Pali się pustostan po starej cegielni, widoczne iskry i ogień", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
+        { desc: "Pożar przyczepy kempingowej na terenie posesji prywatnej", subtype: "P - Środki transportu drogowego" },
+        { desc: "Pali się rozdzielnia średniego napięcia w zakładzie produkcyjnym", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" },
+        { desc: "Zgłoszenie pożaru torfowiska na terenach podmokłych za wsią", subtype: "P - Trawy, torfowiska, lasy, pola, stogi" },
+        { desc: "Pali się ambona myśliwska na skraju kompleksu leśnego", subtype: "P - Trawy, torfowiska, lasy, pola, stogi" },
+        { desc: "Pożar kosiarki spalinowej i kanistra z paliwem w garażu", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
+        { desc: "Pali się izolacja rur ciepłowniczych w wykopie przy ulicy", subtype: "P - Inne pożary" },
+        { desc: "Zadymienie na klatce schodowej w kamienicy, pali się wózek dziecięcy", subtype: "P - Obiekty mieszkalne" },
+        { desc: "Pożar nagrzewnicy olejowej w hali namiotowej na placu budowy", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" },
+        { desc: "Pali się trzcina nad brzegiem zalewu, silny wiatr rozdmuchuje ogień", subtype: "P - Trawy, torfowiska, lasy, pola, stogi" },
+        { desc: "Zgłoszenie pożaru agregatu prądotwórczego na zapleczu sklepu", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" }
+    ],
+    MZ: [
+        { desc: "Samochód uderzył w przydrożne drzewo, kierowca zakleszczony", subtype: "MZ - Wypadek" },
+        { desc: "Silny wiatr zerwał połowę dachu z budynku mieszkalnego", subtype: "MZ - Atmosferyczne" },
+        { desc: "Podejrzenie silnego wycieku gazu z instalacji w piwnicy", subtype: "MZ - Chemiczne" },
+        { desc: "Duże drzewo całkowicie zablokowało pas ruchu na drodze", subtype: "MZ - Atmosferyczne" },
+        { desc: "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", subtype: "MZ - Wypadek" },
+        { desc: "Konar drzewa zerwał linie energetyczne nad drogą", subtype: "MZ - Atmosferyczne" },
+        { desc: "Kierowca uderzył w słup oświetleniowy, auto zablokowało przejazd", subtype: "MZ - Wypadek" },
+        { desc: "Plama oleju napędowego na skrzyżowaniu na długości 200 metrów", subtype: "MZ - Chemiczne" },
+        { desc: "Łódka wędkarska przewróciła się na środku stawu, dwie osoby w wodzie", subtype: "MZ - Wodne" },
+        { desc: "Wyciek amoniaku z instalacji chłodniczej w zakładzie przetwórstwa", subtype: "MZ - Chemiczne" },
+        { desc: "Krowa wpadła do głębokiego kanału melioracyjnego na pastwisku", subtype: "MZ - Zwierzęta" },
+        { desc: "Zawalenie się fragmentu starego muru oporowego na chodnik", subtype: "MZ - Budowlane" },
+        { desc: "Samochód dostawczy zaklinował się pod zbyt niskim wiaduktem kolejowym", subtype: "MZ - Drogowe" },
+        { desc: "Uszkodzona rura wodociągowa podmywa jezdnię, zapada się asfalt", subtype: "MZ - Budowlane" },
+        { desc: "Sarna zaplątała się w metalowe ogrodzenie ogródków działkowych", subtype: "MZ - Zwierzęta" },
+        { desc: "Podejrzenie podłożenia nieznanego pakunku na dworcu autobusowym", subtype: "MZ - Podejrzenie podłożenia ładunku" },
+        { desc: "Silny podmuch wiatru przewrócił rusztowanie budowlane przy bloku", subtype: "MZ - Atmosferyczne" },
+        { desc: "Osoba starsza zaklinowała się w wannie i nie może samodzielnie wstać", subtype: "MZ - Pomoc PRM" },
+        { desc: "Wyciek kwasu z uszkodzonego akumulatora wózków widłowych w magazynie", subtype: "MZ - Chemiczne" },
+        { desc: "Zerwana trakcja trolejbusowa leży na jezdni, wstrzymany ruch", subtype: "MZ - Drogowe" },
+        { desc: "Bocian ze złamanym skrzydłem chodzi po ruchliwej drodze krajowej", subtype: "MZ - Zwierzęta" },
+        { desc: "Zatkana studzienka burzowa powoduje zalanie skrzyżowania po ulewie", subtype: "MZ - Atmosferyczne" },
+        { desc: "Pomoc Policji w oświetleniu miejsca wypadku ze skutkiem śmiertelnym", subtype: "MZ - Pomoc Policji" },
+        { desc: "Ulatniający się gaz z rozszczelnionej butli turystycznej w piwnicy", subtype: "MZ - Chemiczne" },
+        { desc: "Kierowca wjechał autem na schody prowadzące do przejścia podziemnego", subtype: "MZ - Wypadek" },
+        { desc: "Zagrożenie zawaleniem się starej drewnianej stodoły po wichurze", subtype: "MZ - Budowlane" },
+        { desc: "Zabezpieczenie miejsca znalezienia niewybuchu z czasów II wojny światowej", subtype: "MZ - Pomoc Policji" }
+    ]
+};
+
+function inferIncidentClassification(description, fallbackType = 'P') {
+    const normalized = String(description || '').trim().toLocaleLowerCase('pl-PL');
+    for (const [type, templates] of Object.entries(cprEventTemplates)) {
+        const match = templates.find(item => item.desc.toLocaleLowerCase('pl-PL') === normalized);
+        if (match) return { type, subtype: match.subtype };
+    }
+
+    // Reguły dla dodatkowych opisów wpisanych ręcznie lub wygenerowanych przez AI.
+    if (/powalon(e|y|a|o) drzew|wiatrołom|drzew(o|a) na (drodze|jezdni)|konar(y)? na (drodze|jezdni)|wiatr|wichur|ulew|burz/i.test(normalized)) {
+        return { type: 'MZ', subtype: 'MZ - Atmosferyczne' };
+    }
+    if (/plam(a|ę) oleju|wyciek (oleju|paliwa|płynów|gazu|amoniaku|kwasu)|substancj(a|e) niebezpieczn|ulatnia(j|ją)c(y|e) się gaz/i.test(normalized)) {
+        return { type: 'MZ', subtype: 'MZ - Chemiczne' };
+    }
+    if (/kolizj(a|ę)|wypad(e|k)|zderzeni(e|a)|zakleszczon|samoch[oó]d.*(uderzy|wjecha)|kierowca.*uderzy/i.test(normalized)) {
+        return { type: 'MZ', subtype: 'MZ - Wypadek' };
+    }
+    if (/zwierz|sarna|bocian|krowa/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Zwierzęta' };
+    if (/zawali|zawaleni|mur oporow|zapada się asfalt/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Budowlane' };
+    if (/podejrzenie podłożenia|niewybuch|pakunk/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Podejrzenie podłożenia ładunku' };
+    if (/pomoc policji|policj/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Pomoc Policji' };
+    if (/zalani|podtopieni|wod(a|ę) w (piwnic|budynk)/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Atmosferyczne' };
+    if (/pożar|pali się|płonie|ogień|dym z komina|sadza w kominie|zapalił/i.test(normalized)) {
+        return { type: 'P', subtype: 'P - Inne pożary' };
+    }
+    return { type: fallbackType === 'MZ' ? 'MZ' : 'P', subtype: fallbackType === 'MZ' ? 'Inne MZ' : 'P - Inne pożary' };
+}
 function updateSubtypes(type) {
     const select = document.getElementById('inp-ev-subtype');
     const group = document.getElementById('subtype-group');
@@ -1735,83 +1826,23 @@ async function simulateIncomingCPR() {
     safeSetElementText('cpr-city', randomTown);
     safeSetElementText('cpr-street', verifiedStreetAddress);
     safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
-    safeSetElementText('cpr-desc', "🤖 AI generuje unikalną treść formatki ze zgłoszenia...");
+    safeSetElementText('cpr-desc', "📟 Przygotowywanie losowego zgłoszenia CPR...");
     
     const cprModal = document.getElementById('cpr-modal');
     if (cprModal) cprModal.style.display = 'flex';
 
-    let generatedDesc = "";
-    try {
-        const aiPrompt = `Wygeneruj krótką, w 100% realistyczną i unikalną treść zgłoszenia od świadka dla numeru 112 w Polsce.
-Typ: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}.
-Zwróć TYLKO treść po polsku, bez cudzysłowów, max 12 słów.`;
-        generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112).", aiPrompt, false);
-        generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
-    } catch (e) {}
-
-    if (!generatedDesc) {
-         const phrasesP = [
-            "Pali się sadza w kominie, z komina lecą iskry na dach", "Mieszkaniec zgłasza gęsty czarny dym z budynku gospodarczego",
-            "Widzę płomienie wydostające się przez dach pustostanu", "Właściciel zgłasza pożar trawy i suchego ścierniska blisko lasu",
-            "Pożar samochodu osobowego na poboczu drogi, ogień pod maską", "Pali się altana śmietnikowa przy budynku mieszkalnym",
-            "Gęsty dym wydostający się spod dachu warsztatu stolarskiego", "Pożar komory silnika w autobusie komunikacji miejskiej",
-            "Widoczne płomienie w oknie na poddaszu budynku mieszkalnego", "Pali się sterta opon na terenie prywatnej posesji", "Pożar podkładów kolejowych przy nieczynnej bocznicy torowej",
-            "Gęsty dym wydobywa się z szybu towarowego w markecie budowlanym",
-            "Pali się suszarnia zbóż na terenie gospodarstwa rolnego",
-            "Pożar kabiny ciągnika siodłowego na parkingu przy obwodnicy",
-            "Pali się drewniany mostek dla pieszych nad lokalną rzeką",
-            "Zgłoszenie pożaru stacji bazowej telefonii komórkowej na dachu",
-            "Pali się sterta gałęzi i zrębków drzewnych na skraju lasu",
-            "Pożar oleju w smażalni w lokalu gastronomicznym w centrum",
-            "Zadymienie w szybie wentylacyjnym szpitala, uruchomiony system SSP",
-            "Pali się pustostan po starej cegielni, widoczne iskry i ogień",
-            "Pożar przyczepy kempingowej na terenie posesji prywatnej",
-            "Pali się rozdzielnia średniego napięcia w zakładzie produkcyjnym",
-            "Zgłoszenie pożaru torfowiska na terenach podmokłych za wsią",
-            "Pali się ambona myśliwska na skraju kompleksu leśnego",
-            "Pożar kosiarki spalinowej i kanistra z paliwem w garażu",
-            "Pali się izolacja rur ciepłowniczych w wykopie przy ulicy",
-            "Zadymienie na klatce schodowej w kamienicy, pali się wózek dziecięcy",
-            "Pożar nagrzewnicy olejowej w hali namiotowej na placu budowy",
-            "Pali się trzcina nad brzegiem zalewu, silny wiatr rozdmuchuje ogień",
-            "Zgłoszenie pożaru agregatu prądotwórczego na zapleczu sklepu"
-        ];
-   const phrasesMZ = [
-            "Samochód uderzył w przydrożne drzewo, kierowca zakleszczony", "Silny wiatr zerwał połowę dachu z budynku mieszkalnego",
-            "Podejrzenie silnego wycieku gazu z instalacji w piwnicy", "Duże drzewo całkowicie zablokowało pas ruchu na drodze",
-            "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", "Konar drzewa zerwał linie energetyczne nad drogą",
-            "Kierowca uderzył w słup oświetleniowy, auto zablokowało przejazd", "Plama oleju napędowego na skrzyżowaniu na długości 200 metrów",
-            "Łódka wędkarska przewróciła się na środku stawu, dwie osoby w wodzie",
-            "Wyciek amoniaku z instalacji chłodniczej w zakładzie przetwórstwa",
-            "Krowa wpadła do głębokiego kanału melioracyjnego na pastwisku",
-            "Zawalenie się fragmentu starego muru oporowego na chodnik",
-            "Samochód dostawczy zaklinował się pod zbyt niskim wiaduktem kolejowym",
-            "Uszkodzona rura wodociągowa podmywa jezdnię, zapada się asfalt",
-            "Sarna zaplątała się w metalowe ogrodzenie ogródków działkowych",
-            "Podejrzenie podłożenia nieznanego pakunku na dworcu autobusowym",
-            "Silny podmuch wiatru przewrócił rusztowanie budowlane przy bloku",
-            "Osoba starsza zaklinowała się w wannie i nie może samodzielnie wstać",
-            "Wyciek kwasu z uszkodzonego akumulatora wózków widłowych w magazynie",
-            "Zerwana trakcja trolejbusowa leży na jezdni, wstrzymany ruch",
-            "Bocian ze złamanym skrzydłem chodzi po ruchliwej drodze krajowej",
-            "Zatkana studzienka burzowa powoduje zalanie skrzyżowania po ulewie",
-            "Pomoc Policji w oświetleniu miejsca wypadku ze skutkiem śmiertelnym",
-            "Ulatniający się gaz z rozszczelnionej butli turystycznej w piwnicy",
-            "Kierowca wjechał autem na schody prowadzące do przejścia podziemnego",
-            "Zagrożenie zawaleniem się starej drewnianej stodoły po wichurze",
-            "Zabezpieczenie miejsca znalezienia niewybuchu z czasów II wojny światowej"
-        ];
-        const arr = chosenType === 'P' ? phrasesP : phrasesMZ;
-        generatedDesc = arr[Math.floor(Math.random() * arr.length)];
-    }
+    const eventPool = cprEventTemplates[chosenType] || cprEventTemplates.P;
+    const selectedEvent = eventPool[Math.floor(Math.random() * eventPool.length)];
+    const generatedDesc = selectedEvent.desc;
 
     const finalCaller = generateRandomPolishCaller();
+    const incidentClassification = inferIncidentClassification(generatedDesc, chosenType);
     currentCPRData = { 
         id: newCprId, 
         city: randomTown, 
         street: verifiedStreetAddress, 
-        type: chosenType, 
-        subtype: generatedDesc, 
+        type: incidentClassification.type, 
+        subtype: incidentClassification.subtype, 
         desc: generatedDesc, 
         caller: finalCaller,
         jrg: nearestJrg // Zapisujemy najbliższe JRG
@@ -1863,9 +1894,15 @@ function acceptCPRToEvent() {
 
     autoSelectJRGByCity(currentCPRData.city);
 
-    const radioP = document.querySelector('input[name="ev-type"][value="P"]');
-    if (radioP) radioP.checked = true;
-    updateSubtypes('P');
+    // Zachowaj kategorię zgłoszenia CPR i dobierz właściwy podtyp.
+    const incidentClassification = inferIncidentClassification(currentCPRData.desc, currentCPRData.type);
+    currentCPRData.type = incidentClassification.type;
+    currentCPRData.subtype = incidentClassification.subtype;
+    const selectedTypeRadio = document.querySelector(`input[name="ev-type"][value="${incidentClassification.type}"]`);
+    if (selectedTypeRadio) selectedTypeRadio.checked = true;
+    updateSubtypes(incidentClassification.type);
+    const subtypeSelect = document.getElementById('inp-ev-subtype');
+    if (subtypeSelect) subtypeSelect.value = incidentClassification.subtype;
 
     const rawCaller = currentCPRData.caller || "";
     const namePart = rawCaller.split(' (tel.')[0] || "";
