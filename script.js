@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.35 (Dynamiczne Miejscowości i Ulice)";
+const APP_VERSION = "SWDST 0.35 (Lublin KM PSP - OSRM Road Geometry Routing)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -76,7 +76,7 @@ async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
     throw new Error("AI Offline");
 }
 
-// --- DEKOMPRESOR PROFILI ---
+// --- ZOPTYMALIZOWANY DEKOMPRESOR PROFILI POWIATÓW ---
 function unpackProfile(raw) {
     const locationsDatabase = {}, gpsCoords = {}, realStreetsByTown = {}, unitExactLocations = {};
     raw.towns.forEach(([tName, regionDesc, lat, lng, streets]) => {
@@ -95,12 +95,12 @@ function unpackProfile(raw) {
         id: raw.id, name: raw.name, radioCallsign: raw.radioCallsign, desc: raw.desc,
         voivodeship: raw.voivodeship, countyName: raw.countyName, mapCenter: raw.mapCenter,
         bbox: raw.bbox, jrgList: raw.jrgList, defaultTown: raw.defaultTown,
-        towns: raw.towns, // Zachowujemy pełną tablicę [name, region, lat, lng, streets]
         locationsDatabase, gpsCoords, realStreetsByTown, unitExactLocations,
         unitsPSP: mapUnitList(raw.psp), unitsOSP: mapUnitList(raw.osp)
     };
 }
 
+// INICJALIZACJA PROFILI DANYCH Z PLIKU profiles.js
 const COUNTY_PROFILES = {};
 if (typeof RAW_PROFILES !== 'undefined') {
     RAW_PROFILES.forEach(rp => { COUNTY_PROFILES[rp.id] = unpackProfile(rp); });
@@ -108,21 +108,21 @@ if (typeof RAW_PROFILES !== 'undefined') {
     console.error("Błąd: Plik profiles.js nie został załadowany przed script.js!");
 }
 
-let currentCountyId = "lubelski";
+// --- ZMIENNE AKTYWNEGO POWIATU I ZALOGOWANEGO UŻYTKOWNIKA ---
+let currentCountyId = "lublin";
 let currentCountyCallsign = "Lublin 998";
 let currentUserRank = "asp.";
 let currentUserName = "";
 
-let activeProfile = COUNTY_PROFILES.lubelski || null;
-let locationsDatabase = activeProfile ? { ...activeProfile.locationsDatabase } : {};
-let townsList = activeProfile ? Object.keys(activeProfile.locationsDatabase) : [];
-let realStreetsByTown = activeProfile ? { ...activeProfile.realStreetsByTown } : {};
-let gpsCoords = activeProfile ? { ...activeProfile.gpsCoords } : {};
-let unitExactLocations = activeProfile ? JSON.parse(JSON.stringify(activeProfile.unitExactLocations)) : {};
-let unitsPSP = activeProfile ? JSON.parse(JSON.stringify(activeProfile.unitsPSP)) : [];
-let unitsOSP = activeProfile ? JSON.parse(JSON.stringify(activeProfile.unitsOSP)) : [];
+let locationsDatabase = COUNTY_PROFILES.lublin ? { ...COUNTY_PROFILES.lublin.locationsDatabase } : {};
+let townsList = Object.keys(locationsDatabase);
+let realStreetsByTown = COUNTY_PROFILES.lublin ? { ...COUNTY_PROFILES.lublin.realStreetsByTown } : {};
+let gpsCoords = COUNTY_PROFILES.lublin ? { ...COUNTY_PROFILES.lublin.gpsCoords } : {};
+let unitExactLocations = COUNTY_PROFILES.lublin ? JSON.parse(JSON.stringify(COUNTY_PROFILES.lublin.unitExactLocations)) : {};
+let unitsPSP = COUNTY_PROFILES.lublin ? JSON.parse(JSON.stringify(COUNTY_PROFILES.lublin.unitsPSP)) : [];
+let unitsOSP = COUNTY_PROFILES.lublin ? JSON.parse(JSON.stringify(COUNTY_PROFILES.lublin.unitsOSP)) : [];
 
-function getStorageKeyForCounty(countyId) { return `SWDST_SAVED_SHIFT_STATE_${countyId}_V3`; }
+function getStorageKeyForCounty(countyId) { return `SWDST_SAVED_SHIFT_STATE_${countyId}_V2`; }
 
 function getFormattedOperatorName() {
     return (currentUserName && currentUserName.trim() !== "")
@@ -148,7 +148,7 @@ function updateJrgSelectOptions() {
     });
 }
 
-// --- EKRAN LOGOWANIA / WYBORU REJONU ---
+// --- EKRAN LOGOWANIA / INFORMACJA O REJONIE ---
 function ensureLauncherModalExists() {
     if (document.getElementById('modal-launcher')) return;
     const modal = document.createElement('div');
@@ -157,7 +157,7 @@ function ensureLauncherModalExists() {
     modal.style.cssText = 'display:flex; background:rgba(10, 36, 106, 0.45); z-index:12000;';
 
     const rawProf = (typeof RAW_PROFILES !== 'undefined') ? RAW_PROFILES : [];
-    const radiosHtml = rawProf.map((rp) => `
+    const radiosHtml = rawProf.map((rp, idx) => `
         <label style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1.5px solid #0a246a; background: ${rp.id === currentCountyId ? '#f0f5ff' : '#ffffff'}; cursor: pointer; border-radius: 3px;">
             <input type="radio" name="launcher-county" value="${rp.id}" ${rp.id === currentCountyId ? 'checked' : ''}>
             <div>
@@ -170,7 +170,7 @@ function ensureLauncherModalExists() {
     modal.innerHTML = `
         <div class="modal-window" style="width: 520px; background: #ece9d8; border: 2px solid #0a246a; box-shadow: 0 6px 25px rgba(0,0,0,0.6);">
             <div class="modal-header" style="background: linear-gradient(90deg, #0a246a, #1d4f91); color: #fff; padding: 6px 10px; font-size: 13px;">
-                <span>🚒 ${APP_VERSION} — Logowanie Dyspozytora SKKP</span>
+                <span>🚒 ${APP_VERSION} — Logowanie Dyspozytora KM PSP Lublin</span>
             </div>
             <div class="modal-body" style="padding: 12px; display: flex; flex-direction: column; gap: 10px;">
                 <div class="form-box" style="padding: 8px;">
@@ -227,7 +227,7 @@ function confirmLauncherLogin() {
 
     currentUserRank = selRank ? selRank.value : "asp.";
     currentUserName = inpUser ? inpUser.value.trim() : "";
-    const newCountyId = chosenCountyRadio ? chosenCountyRadio.value : "lubelski";
+    const newCountyId = chosenCountyRadio ? chosenCountyRadio.value : "lublin";
 
     localStorage.setItem('SWDST_USER_SESSION', JSON.stringify({
         rank: currentUserRank, username: currentUserName, countyId: newCountyId
@@ -241,19 +241,19 @@ function confirmLauncherLogin() {
 }
 
 function applyCountyProfile(countyId) {
-    activeProfile = COUNTY_PROFILES[countyId] || COUNTY_PROFILES.lubelski;
-    if (!activeProfile) return;
+    const profile = COUNTY_PROFILES[countyId] || COUNTY_PROFILES.lublin;
+    if (!profile) return;
     
-    currentCountyId = activeProfile.id;
-    currentCountyCallsign = activeProfile.radioCallsign;
+    currentCountyId = profile.id;
+    currentCountyCallsign = profile.radioCallsign;
 
-    locationsDatabase = { ...activeProfile.locationsDatabase };
+    locationsDatabase = { ...profile.locationsDatabase };
     townsList = Object.keys(locationsDatabase);
-    realStreetsByTown = { ...activeProfile.realStreetsByTown };
-    gpsCoords = { ...activeProfile.gpsCoords };
-    unitExactLocations = JSON.parse(JSON.stringify(activeProfile.unitExactLocations));
-    unitsPSP = JSON.parse(JSON.stringify(activeProfile.unitsPSP));
-    unitsOSP = JSON.parse(JSON.stringify(activeProfile.unitsOSP));
+    realStreetsByTown = { ...profile.realStreetsByTown };
+    gpsCoords = { ...profile.gpsCoords };
+    unitExactLocations = JSON.parse(JSON.stringify(profile.unitExactLocations));
+    unitsPSP = JSON.parse(JSON.stringify(profile.unitsPSP));
+    unitsOSP = JSON.parse(JSON.stringify(profile.unitsOSP));
 
     unitsOSP.forEach(u => {
         u.vehicles.forEach(v => { v.obsada = Math.floor(Math.random() * 4) + 3; });
@@ -269,13 +269,13 @@ function applyCountyProfile(countyId) {
     renderUnits(); renderEvents(); renderSelectedEventDetails();
 
     const mainHdr = document.querySelector('#main-radio-modal .main-radio-header span');
-    if (mainHdr) mainHdr.innerText = `📻 Główne Radio SKKP (${currentCountyCallsign})`;
+    if (mainHdr) mainHdr.innerText = `📻 Główne Radio SKKM (${currentCountyCallsign})`;
     updateMainRadioChat();
 
     stationsGeocoded = false;
     geocodeAllFireStationsExact();
     if (leafletMap) {
-        leafletMap.setView(activeProfile.mapCenter, 11);
+        leafletMap.setView(profile.mapCenter, 12);
         updateMapMarkers();
     }
 }
@@ -286,13 +286,13 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// --- SILNIK ROUTINGU OSRM ---
+// --- SILNIK ROUTINGU OSRM Z PEŁNĄ GEOMETRIĄ TRASY (DROGI) ---
 async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
     try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 3500);
         const geomParam = withGeometry ? '?overview=full&geometries=geojson' : '?overview=false';
-        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lon2}${geomParam}`;
+        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(timeoutId);
         if (res.ok) {
@@ -319,9 +319,9 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
 async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng = null) {
     const firstUnitKey = Object.keys(unitExactLocations)[0];
     const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
-    const defaultTown = activeProfile ? activeProfile.defaultTown : "Lublin";
+    const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
-    const tCoords = (targetLat && targetLng) ? [targetLat, targetLng] : (gpsCoords[targetTown] || activeProfile.mapCenter);
+    const tCoords = (targetLat && targetLng) ? [targetLat, targetLng] : (gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter);
 
     let kmRounded = 1.5;
     let travelSec = 10;
@@ -345,9 +345,9 @@ async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng
 function getUnitProximity(unitName, city) {
     const firstUnitKey = Object.keys(unitExactLocations)[0];
     const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
-    const defaultTown = activeProfile ? activeProfile.defaultTown : "Lublin";
+    const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
-    const tCoords = gpsCoords[targetTown] || activeProfile.mapCenter;
+    const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter;
 
     const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.25 : 2.5;
     const kmRounded = Math.max(1.2, Math.round(dist * 10) / 10);
@@ -369,8 +369,8 @@ function calculateActionDurationSeconds(desc, subtype, type) {
 }
 
 function autoSelectJRGByCity(city) {
-    if (!activeProfile) return;
-    const jrgList = activeProfile.jrgList;
+    if (!COUNTY_PROFILES[currentCountyId]) return;
+    const jrgList = COUNTY_PROFILES[currentCountyId].jrgList;
     let bestJrg = jrgList[0];
     if (jrgList.length > 1) {
         let bestSec = 999999;
@@ -430,6 +430,7 @@ let openRadioWindows = {}, mainRadioLogs = [], mainRadioModalEl = null;
 let simSpeed = 1, simIntervalId = null, autoCprTimeoutId = null;
 let shiftStats = { cprTotalGenerated: 0, cprAccepted: 0, cprRefused: 0, refusalReasons: {} };
 
+// --- MODUŁ ZAPISYWANIA I WCZYTYWANIA STANU SŁUŻBY ---
 function saveSimulationState() {
     try {
         const stateObj = {
@@ -580,7 +581,7 @@ function isVehicleInCombatAction(vehId) {
     });
 }
 
-// --- GŁÓWNE RADIO SKKP ---
+// --- GŁÓWNE RADIO OGÓLNOPOWIATOWE SKKM ---
 function ensureMainRadioWindow() {
     if (mainRadioModalEl) return mainRadioModalEl;
     const modal = document.createElement('div');
@@ -589,7 +590,7 @@ function ensureMainRadioWindow() {
     modal.innerHTML = `
         <div style="background: #c0c0c0; border: 2px solid #ffffff; border-right-color: #404040; border-bottom-color: #404040; box-shadow: 2px 2px 6px rgba(0,0,0,0.5); font-family: 'Segoe UI', Tahoma, sans-serif;">
             <div class="main-radio-header" style="background: linear-gradient(90deg, #800000, #b30000); color: #ffffff; padding: 4px 6px; font-weight: bold; font-size: 13px; display: flex; justify-content: space-between; align-items: center; cursor: move; user-select: none;">
-                <span>📻 Główne Radio SKKP (${currentCountyCallsign})</span>
+                <span>📻 Główne Radio SKKM (${currentCountyCallsign})</span>
                 <div style="display: flex; gap: 2px;">
                     <button style="background: #c0c0c0; border: 1px solid #fff; width: 18px; height: 16px; font-size: 10px; font-weight: bold; cursor: pointer; padding: 0;" onclick="minimizeMainRadio()">_</button>
                     <button style="background: #c0c0c0; border: 1px solid #fff; width: 18px; height: 16px; font-size: 10px; font-weight: bold; cursor: pointer; padding: 0;" onclick="closeMainRadio()">✕</button>
@@ -629,7 +630,7 @@ function minimizeMainRadio() {
     if (bar && !document.getElementById('min-main-radio')) {
         const item = document.createElement('div');
         item.className = 'minimized-item'; item.id = 'min-main-radio';
-        item.innerHTML = `📻 Główne Radio SKKP`;
+        item.innerHTML = `📻 Główne Radio SKKM`;
         item.onclick = () => openMainRadio();
         bar.appendChild(item);
     }
@@ -649,7 +650,7 @@ function updateMainRadioChat() {
     if (chat) {
         chat.innerHTML = mainRadioLogs.length > 0
             ? mainRadioLogs.join('')
-            : `<div style="color:#aaa; font-style:italic;">[System] Kanał główny SKKP (${currentCountyCallsign}) aktywny. Nasłuch statusów SiS...</div>`;
+            : `<div style="color:#aaa; font-style:italic;">[System] Kanał główny SKKM (${currentCountyCallsign}) aktywny. Nasłuch statusów SiS...</div>`;
         chat.scrollTop = chat.scrollHeight;
     }
 }
@@ -666,20 +667,21 @@ function sendMainRadioCustom() {
     inp.value = '';
 }
 
-// --- GEOKODER ---
+// --- GEOKODER ADRESÓW ---
 async function resolveExactCoordinates(streetAddress, townName) {
-    if (!activeProfile) return null;
-    const cleanTown = (townName || activeProfile.defaultTown).trim();
+    const profile = COUNTY_PROFILES[currentCountyId];
+    if (!profile) return null;
+    const cleanTown = (townName || profile.defaultTown).trim();
     let cleanedStreet = (streetAddress || "")
         .replace(/^(Przystanek Autobusowy|Kamienica|Blok mieszkalny|Hala Magazynowa|Tartak \/ Skład Drzewny)[,\s-]*/i, '')
         .split('/')[0].trim();
 
     const fullQuery = cleanedStreet
-        ? `${cleanedStreet}, ${cleanTown}, ${activeProfile.voivodeship}, Polska`
-        : `${cleanTown}, ${activeProfile.voivodeship}, Polska`;
+        ? `${cleanedStreet}, ${cleanTown}, ${profile.voivodeship}, Polska`
+        : `${cleanTown}, ${profile.voivodeship}, Polska`;
 
     try {
-        const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine=${encodeURIComponent(fullQuery)}&countryCode=POL&searchExtent=${activeProfile.bbox}&maxLocations=1`;
+        const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine=${encodeURIComponent(fullQuery)}&countryCode=POL&searchExtent=${profile.bbox}&maxLocations=1`;
         const res = await fetch(arcUrl);
         if (res.ok) {
             const data = await res.json();
@@ -692,7 +694,7 @@ async function resolveExactCoordinates(streetAddress, townName) {
 
     try {
         const streetNoPrefix = cleanedStreet.replace(/\b(ul\.|ulica|al\.|aleja|pl\.|plac)\s*/gi, '').trim();
-        const center = activeProfile.mapCenter;
+        const center = profile.mapCenter;
         const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(streetNoPrefix + ' ' + cleanTown)}&lat=${center[0]}&lon=${center[1]}&limit=1`;
         const res = await fetch(photonUrl);
         if (res.ok) {
@@ -752,7 +754,7 @@ async function geocodeEventAddress(ev) {
     const coords = await resolveExactCoordinates(rawStreet, ev.city);
     if (coords) { ev.lat = coords.lat; ev.lng = coords.lng; }
     else if (!ev.lat || !ev.lng) {
-        const fallback = gpsCoords[ev.city] || activeProfile.mapCenter;
+        const fallback = gpsCoords[ev.city] || COUNTY_PROFILES[currentCountyId].mapCenter;
         ev.lat = fallback[0]; ev.lng = fallback[1];
     }
     updateMapMarkers();
@@ -769,7 +771,7 @@ function focusEventOnMap(evId) {
     }, 250);
 }
 
-// --- MAPA LEAFLET ---
+// --- MAPA OPERACYJNA LEAFLET Z RUCHEM PO DROGACH (OSRM GEOMETRY) ---
 let leafletMap = null, mapMarkersLayer = null;
 
 function ensureLeafletLoaded(callback) {
@@ -789,9 +791,9 @@ function initLeafletMap() {
     ensureLeafletLoaded(() => {
         const mapEl = document.getElementById('leaflet-map');
         if (!mapEl) return;
-        const center = activeProfile ? activeProfile.mapCenter : [51.2465, 22.5684];
+        const center = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].mapCenter : [51.2465, 22.5684];
         if (!leafletMap) {
-            leafletMap = L.map('leaflet-map').setView(center, 11);
+            leafletMap = L.map('leaflet-map').setView(center, 12);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(leafletMap);
             mapMarkersLayer = L.layerGroup().addTo(leafletMap);
             geocodeAllFireStationsExact();
@@ -805,6 +807,7 @@ function updateMapMarkers() {
     if (!leafletMap || !mapMarkersLayer || !window.L) return;
     mapMarkersLayer.clearLayers();
 
+    // 1. Markery stacjonarne jednostek (koszary)
     [...unitsPSP, ...unitsOSP].forEach(u => {
         const firstKey = Object.keys(unitExactLocations)[0];
         const loc = unitExactLocations[u.name] || unitExactLocations[firstKey];
@@ -831,9 +834,10 @@ function updateMapMarkers() {
         mapMarkersLayer.addLayer(marker);
     });
 
+    // 2. Aktywne zdarzenia oraz poruszające się po drogach zastępy
     events.forEach(ev => {
         if (ev.status !== 'ACTIVE') return;
-        const fallback = gpsCoords[ev.city] || activeProfile.mapCenter;
+        const fallback = gpsCoords[ev.city] || COUNTY_PROFILES[currentCountyId].mapCenter;
         const evLat = ev.lat || fallback[0], evLng = ev.lng || fallback[1];
 
         ev.vehicles.forEach(v => {
@@ -846,6 +850,7 @@ function updateMapMarkers() {
 
                 if (v.phase === 'TRAVEL') {
                     progress = Math.max(0, Math.min(1, 1 - (v.travelTime / v.baseRouteSeconds)));
+                    
                     if (v.travelGeometry && v.travelGeometry.length > 0) {
                         const idx = Math.min(v.travelGeometry.length - 1, Math.floor(progress * (v.travelGeometry.length - 1)));
                         currLat = v.travelGeometry[idx][0];
@@ -862,10 +867,12 @@ function updateMapMarkers() {
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
+                    movingMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Dojazd drogą do ${ev.city}</div>`);
                     mapMarkersLayer.addLayer(movingMarker);
 
                 } else if (v.phase === 'RETURN') {
                     progress = Math.max(0, Math.min(1, 1 - (v.returnTime / v.baseRouteSeconds)));
+
                     if (v.returnGeometry && v.returnGeometry.length > 0) {
                         const idx = Math.min(v.returnGeometry.length - 1, Math.floor(progress * (v.returnGeometry.length - 1)));
                         currLat = v.returnGeometry[idx][0];
@@ -882,11 +889,13 @@ function updateMapMarkers() {
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
+                    returnMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Powrót drogą do bazy</div>`);
                     mapMarkersLayer.addLayer(returnMarker);
                 }
             }
         });
 
+        // 3. Marker samego zdarzenia
         const isPZR = ev.type === 'PZR';
         const bgEv = isPZR ? '#fff3a1' : '#ffcccc';
         const borderEv = isPZR ? '#d4ac0d' : '#b30000';
@@ -899,6 +908,27 @@ function updateMapMarkers() {
                 iconSize: [0, 0], iconAnchor: [0, 0]
             })
         });
+
+        const sisList = ev.vehicles.map(v => {
+            if (v.phase === 'PREP') return `${v.id} (Wyjazd z bazy za: ${v.prepTime}s)`;
+            if (v.phase === 'TRAVEL') return `${v.id} (Dojazd: ${formatMMSS(v.travelTime)})`;
+            if (v.phase === 'ONSITE') return `${v.id} (${isPZR ? 'Zabezpieczenie rejonu' : 'Na miejscu akcji'})`;
+            if (v.phase === 'RETURN') return `${v.id} (Powrót: ${formatMMSS(v.returnTime)})`;
+            return `${v.id}`;
+        }).join('<br>');
+
+        marker.bindPopup(`
+            <div style="min-width:230px; color:#000;">
+                <b style="color:${borderEv};">ZDARZENIE ID: ${ev.id}/2026 (${ev.type})</b><br>
+                <b>Dokładny adres:</b> ${ev.city}, ${ev.street || 'Rejon operacyjny'}<br>
+                <b>Opis:</b> ${ev.desc || 'Zabezpieczenie operacyjne rejonu'}<br>
+                <b>Zadysponowane SiS (${ev.vehicles.length}):</b><br>${sisList || 'Brak'}<br>
+                <div style="margin-top:6px; display:flex; gap:4px;">
+                    <button class="btn-win" onclick="openEditEventModal(${ev.id})">Edytuj kartę</button>
+                    <button class="btn-win" onclick="openRadioForEvent(${ev.id})">📻 Radio zdarzenia</button>
+                </div>
+            </div>
+        `);
         mapMarkersLayer.addLayer(marker);
     });
 }
@@ -994,7 +1024,7 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     } catch (e) {}
 
-    applyCountyProfile("lubelski");
+    applyCountyProfile("lublin");
     updateStatusBarUserDisplay();
     ensureMainRadioWindow();
     ensureVersionBadgeInStatusBar();
@@ -1031,7 +1061,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const mainRadBtn = document.createElement('button');
         mainRadBtn.className = 'btn-win'; mainRadBtn.id = 'btn-open-main-radio';
         mainRadBtn.style.cssText = 'background: #fff0f0; border-color: #800000; font-weight: bold; color: #800000;';
-        mainRadBtn.innerHTML = '📻 Główne Radio SKKP';
+        mainRadBtn.innerHTML = '📻 Główne Radio SKKM';
         mainRadBtn.onclick = () => openMainRadio();
         btnOpenRadio.parentElement.appendChild(mainRadBtn);
     }
@@ -1049,62 +1079,561 @@ window.addEventListener('DOMContentLoaded', () => {
 
     ensureSiSModalExists();
     ensureReportsModalExists();
+
+    const eventModal = document.querySelector('#modal-event .modal-window');
+    if (eventModal) makeDraggable(eventModal, document.querySelector('#modal-event .modal-header'));
+
+    const cprModal = document.getElementById('cpr-modal');
+    if (cprModal) makeDraggable(cprModal, cprModal.querySelector('.cpr-header'));
 });
 
-// --- GENERATOR ZGŁOSZEŃ CPR (PEŁNA DYNAMICZNA BAZA Z PROFILU) ---
+function ensureSiSModalExists() {
+    let sisModal = document.getElementById('modal-sis');
+    if (!sisModal) {
+        sisModal = document.createElement('div');
+        sisModal.className = 'modal-overlay'; sisModal.id = 'modal-sis';
+        document.body.appendChild(sisModal);
+    }
+    sisModal.innerHTML = `
+        <div class="modal-window" style="width: 780px; height: 500px;">
+            <div class="modal-header">
+                <span>🚒 Zarządzanie Siłami i Środkami (Podział Bojowy)</span>
+                <div class="modal-close" onclick="closeModal('modal-sis')">×</div>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:8px;">
+                <div style="display: flex; gap: 8px;">
+                    <div class="form-box" style="flex:1;">
+                        <div class="form-title">Państwowa Straż Pożarna (JRG)</div>
+                        <div style="display:flex; gap:6px; margin-top:6px;">
+                            <button class="btn-win" onclick="addCustomUnit('PSP')">➕ Dodaj jednostkę PSP</button>
+                            <button class="btn-win" onclick="addCustomVehicle('PSP')">🚒 Dodaj pojazd PSP</button>
+                        </div>
+                    </div>
+                    <div class="form-box" style="flex:1;">
+                        <div class="form-title">Ochotnicza Straż Pożarna (OSP)</div>
+                        <div style="display:flex; gap:6px; margin-top:6px;">
+                            <button class="btn-win" onclick="addCustomUnit('OSP')">➕ Dodaj jednostkę OSP</button>
+                            <button class="btn-win" onclick="addCustomVehicle('OSP')">🚒 Dodaj pojazd OSP</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-box" style="flex:1; overflow-y:auto;">
+                    <div class="form-title">Wykaz jednostek, oficjalnych adresów strażnic oraz statusów pojazdów:</div>
+                    <div id="sis-manager-list" style="max-height:300px; overflow-y:auto;"></div>
+                </div>
+            </div>
+            <div style="padding: 6px; background: #e1e1e1; display: flex; justify-content: flex-end;">
+                <button class="btn-win" onclick="closeModal('modal-sis')">Zamknij</button>
+            </div>
+        </div>
+    `;
+    const win = sisModal.querySelector('.modal-window');
+    const hdr = sisModal.querySelector('.modal-header');
+    if (win && hdr) makeDraggable(win, hdr);
+}
+
+function renderSiSManagerList() {
+    const container = document.getElementById('sis-manager-list');
+    if (!container) return;
+    let html = `<table class="sis-table"><thead><tr><th>Jednostka</th><th>Oficjalny adres strażnicy</th><th>Kryptonim</th><th>Pojazd</th><th>Status</th><th>Akcja</th></tr></thead><tbody>`;
+    [...unitsPSP, ...unitsOSP].forEach(u => {
+        const addr = unitExactLocations[u.name]?.address || "";
+        u.vehicles.forEach(v => {
+            const stText = v.status === 'green' ? 'W bazie' : (v.status === 'yellow' ? 'Zabezpieczenie rejonu (PZR)' : (v.status === 'orange' ? 'W drodze / Powrót' : 'W akcji na miejscu'));
+            const stColor = v.status === 'green' ? '#155724' : (v.status === 'yellow' ? '#b38600' : (v.status === 'orange' ? '#b36b00' : '#b30000'));
+            html += `
+                <tr style="${v.status === 'yellow' ? 'background:#fff8c4;' : ''}">
+                    <td><b>${u.name}</b></td>
+                    <td style="font-size:10px; color:#333;">${addr}</td>
+                    <td><b>${v.id}</b></td>
+                    <td>${v.name}</td>
+                    <td style="color:${stColor}; font-weight:bold;">${stText}</td>
+                    <td>
+                        <button class="btn-win" style="font-size:10px; padding:1px 5px;" onclick="setVehicleStatusManual('${v.id}', 'green')">Wolny</button>
+                        <button class="btn-win" style="font-size:10px; padding:1px 5px; background:#fff3a1;" onclick="setVehicleStatusManual('${v.id}', 'yellow')">PZR</button>
+                        <button class="btn-win" style="font-size:10px; padding:1px 5px;" onclick="setVehicleStatusManual('${v.id}', 'red')">W akcji</button>
+                    </td>
+                </tr>
+            `;
+        });
+    });
+    html += `</tbody></table>`;
+    container.innerHTML = html;
+}
+
+function setVehicleStatusManual(vehId, newStatus) {
+    [...unitsPSP, ...unitsOSP].forEach(u => {
+        const v = u.vehicles.find(x => x.id === vehId);
+        if (v) v.status = newStatus;
+    });
+    renderUnits(); renderSiSManagerList(); updateMapMarkers(); saveSimulationState();
+}
+
+async function addCustomUnit(type) {
+    const defTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
+    const name = prompt(`Podaj nazwę nowej jednostki ${type}:`);
+    if (!name || !name.trim()) return;
+    const town = prompt(`Podaj miejscowość stacjonowania jednostki:`, defTown) || defTown;
+    const address = prompt(`Podaj dokładną ulicę i numer strażnicy:`, `ul. Strażacka 1, ${town}`) || town;
+    const tCoords = gpsCoords[town.trim()] || COUNTY_PROFILES[currentCountyId].mapCenter;
+    unitExactLocations[name.trim()] = { town: town.trim(), address: address.trim(), lat: tCoords[0], lng: tCoords[1] };
+
+    if (type === 'PSP') unitsPSP.push({ name: name.trim(), vehicles: [] });
+    else unitsOSP.push({ name: name.trim(), vehicles: [] });
+
+    const exact = await resolveExactCoordinates(address, town);
+    if (exact) { unitExactLocations[name.trim()].lat = exact.lat; unitExactLocations[name.trim()].lng = exact.lng; }
+    renderUnits(); renderSiSManagerList(); updateMapMarkers(); saveSimulationState();
+}
+
+async function addCustomVehicle(type) {
+    const targetArray = type === 'PSP' ? unitsPSP : unitsOSP;
+    const unitName = prompt(`Podaj dokładną nazwę jednostki ${type}:`, targetArray[0]?.name || "");
+    if (!unitName) return;
+    const unit = targetArray.find(u => u.name.toLowerCase() === unitName.trim().toLowerCase());
+    if (!unit) { alert("Nie znaleziono takiej jednostki na liście!"); return; }
+    const id = prompt("Podaj numer operacyjny pojazdu:", "301[S]99");
+    const vName = prompt("Podaj typ i markę pojazdu:", "GBA 2,5/16 MAN");
+    if (id && vName) {
+        unit.vehicles.push({ id: id.trim(), name: vName.trim(), status: "green", obsada: 6 });
+        renderUnits(); renderSiSManagerList(); updateMapMarkers(); saveSimulationState();
+    }
+}
+
+// --- OKNO RAPORTÓW I STATYSTYK ---
+function ensureReportsModalExists() {
+    if (document.getElementById('modal-reports')) return;
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay'; modal.id = 'modal-reports';
+    modal.innerHTML = `
+        <div class="modal-window" style="width: 920px; height: 660px; background: #d4d0c8; border: 2px solid #0a246a;">
+            <div class="modal-header" style="background: #0a246a; color: #fff; padding: 4px 8px;">
+                <span>Raporty — Statystyka</span>
+                <div class="modal-close" onclick="closeModal('modal-reports')">×</div>
+            </div>
+            <div class="modal-body" style="padding: 8px; background: #d4d0c8; display: flex; flex-direction: column; gap: 8px; overflow-y: auto;">
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; align-items: center; gap: 4px;">
+                        <b>Zakres:</b>
+                        <button class="btn-win" style="background: #eef4ff; font-weight: bold;">Dzień</button>
+                        <button class="btn-win">Miesiąc</button>
+                        <button class="btn-win">Rok</button>
+                        <button class="btn-win">Wszystkie</button>
+                        <span id="rep-date-sub" style="color: #444; margin-left: 6px;">Statystyka z bieżącej służby</span>
+                    </div>
+                    <div style="display:flex; gap:4px;">
+                        <button class="btn-win" style="padding: 4px 10px; font-weight: bold;" onclick="exportShiftStateToFile()">💾 Eksportuj JSON</button>
+                        <button class="btn-win" style="padding: 4px 10px;" onclick="importShiftStateFromFile()">📂 Wczytaj JSON</button>
+                        <button class="btn-win" style="padding: 4px 14px; font-weight: bold;" onclick="window.print()">Drukuj</button>
+                    </div>
+                </div>
+                <div style="background: #ece9d8; border: 1px solid #999; padding: 6px 8px;">
+                    <b>Tryb statystyk:</b> Zapis automatyczny w przeglądarce (localStorage) + obsługa plików .json.
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px 8px;"><div style="font-weight: bold; color: #222;">Zgłoszenia ogółem</div><div id="rep-total" style="font-size: 20px; font-weight: bold; margin-top: 4px; color:#000;">0</div></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px 8px;"><div style="font-weight: bold; color: #222;">Aktywne</div><div id="rep-active" style="font-size: 20px; font-weight: bold; margin-top: 4px; color:#000;">0</div></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px 8px;"><div style="font-weight: bold; color: #222;">Zakończone</div><div id="rep-finished" style="font-size: 20px; font-weight: bold; margin-top: 4px; color:#000;">0</div></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px 8px;"><div style="font-weight: bold; color: #222;">Średni czas obsługi</div><div id="rep-avg-time" style="font-size: 16px; font-weight: bold; margin-top: 6px; color:#000;">00:08:30</div></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px 8px;"><div style="font-weight: bold; color: #222;">Odmowy / Anulowane CPR</div><div id="rep-refused" style="font-size: 20px; font-weight: bold; margin-top: 4px; color:#000;">0</div></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px 8px;"><div style="font-weight: bold; color: #222;">Zdarzenia powiązane (CPR)</div><div id="rep-cpr-linked" style="font-size: 20px; font-weight: bold; margin-top: 4px; color:#000;">0</div></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px 8px;"><div style="font-weight: bold; color: #222;">Nowe powyżej 2 min</div><div id="rep-over-2m" style="font-size: 20px; font-weight: bold; margin-top: 4px; color:#000;">0</div></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px 8px;"><div style="font-weight: bold; color: #222;">Komenda</div><div id="rep-range-box" style="font-size: 12px; font-weight: bold; margin-top: 6px; color:#000;">KM PSP</div></div>
+                </div>
+                <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px;">
+                    <div style="background: #cccccc; padding: 4px 6px; font-weight: bold; border: 1px solid #aaa; margin-bottom: 6px;">SŁUŻBY — PRM / PSP / POLICJA</div>
+                    <table class="sis-table" style="background: #fff;">
+                        <thead><tr><th>Służba</th><th style="text-align:right;">Zadysponowano</th><th style="text-align:right;">Oczekuje (Dojazd)</th><th style="text-align:right;">Obsługa (Na miejscu)</th><th style="text-align:right;">Zakończono</th><th style="text-align:right;">Śr. reakcja</th><th style="text-align:right;">Śr. obsługa</th></tr></thead>
+                        <tbody>
+                            <tr><td>PRM / ZRM</td><td id="rep-prm-disp" style="text-align:right;">0</td><td id="rep-prm-wait" style="text-align:right;">0</td><td id="rep-prm-act" style="text-align:right;">0</td><td id="rep-prm-fin" style="text-align:right;">0</td><td style="text-align:right;">00:01:20</td><td style="text-align:right;">00:08:00</td></tr>
+                            <tr><td>PSP / OSP</td><td id="rep-psp-disp" style="text-align:right;">0</td><td id="rep-psp-wait" style="text-align:right;">0</td><td id="rep-psp-act" style="text-align:right;">0</td><td id="rep-psp-fin" style="text-align:right;">0</td><td style="text-align:right;">00:01:15</td><td style="text-align:right;">00:08:30</td></tr>
+                            <tr><td>Policja</td><td id="rep-pol-disp" style="text-align:right;">0</td><td id="rep-pol-wait" style="text-align:right;">0</td><td id="rep-pol-act" style="text-align:right;">0</td><td id="rep-pol-fin" style="text-align:right;">0</td><td style="text-align:right;">00:01:45</td><td style="text-align:right;">00:08:00</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px;"><div style="background: #cccccc; padding: 4px 6px; font-weight: bold; border: 1px solid #aaa; margin-bottom: 4px;">STATUSY CPR</div><table class="sis-table" style="background: #fff;"><thead><tr><th>Nazwa</th><th style="width:70px; text-align:right;">Liczba</th></tr></thead><tbody id="rep-cpr-statuses"></tbody></table></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px;"><div style="background: #cccccc; padding: 4px 6px; font-weight: bold; border: 1px solid #aaa; margin-bottom: 4px;">OPERATORZY</div><table class="sis-table" style="background: #fff;"><thead><tr><th>Nazwa</th><th style="width:70px; text-align:right;">Liczba</th></tr></thead><tbody id="rep-operators"></tbody></table></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px;"><div style="background: #cccccc; padding: 4px 6px; font-weight: bold; border: 1px solid #aaa; margin-bottom: 4px;">TOP KATEGORIE</div><table class="sis-table" style="background: #fff;"><thead><tr><th>Nazwa</th><th style="width:70px; text-align:right;">Liczba</th></tr></thead><tbody id="rep-top-cats"></tbody></table></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px;"><div style="background: #cccccc; padding: 4px 6px; font-weight: bold; border: 1px solid #aaa; margin-bottom: 4px;">TOP PODKATEGORIE</div><table class="sis-table" style="background: #fff;"><thead><tr><th>Nazwa</th><th style="width:70px; text-align:right;">Liczba</th></tr></thead><tbody id="rep-top-subcats"></tbody></table></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px;"><div style="background: #cccccc; padding: 4px 6px; font-weight: bold; border: 1px solid #aaa; margin-bottom: 4px;">POWODY ODMÓW / ANULOWAŃ</div><table class="sis-table" style="background: #fff;"><thead><tr><th>Nazwa</th><th style="width:70px; text-align:right;">Liczba</th></tr></thead><tbody id="rep-refusals-body"></tbody></table></div>
+                    <div style="background: #e6e6e6; border: 1px solid #999; padding: 6px;"><div style="background: #cccccc; padding: 4px 6px; font-weight: bold; border: 1px solid #aaa; margin-bottom: 4px;">MIEJSCOWOŚCI / ADRESY</div><table class="sis-table" style="background: #fff;"><thead><tr><th>Nazwa</th><th style="width:70px; text-align:right;">Liczba</th></tr></thead><tbody id="rep-locations-body"></tbody></table></div>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    const win = modal.querySelector('.modal-window');
+    const hdr = modal.querySelector('.modal-header');
+    if (win && hdr) makeDraggable(win, hdr);
+}
+
+function openReportsModal() {
+    ensureReportsModalExists();
+    const total = events.length;
+    const active = events.filter(e => e.status === 'ACTIVE').length;
+    const finished = events.filter(e => e.status === 'FINISHED').length;
+
+    safeSetElementText('rep-total', total);
+    safeSetElementText('rep-active', active);
+    safeSetElementText('rep-finished', finished);
+    safeSetElementText('rep-refused', shiftStats.cprRefused);
+    safeSetElementText('rep-cpr-linked', shiftStats.cprAccepted);
+    safeSetElementText('rep-over-2m', events.filter(e => e.vehicles.length >= 2).length);
+    safeSetElementText('rep-range-box', COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].name : "KM PSP");
+
+    let prmDisp = 0, prmWait = 0, prmAct = 0, prmFin = 0;
+    let pspDisp = 0, pspWait = 0, pspAct = 0, pspFin = 0;
+    let polDisp = 0, polWait = 0, polAct = 0, polFin = 0;
+    const catMap = {}, subcatMap = {}, locMap = {};
+
+    events.forEach(ev => {
+        const isWaiting = ev.status === 'ACTIVE' && !ev.firstArrived;
+        const isOnSite = ev.status === 'ACTIVE' && ev.firstArrived;
+        const isDone = ev.status === 'FINISHED';
+
+        if (ev.services && ev.services.prm) { prmDisp++; if (isWaiting) prmWait++; else if (isOnSite) prmAct++; else if (isDone) prmFin++; }
+        if (ev.services && ev.services.police) { polDisp++; if (isWaiting) polWait++; else if (isOnSite) polAct++; else if (isDone) polFin++; }
+        if (ev.vehicles && ev.vehicles.length > 0) {
+            pspDisp += ev.vehicles.length;
+            ev.vehicles.forEach(v => {
+                if (ev.status === 'FINISHED' && v.phase === 'DONE') pspFin++;
+                else if (v.phase === 'PREP' || v.phase === 'TRAVEL') pspWait++;
+                else pspAct++;
+            });
+        }
+        const catKey = ev.type || 'P'; catMap[catKey] = (catMap[catKey] || 0) + 1;
+        const subKey = ev.subtype || 'Brak podkategorii'; subcatMap[subKey] = (subcatMap[subKey] || 0) + 1;
+        const locKey = `${ev.city}${ev.street ? ', ' + ev.street : ''}`; locMap[locKey] = (locMap[locKey] || 0) + 1;
+    });
+
+    safeSetElementText('rep-prm-disp', prmDisp); safeSetElementText('rep-prm-wait', prmWait); safeSetElementText('rep-prm-act', prmAct); safeSetElementText('rep-prm-fin', prmFin);
+    safeSetElementText('rep-psp-disp', pspDisp); safeSetElementText('rep-psp-wait', pspWait); safeSetElementText('rep-psp-act', pspAct); safeSetElementText('rep-psp-fin', pspFin);
+    safeSetElementText('rep-pol-disp', polDisp); safeSetElementText('rep-pol-wait', polWait); safeSetElementText('rep-pol-act', polAct); safeSetElementText('rep-pol-fin', polFin);
+
+    const cprStatBody = document.getElementById('rep-cpr-statuses');
+    if (cprStatBody) {
+        cprStatBody.innerHTML = (shiftStats.cprTotalGenerated === 0 && total === 0)
+            ? `<tr><td colspan="2" style="color:#666;">Brak statusów</td></tr>`
+            : `<tr><td>Wygenerowane zgłoszenia 112</td><td style="text-align:right;">${shiftStats.cprTotalGenerated}</td></tr>
+               <tr><td>Przyjęte do obsługi (Karty SWD)</td><td style="text-align:right;">${shiftStats.cprAccepted}</td></tr>
+               <tr><td>Odrzucone / Zamknięte formatki</td><td style="text-align:right;">${shiftStats.cprRefused}</td></tr>`;
+    }
+
+    const opBody = document.getElementById('rep-operators');
+    if (opBody) {
+        opBody.innerHTML = total === 0
+            ? `<tr><td colspan="2" style="color:#666;">Brak danych operatorów</td></tr>`
+            : `<tr><td>${getFormattedOperatorName()} (Dyspozytor SKKM)</td><td style="text-align:right;">${total}</td></tr>`;
+    }
+
+    const fillTable = (tbodyId, dataObj, emptyLabel) => {
+        const el = document.getElementById(tbodyId);
+        if (!el) return;
+        const entries = Object.entries(dataObj).sort((a, b) => b[1] - a[1]);
+        el.innerHTML = entries.length === 0
+            ? `<tr><td colspan="2" style="color:#666;">${emptyLabel}</td></tr>`
+            : entries.map(([k, v]) => `<tr><td>${k}</td><td style="text-align:right;">${v}</td></tr>`).join('');
+    };
+
+    fillTable('rep-top-cats', catMap, 'Brak kategorii');
+    fillTable('rep-top-subcats', subcatMap, 'Brak podkategorii');
+    fillTable('rep-refusals-body', shiftStats.refusalReasons, 'Brak odmów w wybranym zakresie');
+    fillTable('rep-locations-body', locMap, 'Brak danych adresowych');
+
+    const modal = document.getElementById('modal-reports');
+    if (modal) modal.style.display = 'flex';
+}
+
+function evaluateTacticalForces(ev) {
+    const text = ((ev.desc || "") + " " + (ev.subtype || "")).toLowerCase();
+    const vehicles = ev.vehicles || [];
+    const totalCount = vehicles.length;
+    const hasJRG = vehicles.some(v => v.unitName && v.unitName.includes("JRG"));
+    const onlyOSP = totalCount > 0 && !hasJRG;
+    const hasLadder = vehicles.some(v => /SH-|SD-|SHD-|53|51/.test(v.name + " " + v.id));
+    const gcbaCount = vehicles.filter(v => v.name.includes("GCBA")).length;
+
+    if (/hala|hali|magazyn|zakład|produkcyjn|składowisk|tartak/.test(text)) {
+        let missing = [];
+        if (!hasJRG) missing.push("zastępy gaśnicze z JRG PSP");
+        if (gcbaCount < 2) missing.push("co najmniej dwa ciężkie zastępy GCBA");
+        if (!hasLadder) missing.push("drabina mechaniczna lub podnośnik (SH/SD)");
+        if (totalCount < 4) missing.push(`dodatkowe zastępy gaśnicze (obecnie tylko ${totalCount}, potrzeba min. 4-5)`);
+        if (missing.length > 0) return { sufficient: false, reason: `Siły i środki są ZDECYDOWANIE NIEWYSTARCZAJĄCE jak na pożar hali/zakładu! Pilnie potrzebne: ${missing.join(", ")}.` };
+    }
+    if (/mieszkan|kamienic|balkon|klatce|dach|poddasz|szkoł|urząd|budynk|komin|sadz/.test(text)) {
+        let missing = [];
+        if (onlyOSP) missing.push("wsparcie z JRG PSP (samo OSP na pożarze budynku mieszkalnego to za mało)");
+        if (!hasLadder) missing.push("podnośnik lub drabina mechaniczna (SH/SD)");
+        if (totalCount < 3) missing.push(`minimum jeszcze ${3 - totalCount} zastęp(y) GBA/GCBA do pracy w aparatach ODO`);
+        if (missing.length > 0) return { sufficient: false, reason: `Siły i środki są NIEWYSTARCZAJĄCE! Na pożar w obiekcie mieszkalnym/budynku konieczne: ${missing.join(", ")}.` };
+    }
+    if (/las|leśn|traw|stog|stodoł|gospodarcz|rolnicz/.test(text)) {
+        let missing = [];
+        if (onlyOSP && totalCount < 3) missing.push("wsparcie z JRG PSP oraz sąsiednich OSP");
+        if (gcbaCount < 1) missing.push("ciężki samochód gaśniczy GCBA do dowożenia wody");
+        if (totalCount < 3) missing.push(`dodatkowe zastępy gaśnicze (obecnie tylko ${totalCount})`);
+        if (missing.length > 0) return { sufficient: false, reason: `Siły i środki są NIEWYSTARCZAJĄCE! Prosimy o zadysponowanie: ${missing.join(", ")}.` };
+    }
+    if (/wypadek|zderzenie|czołow|zakleszcz/.test(text) && (totalCount < 2 || onlyOSP)) {
+        return { sufficient: false, reason: `Siły i środki są niewystarczające na wypadek komunikacyjny – potrzebujemy wsparcia zastępu ratownictwa technicznego z JRG PSP oraz ZRM i Policji.` };
+    }
+    if (/poszukiwan|zaginion/.test(text) && totalCount < 3) {
+        return { sufficient: false, reason: `Siły i środki są niewystarczające do przeszukania terenu – prosimy o zadysponowanie dodatkowych zastępów OSP/PSP.` };
+    }
+    if (totalCount <= 1 && (ev.type === 'P' || onlyOSP) && !/śmietnik|os|szerszeni|konar/.test(text)) {
+        return { sufficient: false, reason: `Jeden zastęp na miejscu to za mało ze względów bezpieczeństwa taktycznego – prosimy o zadysponowanie jeszcze jednego zastępu GBA/GCBA.` };
+    }
+    return { sufficient: true, reason: `Siły i środki zadysponowane na miejsce (${totalCount} zast.) są w tej chwili wystarczające do opanowania sytuacji.` };
+}
+
+function generateSmartKdrResponse(kdrCallsign, userQuestion, ev) {
+    const q = userQuestion.toLowerCase();
+    const desc = (ev.desc || "").toLowerCase();
+    const tactical = evaluateTacticalForces(ev);
+    const isSmall = /śmietnik|os|szerszeni|konar/.test(desc);
+    const hasPrm = /pogotow|zrm|karetk|medyczn/.test(q);
+    const hasPol = /policj|patrol/.test(q);
+    const hasSis = /dodatkow|siły|środki|srodki|zastęp|podnośnik|drabin|wystarcz/.test(q);
+
+    if (hasSis) return `${currentCountyCallsign}, tu ${kdrCallsign}. ${tactical.reason} Bez odbioru.`;
+    if (hasPrm && hasPol) return `${currentCountyCallsign}, tu ${kdrCallsign}. Przyda się u nas zarówno ZRM, jak i patrol Policji do zabezpieczenia miejsca. Bez odbioru.`;
+    if (hasPrm) return isSmall ? `${currentCountyCallsign}, tu ${kdrCallsign}. Nie ma osób poszkodowanych, ZRM nie jest potrzebny. Bez odbioru.` : `${currentCountyCallsign}, tu ${kdrCallsign}. Tak, mamy osobę wymagającą przebadania, poproszę ZRM na miejsce. Bez odbioru.`;
+    if (hasPol) return `${currentCountyCallsign}, tu ${kdrCallsign}. Tak, przyda się patrol Policji na miejscu. Bez odbioru.`;
+    if (/przyjąłem|zrozumiałem/.test(q)) return `${currentCountyCallsign}, tu ${kdrCallsign}. Zrozumiałem, działamy dalej na miejscu. Bez odbioru.`;
+    if (!tactical.sufficient) return `${currentCountyCallsign}, tu ${kdrCallsign}. Prowadzimy działania pod adresem ${ev.street || ev.city}, ale ${tactical.reason.charAt(0).toLowerCase() + tactical.reason.slice(1)} Bez odbioru.`;
+    return `${currentCountyCallsign}, tu ${kdrCallsign}. Sytuacja na miejscu pod kontrolą, prowadzimy działania pod adresem ${ev.street || ev.city}. Bez odbioru.`;
+}
+
+// --- OKNO RADIA ZDARZENIA ---
+function createRadioWindow(evId) {
+    if (openRadioWindows[evId]) {
+        openRadioWindows[evId].style.display = 'block';
+        return openRadioWindows[evId];
+    }
+    const ev = events.find(e => e.id === evId);
+    if (!ev) return null;
+
+    const modal = document.createElement('div');
+    modal.id = `radio-modal-${evId}`;
+    const offset = (Object.keys(openRadioWindows).length * 25) % 150;
+    modal.style.cssText = `position:fixed; z-index:1050; width:440px; left:calc(50% - 220px + ${offset}px); top:calc(50% - 210px + ${offset}px);`;
+
+    modal.innerHTML = `
+        <div style="background: #c0c0c0; border: 2px solid #ffffff; border-right-color: #404040; border-bottom-color: #404040; box-shadow: 2px 2px 5px rgba(0,0,0,0.5); font-family: 'Segoe UI', Tahoma, sans-serif;">
+            <div class="radio-win-header" style="background: linear-gradient(90deg, #004080, #1060b0); color: #ffffff; padding: 3px 6px; font-weight: bold; font-size: 13px; display: flex; justify-content: space-between; align-items: center; cursor: move; user-select: none;">
+                <span id="radio-title-${evId}">🖵 Korespondencja Radiowa - ID: ${ev.id} (${ev.city}, ${ev.street || ''})</span>
+                <div style="display: flex; gap: 2px;">
+                    <button style="background: #c0c0c0; border: 1px solid #fff; width: 18px; height: 16px; font-size: 10px; font-weight: bold; cursor: pointer; padding: 0;" onclick="minimizeRadioWindow(${ev.id})">_</button>
+                    <button style="background: #c0c0c0; border: 1px solid #fff; width: 18px; height: 16px; font-size: 10px; font-weight: bold; cursor: pointer; padding: 0;" onclick="closeRadioWindow(${ev.id})">✕</button>
+                </div>
+            </div>
+            <div style="padding: 6px; background: #c0c0c0;">
+                <div id="radio-chat-${evId}" style="background: #000000; color: #ffcc00; font-family: 'Courier New', monospace; font-weight: bold; font-size: 12px; height: 195px; padding: 6px; overflow-y: auto; border: 2px solid #808080; box-sizing: border-box; line-height: 1.3;"></div>
+                <div style="display: flex; gap: 4px; margin-top: 6px; justify-content: space-between;">
+                    <button style="flex: 1; padding: 4px 2px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold; color: #000;" onclick="sendRadioReplyDynamic(${ev.id}, 'Przyjąłem.')"><span style="color: green;">✔</span> Przyjąłem</button>
+                    <button style="flex: 1; padding: 4px 2px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold; color: #000;" onclick="sendRadioReplyDynamic(${ev.id}, currentCountyCallsign + ', czy na miejscu wymagany jest zespół ZRM?')"><span style="color: red;">🚑</span> Wymagany ZRM?</button>
+                    <button style="flex: 1; padding: 4px 2px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold; color: #000;" onclick="sendRadioReplyDynamic(${ev.id}, currentCountyCallsign + ', czy potrzebny jest patrol Policji?')"><span style="color: blue;">🚔</span> Potrzebna Policja?</button>
+                    <button style="flex: 1; padding: 4px 2px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold; color: #000;" onclick="sendRadioReplyDynamic(${ev.id}, currentCountyCallsign + ', czy potrzebne są dodatkowe siły i środki?')"><span style="color: darkred;">🚒</span> Dodatkowe SiS?</button>
+                </div>
+                <div style="display: flex; gap: 4px; margin-top: 6px; align-items: center;">
+                    <input type="text" id="inp-radio-reply-${ev.id}" placeholder="Wpisz treść wiadomości radiowej..." style="flex: 1; padding: 5px 8px; font-size: 12px; background: #ffffff; border: 2px solid #808080; outline: none;" onkeypress="if(event.key==='Enter') sendCustomInputRadio(${ev.id})">
+                    <button style="padding: 5px 12px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold;" onclick="sendCustomInputRadio(${ev.id})">Nadaj</button>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    makeDraggable(modal, modal.querySelector('.radio-win-header'));
+    openRadioWindows[evId] = modal;
+    updateRadioChatDynamic(evId);
+    return modal;
+}
+
+function updateRadioChatDynamic(evId) {
+    const ev = events.find(e => e.id === evId);
+    if (!ev) return;
+    const chat = document.getElementById(`radio-chat-${evId}`);
+    if (chat) { chat.innerHTML = (ev.radioLogs || []).join(''); chat.scrollTop = chat.scrollHeight; }
+}
+
+function closeRadioWindow(evId) {
+    if (openRadioWindows[evId]) { openRadioWindows[evId].remove(); delete openRadioWindows[evId]; }
+}
+
+function minimizeRadioWindow(evId) {
+    if (openRadioWindows[evId]) {
+        openRadioWindows[evId].style.display = 'none';
+        const bar = document.getElementById('minimized-bar');
+        if (bar) {
+            const item = document.createElement('div');
+            item.className = 'minimized-item'; item.id = `min-radio-${evId}`;
+            item.innerHTML = `📻 Radio (ID: ${evId})`;
+            item.onclick = () => { if (openRadioWindows[evId]) openRadioWindows[evId].style.display = 'block'; item.remove(); };
+            bar.appendChild(item);
+        }
+    }
+}
+
+function openRadioForEvent(evId) {
+    selectedEvIdForRadio = evId;
+    createRadioWindow(evId);
+    const btnOpen = document.getElementById('btn-open-radio');
+    if (btnOpen) btnOpen.style.display = 'block';
+}
+
+function openRadioForSelectedEvent() {
+    if (selectedEvIdForRadio !== null) openRadioForEvent(selectedEvIdForRadio);
+    else if (events.length > 0) openRadioForEvent(events[0].id);
+    else alert('Brak aktywnych zdarzeń.');
+}
+
+function sendCustomInputRadio(evId) {
+    const input = document.getElementById(`inp-radio-reply-${evId}`);
+    if (!input || !input.value.trim()) return;
+    const val = input.value.trim();
+    input.value = '';
+    sendRadioReplyDynamic(evId, val);
+}
+
+function getCommandRank(vehicle) {
+    const uName = (vehicle.unitName || "").toUpperCase();
+    const vId = (vehicle.id || "").toUpperCase();
+    if (uName.includes("KP PSP") || uName.includes("KM PSP")) return 4.0;
+    if (uName.includes("JRG")) {
+        if (vId.includes("90")) return 3.3;
+        if (vId.includes("21")) return 3.2;
+        if (vId.includes("25")) return 3.1;
+        return 3.0;
+    }
+    if (uName.includes("KSRG")) return 2.0;
+    return 1.0;
+}
+
+async function triggerArrivalRadioReport(ev, vehicle) {
+    if (!ev.radioLogs) ev.radioLogs = [];
+    if (ev.type === 'PZR') return;
+
+    createRadioWindow(ev.id);
+    const newRank = getCommandRank(vehicle);
+    const prevRank = ev.kdrRank || 0;
+    let takeoverText = "";
+
+    if (!ev.kdrVehicleId) {
+        ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = newRank;
+    } else if (newRank > prevRank) {
+        takeoverText = ` Dowodzenie na miejscu zdarzenia przejmuje przybyły zastęp ${vehicle.id} (${vehicle.unitName}).`;
+        ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = newRank;
+    }
+
+    const vehiclesListStr = ev.vehicles.map(v => `${v.id} (${v.unitName})`).join(', ');
+    const sysPrompt = `Jesteś dowódcą zastępu straży pożarnej (${vehicle.id} z jednostki ${vehicle.unitName}). Dojechałeś na miejsce w miejscowości ${ev.city}, adres: ${ev.street || ''}.
+Zdarzenie: "${ev.desc}". Zadysponowane siły: ${vehiclesListStr}.
+KOMUNIKAT O PRZEJĘCIU DOWODZENIA: ${takeoverText || 'Brak zmiany KDR.'}
+Rozpocznij od: "${currentCountyCallsign}, tu ${vehicle.id}." Zakończ: "Bez odbioru."`;
+
+    let reportText = "";
+    try {
+        reportText = await callUniversalAI(sysPrompt, "Podaj meldunek z dojazdu i informację o dowodzeniu.", false);
+        reportText = reportText.replace(/^["']|["']$/g, '');
+    } catch (e) {}
+
+    if (!reportText) {
+        reportText = takeoverText
+            ? `${currentCountyCallsign}, tu ${vehicle.id}. Dotarliśmy na miejsce (${ev.city}).${takeoverText} Prowadzimy działania. Bez odbioru.`
+            : `${currentCountyCallsign}, tu ${vehicle.id}. Jesteśmy na miejscu (${ev.city}, ${ev.street || ''}) – potwierdzam dojazd, prowadzimy działania. Bez odbioru.`;
+    }
+
+    audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
+    const timeStr = new Date().toLocaleTimeString();
+    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${timeStr}] ${vehicle.id} ➔ ${currentCountyCallsign}:<br>"${reportText}"</div>`);
+    updateRadioChatDynamic(ev.id);
+    saveSimulationState();
+
+    if (takeoverText) {
+        logToMainRadio(`${vehicle.id} ➔ SKKM`, `Przejęcie dowodzenia na zdarzeniu ID ${ev.id} (${ev.city}):${takeoverText}`, '#ffaa00', false);
+    }
+}
+
+async function sendRadioReplyDynamic(evId, text) {
+    if (!text) return;
+    const ev = events.find(e => e.id === evId);
+    if (!ev) return;
+
+    audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
+    const kdrName = ev.kdrVehicleId || (ev.vehicles[0] ? ev.vehicles[0].id : 'KDR');
+    const timeStr = new Date().toLocaleTimeString();
+    if (!ev.radioLogs) ev.radioLogs = [];
+    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #00ff00;">[${timeStr}] ${currentCountyCallsign} ➔ ${kdrName}:<br>"${text}"</div>`);
+
+    const chatBox = document.getElementById(`radio-chat-${evId}`);
+    if (chatBox) {
+        chatBox.innerHTML = ev.radioLogs.join('') + `<div id="ai-typing-${evId}" style="color:#aaa; font-style:italic; padding:2px;">⏳ ${kdrName} nadaje...</div>`;
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    const qLower = text.toLowerCase();
+    const tactical = evaluateTacticalForces(ev);
+    const asksForSis = /siły|środki|srodki|dodatkow|zastęp|potrzeb|wystarcz/.test(qLower);
+
+    let aiReply = "";
+    if (asksForSis && !tactical.sufficient) {
+        aiReply = `${currentCountyCallsign}, tu ${kdrName}. ${tactical.reason} Bez odbioru.`;
+    } else {
+        const vehiclesListStr = ev.vehicles.map(v => `${v.id} (${v.unitName} - ${v.name})`).join(', ');
+        const systemPrompt = `Jesteś dowódcą akcji straży pożarnej (${kdrName}) na miejscu w miejscowości ${ev.city}, adres: ${ev.street || ''}.
+Opis zdarzenia: "${ev.desc}". Zadysponowane wozy: ${vehiclesListStr}.
+OCENA TAKTYCZNA SIŁ I ŚRODKÓW: ${tactical.reason}
+Dyspozytor (${currentCountyCallsign}) mówi do Ciebie przez radio: "${text}".
+Format: "${currentCountyCallsign}, tu ${kdrName}. [Krótka, konkretna odpowiedź]. Bez odbioru."`;
+        try {
+            aiReply = await callUniversalAI(systemPrompt, text, false);
+            aiReply = aiReply.replace(/^["']|["']$/g, '');
+        } catch (err) {}
+        if (!aiReply) aiReply = generateSmartKdrResponse(kdrName, text, ev);
+    }
+
+    audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
+    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${new Date().toLocaleTimeString()}] ${kdrName} ➔ ${currentCountyCallsign}:<br>"${aiReply}"</div>`);
+    updateRadioChatDynamic(evId);
+    saveSimulationState();
+}
+
+function safeSetElementText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.innerText = text;
+}
+
+// --- BAZA IMION I NAZWISK ZGŁASZAJĄCYCH ---
+const callersMaleFirst = ["Jan", "Piotr", "Tomasz", "Michał", "Krzysztof", "Andrzej", "Paweł", "Marek", "Adam", "Łukasz", "Marcin", "Jakub", "Mateusz", "Wojciech", "Henryk", "Dawid", "Szymon", "Kamil", "Robert", "Rafał", "Jacek", "Grzegorz", "Dariusz", "Mariusz", "Zbigniew", "Sławomir", "Jarosław", "Mirosław", "Ryszard", "Tadeusz", "Artur", "Sebastian", "Patryk", "Damian", "Przemysław", "Maciej", "Bartosz", "Dominik", "Karol", "Filip", "Hubert", "Kacper", "Mikołaj", "Błażej", "Cezary", "Leszek", "Waldemar", "Roman", "Kazimierz", "Wiesław"];
+const callersMaleLast = ["Kowalski", "Nowak", "Wiśniewski", "Wójcik", "Kowalczyk", "Kamiński", "Lewandowski", "Zieliński", "Szymański", "Woźniak", "Dąbrowski", "Kozłowski", "Jankowski", "Mazur", "Kwiatkowski", "Wojciechowski", "Krawczyk", "Kaczmarek", "Piotrowski", "Grabowski", "Zając", "Pawłowski", "Michalski", "Król", "Wieczorek", "Jabłoński", "Wróbel", "Nowakowski", "Majewski", "Olszewski", "Stępień", "Malinowski", "Jaworski", "Adamczyk", "Dudek", "Nowicki", "Pawlak", "Górski", "Witkowski", "Walczak", "Sikora", "Baran", "Rutkowski", "Michalak", "Szewczyk", "Ostrowski", "Tomaszewski", "Pietrzak", "Zalewski", "Wróblewski"];
+const callersFemaleFirst = ["Anna", "Katarzyna", "Magdalena", "Agnieszka", "Małgorzata", "Krystyna", "Barbara", "Ewa", "Elżbieta", "Zofia", "Teresa", "Joanna", "Monika", "Danuta", "Natalia", "Karolina", "Marta", "Beata", "Dorota", "Halina", "Jadwiga", "Aleksandra", "Irena", "Alicja", "Paulina", "Justyna", "Renata", "Bożena", "Urszula", "Weronika", "Sylwia", "Agata", "Patrycja", "Izabela", "Aneta", "Emilia", "Ewelina", "Kinga", "Martyna", "Klaudia", "Dominika", "Julia", "Zuzanna", "Maja", "Hanna", "Oliwia", "Wiktoria", "Kamila", "Edyta", "Marzena"];
+const callersFemaleLast = ["Kowalska", "Nowak", "Wiśniewska", "Wójcik", "Kowalczyk", "Kamińska", "Lewandowska", "Zielińska", "Szymańska", "Woźniak", "Dąbrowska", "Kozłowska", "Jankowska", "Mazur", "Kwiatkowska", "Wojciechowska", "Krawczyk", "Kaczmarek", "Piotrowska", "Grabowska", "Zając", "Pawłowska", "Michalska", "Król", "Wieczorek", "Jabłońska", "Wróbel", "Nowakowska", "Majewska", "Olszewska", "Stępień", "Malinowska", "Jaworska", "Adamczyk", "Dudek", "Nowicka", "Pawlak", "Górska", "Witkowska", "Walczak", "Sikora", "Baran", "Rutkowska", "Michalak", "Szewczyk", "Ostrowska", "Tomaszewska", "Pietrzak", "Zalewska", "Wróblewska"];
+
+function generateRandomPolishCaller() {
+    const isFemale = Math.random() < 0.48;
+    const first = isFemale ? callersFemaleFirst[Math.floor(Math.random() * callersFemaleFirst.length)] : callersMaleFirst[Math.floor(Math.random() * callersMaleFirst.length)];
+    const last = isFemale ? callersFemaleLast[Math.floor(Math.random() * callersFemaleLast.length)] : callersMaleLast[Math.floor(Math.random() * callersMaleLast.length)];
+    const prefixes = ["50", "51", "53", "57", "60", "66", "69", "72", "78", "79", "88"];
+    const numStr = `${prefixes[Math.floor(Math.random() * prefixes.length)]}${Math.floor(Math.random() * 9000000 + 1000000)}`;
+    return `${first} ${last} (tel. ${numStr.slice(0, 3)}-${numStr.slice(3, 6)}-${numStr.slice(6, 9)})`;
+}
+
+// --- DYNAMICZNE GENEROWANIE ZGŁOSZEŃ Z CPR PRZEZ AI ---
 async function simulateIncomingCPR() {
-    audioCpr.currentTime = 0; 
-    audioCpr.play().catch(() => {});
+    audioCpr.currentTime = 0; audioCpr.play().catch(() => {});
     shiftStats.cprTotalGenerated++;
     saveSimulationState();
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
-    
-    // 1. Pobieranie pełnej bazy miejscowości z aktywnego profilu powiatu lubelskiego
-    const allTowns = (typeof activeProfile !== 'undefined' && activeProfile.towns && activeProfile.towns.length > 0) 
-        ? activeProfile.towns 
-        : (typeof COUNTY_PROFILES !== 'undefined' && COUNTY_PROFILES[currentCountyId] && COUNTY_PROFILES[currentCountyId].towns 
-            ? COUNTY_PROFILES[currentCountyId].towns 
-            : []);
+    const randomTown = townsList[Math.floor(Math.random() * townsList.length)] || "Lublin";
+    const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
-    if (!allTowns || allTowns.length === 0) {
-        console.error("Brak załadowanych miejscowości w profilu powiatu!");
-        return;
-    }
-
-    // 2. Losowanie miejscowości z CAŁEGO powiatu (np. Jastków, Garbów, Bełżyce, Niemce itd.)
-    const townEntry = allTowns[Math.floor(Math.random() * allTowns.length)];
-    const randomTown = townEntry[0]; 
-    
-    // 3. Pobieranie ulic przypisanych do wylosowanej miejscowości (indeks [4] w tablicy profilu)
-    let townStreets = townEntry[4];
-    
-    if (!Array.isArray(townStreets) || townStreets.length === 0) {
-        townStreets = ["ul. Główna", "ul. Polna", "ul. Leśna", "ul. Szkolna", "ul. Warszawska"];
-    }
-
+    const townStreets = realStreetsByTown[randomTown] || ["ul. Krakovská", "ul. Lipowa"];
     const baseStreet = townStreets[Math.floor(Math.random() * townStreets.length)];
-    const houseNum = Math.floor(Math.random() * 30) + 1;
-    
-    const verifiedStreetAddress = baseStreet.startsWith("ul.") || baseStreet.includes("-") || baseStreet.includes("al.") 
-        ? `${baseStreet} ${houseNum}` 
-        : `ul. ${baseStreet} ${houseNum}`;
-
-    // Bezpieczne podstawienie tekstów pod elementy formatki CPR
-    safeSetElementText('cpr-id', newCprId);
-    safeSetElementText('cpr-city', randomTown);
-    safeSetElementText('cpr-street', verifiedStreetAddress);
-    safeSetElementText('cpr-caller', "Zgłaszający (112)");
-    safeSetElementText('cpr-desc', `Zgłoszenie z terenu miejscowość ${randomTown}, adres: ${verifiedStreetAddress}. Potrzebna pilna interwencja.`);
-    
-    // Wyświetlenie okna modalu formatki
-    const cprModal = document.getElementById('cpr-modal');
-    if (cprModal) {
-        cprModal.style.display = 'flex';
-    } else {
-        console.error("Nie znaleziono elementu o ID 'cpr-modal' w DOM!");
-    }
-}
+    const houseNum = Math.floor(Math.random() * 25) + 1;
+    const verifiedStreetAddress = `${baseStreet} ${houseNum}`;
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
@@ -1117,7 +1646,7 @@ async function simulateIncomingCPR() {
 
     let generatedDesc = "";
     try {
-        const aiPrompt = `Wygeneruj krótką, w 100% realistyczną i unikalną treść zgłoszenia od świadka dla numeru 112 w Polsce.
+        const aiPrompt = `Wygeneruj krótką, w 100% realistyczną i unikalną treść zgłoszenia od świadka dla operatora numeru 112 w Polsce.
 Typ zdarzenia: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe / Wypadek / Awaria'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}.
 Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12 słów.`;
         generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112), zapisujesz zgłoszenia od obywateli w systemie.", aiPrompt, false);
@@ -1128,12 +1657,26 @@ Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12
         const phrasesP = [
             "Pali się sadza w kominie, z komina lecą iskry na dach", "Mieszkaniec zgłasza gęsty czarny dym z budynku gospodarczego",
             "Widzę płomienie wydostające się przez dach pustostanu", "Właściciel zgłasza pożar trawy i suchego ścierniska blisko lasu",
-            "Pożar samochodu osobowego na poboczu drogi, ogień pod maską", "Pali się altana śmietnikowa przy budynku mieszkalnym"
+            "Pożar samochodu osobowego na poboczu drogi, ogień pod maską", "Pali się altana śmietnikowa przy budynku mieszkalnym",
+            "Gęsty dym wydostający się spod dachu warsztatu stolarskiego", "Pożar komory silnika w autobusie komunikacji miejskiej",
+            "Widoczne płomienie w oknie na poddaszu budynku mieszkalnego", "Pali się sterta opon na terenie prywatnej posesji",
+            "Zgłoszenie pożaru skrzynki elektrycznej na elewacji budynku", "Pożar sadzy w przewodzie kominowym starej kamienicy",
+            "Pali się składowisko palet przy magazynie handlowym", "Ogień i silne zadymienie na balkonie na trzecim piętrze bloku",
+            "Pali się traktor podczas prac polowych na ściernisku", "Pożar kotłowni w budynku jednorodzinnym, dym na klatce",
+            "Pali się poszycie leśne na powierzchni około 10 arów", "Płonie śmietnik kontenerowy w bliskim sąsiedztwie parkingu",
+            "Pożar instalacji fotowoltaicznej na dachu domu jednorodzinnego", "Zgłoszenie zadymienia na klatce schodowej w bloku 4-piętrowym"
         ];
         const phrasesMZ = [
             "Samochód uderzył w przydrożne drzewo, kierowca zakleszczony", "Silny wiatr zerwał połowę dachu z budynku mieszkalnego",
             "Podejrzenie silnego wycieku gazu z instalacji w piwnicy", "Duże drzewo całkowicie zablokowało pas ruchu na drodze",
-            "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", "Konar drzewa zerwał linie energetyczne nad drogą"
+            "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", "Konar drzewa zerwał linie energetyczne nad drogą",
+            "Kierowca uderzył w słup oświetleniowy, auto zablokowało przejazd", "Plama oleju napędowego na skrzyżowaniu na długości 200 metrów",
+            "Zalana piwnica w budynku jednorodzinnym na wysokość 50 cm", "Osoba uwięziona w uszkodzonej windzie między piętrami",
+            "Podejrzenie tlenku węgla w łazience, lokator z zawrotami głowy", "Usuwanie gniazda szerszeni przy wejściu do przedszkola",
+            "Zderzenie auta osobowego z motocyklem, wyciek paliwa", "Zerwana blacha z dachu zwisa niebezpiecznie nad chodnikiem",
+            "Samochód wpadł do głębokiego rowu melioracyjnego", "Zablokowane drzwi do mieszkania, w środku starsza osoba nie odpowiada",
+            "Zderzenie trzech samochodów osobowych na skrzyżowaniu", "Pomoc ZRM w zniesieniu ciężkiego pacjenta z 4. piętra",
+            "Zabezpieczenie miejsca lądowania dla śmigłowca LPR", "Uszkodzona skrzynka gazowa przy posesji po kolizji auta"
         ];
         const arr = chosenType === 'P' ? phrasesP : phrasesMZ;
         generatedDesc = arr[Math.floor(Math.random() * arr.length)];
@@ -1436,7 +1979,7 @@ function openNewEventModal() {
     const countEl = document.getElementById('lbl-selected-count');
     const modalEl = document.getElementById('modal-event');
 
-    const defTown = activeProfile ? activeProfile.defaultTown : "Lublin";
+    const defTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
 
     if(titleEl) titleEl.innerText = "Nowa Karta Zdarzenia";
     if(timeEl) timeEl.value = new Date().toLocaleTimeString();
@@ -1498,6 +2041,7 @@ function openEditEventModal(id) {
     if(modalEl) modalEl.style.display = 'flex';
 }
 
+// --- OKNO DYSPONOWANIA Z GEOMETRIĄ TRASY DROGOWEJ OSRM ---
 async function openDispatchModal() {
     const container = document.getElementById('dispatch-list');
     const infoBar = document.getElementById('dispatch-info-bar');
@@ -1576,7 +2120,7 @@ async function openDispatchModal() {
 async function confirmDispatch() {
     const checkboxes = document.querySelectorAll('#dispatch-list input:checked');
     const cityInput = document.getElementById('inp-ev-city');
-    const defTown = activeProfile ? activeProfile.defaultTown : "Lublin";
+    const defTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetCity = (cityInput && cityInput.value.trim()) ? cityInput.value.trim() : defTown;
     const newSelection = [];
 
@@ -1658,9 +2202,9 @@ function saveEvent() {
             const timeInput = document.getElementById('inp-ev-time');
             const regInput = document.getElementById('inp-ev-region');
             const jrgInput = document.getElementById('inp-ev-jrg');
-            const fallback = gpsCoords[city] || activeProfile.mapCenter;
+            const fallback = gpsCoords[city] || COUNTY_PROFILES[currentCountyId].mapCenter;
             const calcDuration = calculateActionDurationSeconds(descVal, subtypeVal, typeVal);
-            const defJrg = activeProfile ? activeProfile.jrgList[0] : "JRG 1 Lublin";
+            const defJrg = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].jrgList[0] : "JRG Nr 1 w Lublinie";
 
             const newEv = {
                 id: events.length + 1,
@@ -1782,6 +2326,23 @@ function closeModal(id) {
     if(modal) modal.style.display = 'none'; 
 }
 
+// --- GENERATOR KOMUNIKATU WYJAZDU NA GŁÓWNYM RADIU ---
+function buildDepartureRadioMessage(vehicle, ev) {
+    if (ev.type === 'PZR') return `${vehicle.id} zgłaszam wyjazd na zabezpieczenie rejonu (${ev.city}), odbiór.`;
+    if (Math.random() < 0.10) {
+        const fullAddr = ev.street ? `${ev.city}, ${ev.street}` : ev.city;
+        return `${vehicle.id} zgłaszam wyjazd do zdarzenia na adres: ${fullAddr}, odbiór.`;
+    }
+    const simpleVariants = [
+        `${vehicle.id} zgłaszam wyjazd do zdarzenia, odbiór.`,
+        `${vehicle.id} wyjazd, odbiór.`,
+        `${currentCountyCallsign}, tu ${vehicle.id}, wyjeżdżamy do zdarzenia, odbiór.`,
+        `${vehicle.id} w drodze do zdarzenia, odbiór.`
+    ];
+    return simpleVariants[Math.floor(Math.random() * simpleVariants.length)];
+}
+
+// --- GŁÓWNA PĘTLA CZASU SYMULATORA ---
 function runSimulationTick() {
     let needsRender = false;
 
@@ -1792,7 +2353,7 @@ function runSimulationTick() {
                     if (v.prepTime > 0) { v.prepTime--; needsRender = true; }
                     else {
                         v.phase = 'TRAVEL';
-                        logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${v.id} zgłaszam wyjazd do zdarzenia, odbiór.`, '#7CFC00', true);
+                        logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, buildDepartureRadioMessage(v, ev), '#7CFC00', true);
                         needsRender = true;
                     }
                 }
@@ -1812,12 +2373,13 @@ function runSimulationTick() {
                         });
 
                         if (ev.type === 'PZR') {
-                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. Jesteśmy na miejscu zabezpieczenia rejonu w ${ev.city}, odbiór.`, '#ffd700', true);
+                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. Jesteśmy na miejscu zabezpieczenia rejonu w ${ev.city}, pozostajemy w gotowości bojowej, odbiór.`, '#ffd700', true);
                         } else {
-                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. Jesteśmy na miejscu zdarzenia w ${ev.city}, odbiór.`, '#ffa500', true);
+                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. Jesteśmy na miejscu zdarzenia w ${ev.city}${ev.street ? ' (' + ev.street + ')' : ''}, odbiór.`, '#ffa500', true);
                         }
 
                         if (!ev.firstArrived) ev.firstArrived = true;
+                        triggerArrivalRadioReport(ev, v);
                         needsRender = true;
                     }
                 }
@@ -1845,9 +2407,9 @@ function runSimulationTick() {
                         if (activePzr) {
                             const pzrVehObj = activePzr.vehicles.find(pv => pv.id === v.id);
                             if (pzrVehObj) pzrVehObj.phase = 'ONSITE';
-                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. Powróciliśmy na PZR (${activePzr.city}), odbiór.`, '#ffd700', true);
+                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id} (${v.unitName}). Powróciliśmy na zabezpieczenie rejonu (${activePzr.city}), w gotowości bojowej, odbiór.`, '#ffd700', true);
                         } else {
-                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. Zastęp w bazie, gotowy, odbiór.`, '#00ff7f', true);
+                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id} (${v.unitName}). Zastęp w bazie, gotowy do działań, odbiór.`, '#00ff7f', true);
                         }
                         needsRender = true;
                     }
@@ -1860,6 +2422,8 @@ function runSimulationTick() {
     renderEvents(); 
     updateMapMarkers(); 
     saveSimulationState();
+
+    renderSelectedEventDetails();
     ensureVersionBadgeInStatusBar();
 
     const clockEl = document.getElementById('clock-box');
@@ -1889,69 +2453,6 @@ function scheduleNextAutoCPR() {
         }
         scheduleNextAutoCPR();
     }, scaledTime);
-}
-
-// Globalne funkcje pomocnicze do modali
-function ensureSiSModalExists() {
-    let sisModal = document.getElementById('modal-sis');
-    if (!sisModal) {
-        sisModal = document.createElement('div');
-        sisModal.className = 'modal-overlay'; sisModal.id = 'modal-sis';
-        document.body.appendChild(sisModal);
-    }
-    sisModal.innerHTML = `
-        <div class="modal-window" style="width: 780px; height: 500px;">
-            <div class="modal-header">
-                <span>🚒 Zarządzanie Siłami i Środkami (Podział Bojowy)</span>
-                <div class="modal-close" onclick="closeModal('modal-sis')">×</div>
-            </div>
-            <div class="modal-body" style="display:flex; flex-direction:column; gap:8px;">
-                <div class="form-box" style="flex:1; overflow-y:auto;">
-                    <div class="form-title">Wykaz jednostek i statusów pojazdów:</div>
-                    <div id="sis-manager-list" style="max-height:300px; overflow-y:auto;"></div>
-                </div>
-            </div>
-            <div style="padding: 6px; background: #e1e1e1; display: flex; justify-content: flex-end;">
-                <button class="btn-win" onclick="closeModal('modal-sis')">Zamknij</button>
-            </div>
-        </div>
-    `;
-    const win = sisModal.querySelector('.modal-window');
-    const hdr = sisModal.querySelector('.modal-header');
-    if (win && hdr) makeDraggable(win, hdr);
-}
-
-function renderSiSManagerList() {
-    const container = document.getElementById('sis-manager-list');
-    if (!container) return;
-    let html = `<table class="sis-table"><thead><tr><th>Jednostka</th><th>Adres</th><th>Kryptonim</th><th>Pojazd</th><th>Status</th></tr></thead><tbody>`;
-    [...unitsPSP, ...unitsOSP].forEach(u => {
-        const addr = unitExactLocations[u.name]?.address || "";
-        u.vehicles.forEach(v => {
-            html += `<tr><td><b>${u.name}</b></td><td>${addr}</td><td><b>${v.id}</b></td><td>${v.name}</td><td><b>${v.status}</b></td></tr>`;
-        });
-    });
-    html += `</tbody></table>`;
-    container.innerHTML = html;
-}
-
-function ensureReportsModalExists() {
-    if (document.getElementById('modal-reports')) return;
-    const modal = document.createElement('div');
-    modal.className = 'modal-overlay'; modal.id = 'modal-reports';
-    document.body.appendChild(modal);
-}
-
-function openReportsModal() {
-    ensureReportsModalExists();
-    const modal = document.getElementById('modal-reports');
-    if(modal) modal.style.display = 'flex';
-}
-
-function generateRandomPolishCaller() {
-    const first = ["Jan", "Piotr", "Tomasz", "Anna", "Katarzyna"][Math.floor(Math.random() * 5)];
-    const last = ["Kowalski", "Nowak", "Wiśniewski", "Wójcik"][Math.floor(Math.random() * 4)];
-    return `${first} ${last} (tel. 500-100-${Math.floor(Math.random()*900+100)})`;
 }
 
 startSimulationLoop();
