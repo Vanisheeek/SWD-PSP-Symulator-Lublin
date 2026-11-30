@@ -1615,11 +1615,14 @@ async function simulateIncomingCPR() {
     saveSimulationState();
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
+    const chosenType = Math.random() < 0.5 ? "P" : "MZ";
     
     // Pobieramy absolutnie wszystkie miejscowości bezpośrednio z aktywnego profilu w profiles.js
     const allTowns = (typeof activeProfile !== 'undefined' && activeProfile.towns && activeProfile.towns.length > 0) 
         ? activeProfile.towns 
-        : [["Lublin", "Miasto Lublin", 51.2465, 22.5684, ["ul. Krakowskie Przedmieście", "ul. Narutowicza"]]];
+        : (COUNTY_PROFILES[currentCountyId] && COUNTY_PROFILES[currentCountyId].towns 
+            ? COUNTY_PROFILES[currentCountyId].towns 
+            : [["Lublin", "Miasto Lublin", 51.2465, 22.5684, ["ul. Krakowskie Przedmieście", "ul. Narutowicza"]]]);
 
     const townEntry = allTowns[Math.floor(Math.random() * allTowns.length)];
     const randomTown = townEntry[0]; // Nazwa wylosowanej miejscowości z Twojej listy
@@ -2400,7 +2403,7 @@ function runSimulationTick() {
                         const activePzr = (ev.type !== 'PZR') ? getActivePzrForVehicle(v.id) : null;
 
                         [...unitsPSP, ...unitsOSP].forEach(u => {
-                            const veh = u.vehicles.find(vObj => vObj.id === sv.id);
+                            const veh = u.vehicles.find(vObj => vObj.id === v.id);
                             if (veh) veh.status = activePzr ? 'yellow' : 'green';
                         });
 
