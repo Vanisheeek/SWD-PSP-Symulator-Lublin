@@ -2076,26 +2076,21 @@ async function openDispatchModal() {
     const targetCity = cityInput ? cityInput.value.trim() : "";
     
     if(infoBar) {
-        infoBar.innerHTML = targetCity ? `📍 Pobieranie geometrii dróg OSRM dla: <span style="color:#b30000;">${targetCity}</span>...` : `⚠️ Brak miejscowości`;
+        infoBar.innerHTML = targetCity ? `📍 Najbliższe SiS (wg odległości geograficznej) dla: <span style="color:#b30000;">${targetCity}</span>` : `⚠️ Brak miejscowości`;
     }
 
-    container.innerHTML = `<div style="padding: 15px; text-align: center; color: #555; font-weight: bold;">⏳ Wyznaczanie tras drogowych dla zastępów...</div>`;
     if(modalDisp) modalDisp.style.display = 'flex';
 
     const allUnits = [...unitsPSP, ...unitsOSP].filter(u => u.vehicles.length > 0);
     
-    const unitsWithProximity = await Promise.all(
-        allUnits.map(async u => {
-            const prox = await getUnitProximityAsync(u.name, targetCity);
-            return { ...u, ...prox };
-        })
-    );
+    // Błyskawiczne i niezawodne wyliczenie odległości oraz czasu na bazie linii prostej (Haversine + przelicznik drogowy)
+    const unitsWithProximity = allUnits.map(u => {
+        const prox = getUnitProximity(u.name, targetCity);
+        return { ...u, ...prox };
+    });
 
+    // Sortowanie od najbliższej do najdalszej
     unitsWithProximity.sort((a, b) => a.sec - b.sec);
-
-    if(infoBar) {
-        infoBar.innerHTML = targetCity ? `📍 Trasy drogowe OSRM gotowe dla: <span style="color:#b30000;">${targetCity}</span>` : `⚠️ Brak miejscowości`;
-    }
 
     container.innerHTML = '';
 
@@ -2110,7 +2105,7 @@ async function openDispatchModal() {
         groupDiv.innerHTML = `
             <div class="dispatch-unit-header ${isClosest ? 'closest' : ''}" title="${exactAddr}">
                 <span>${index + 1}. ${u.name} <small style="font-weight:normal; color:#333;">(${exactAddr})</small> ${isClosest ? '⭐' : ''}</span>
-                <span>${u.km} | Droga: ~${formatMMSS(u.sec)} (${prepRange})</span>
+                <span>${u.km} | Szac. dojazd: ~${formatMMSS(u.sec)} (${prepRange})</span>
             </div>
             ${u.vehicles.map(v => {
                 const pzrEv = getActivePzrForVehicle(v.id);
