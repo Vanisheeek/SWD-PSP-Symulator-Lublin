@@ -1819,7 +1819,8 @@ function renderEvents() {
     if(!tbody) return;
     tbody.innerHTML = '';
 
-    events.forEach(ev => {
+    // Odwracamy tablicę events, aby najnowsze zgłoszenia były na samej górze
+    [...events].reverse().forEach(ev => {
         const tr = document.createElement('tr');
         tr.className = (ev.status === 'ACTIVE' ? 'active-ev' : 'finished-ev') + (selectedEvIdForRadio === ev.id ? ' selected-ev' : '');
         if (ev.status === 'ACTIVE' && ev.type === 'PZR' && selectedEvIdForRadio !== ev.id) tr.style.color = '#ffff00';
