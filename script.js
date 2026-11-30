@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.35 (Lublin KM PSP - OSRM Road Geometry Routing)";
+const APP_VERSION = "SWDST 0.36 (Lublin KM PSP - OSRM Road Geometry Routing)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -76,6 +76,14 @@ async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
     throw new Error("AI Offline");
 }
 
+// --- BEZPIECZNE FORMATOWANIE ADRESU (BEZ UNDEFINED) ---
+function getSafePlace(ev) {
+    if (!ev.street || ev.street.includes('undefined') || ev.street.trim() === '') {
+        return ev.city;
+    }
+    return `${ev.city}, ${ev.street}`;
+}
+
 // --- ZOPTYMALIZOWANY DEKOMPRESOR PROFILI POWIATÓW ---
 function unpackProfile(raw) {
     const locationsDatabase = {}, gpsCoords = {}, realStreetsByTown = {}, unitExactLocations = {};
@@ -100,7 +108,6 @@ function unpackProfile(raw) {
     };
 }
 
-// INICJALIZACJA PROFILI DANYCH Z PLIKU profiles.js
 const COUNTY_PROFILES = {};
 if (typeof RAW_PROFILES !== 'undefined') {
     RAW_PROFILES.forEach(rp => { COUNTY_PROFILES[rp.id] = unpackProfile(rp); });
@@ -108,7 +115,6 @@ if (typeof RAW_PROFILES !== 'undefined') {
     console.error("Błąd: Plik profiles.js nie został załadowany przed script.js!");
 }
 
-// --- ZMIENNE AKTYWNEGO POWIATU I ZALOGOWANEGO UŻYTKOWNIKA ---
 let currentCountyId = "lublin";
 let currentCountyCallsign = "Lublin 998";
 let currentUserRank = "asp.";
@@ -148,7 +154,6 @@ function updateJrgSelectOptions() {
     });
 }
 
-// --- EKRAN LOGOWANIA / INFORMACJA O REJONIE ---
 function ensureLauncherModalExists() {
     if (document.getElementById('modal-launcher')) return;
     const modal = document.createElement('div');
@@ -286,7 +291,6 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// --- SILNIK ROUTINGU OSRM Z PEŁNĄ GEOMETRIĄ TRASY (DROGI) ---
 async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
     try {
         const controller = new AbortController();
@@ -385,7 +389,6 @@ function autoSelectJRGByCity(city) {
     });
 }
 
-// --- PODRODZAJE ZDARZEŃ ---
 const subtypesData = {
     "P": [
         "P - Inne pożary", "P - Instytucje, obiekty użyteczności publicznej", "P - Obiekty gospodarcze i inne rolnicze",
@@ -430,7 +433,6 @@ let openRadioWindows = {}, mainRadioLogs = [], mainRadioModalEl = null;
 let simSpeed = 1, simIntervalId = null, autoCprTimeoutId = null;
 let shiftStats = { cprTotalGenerated: 0, cprAccepted: 0, cprRefused: 0, refusalReasons: {} };
 
-// --- MODUŁ ZAPISYWANIA I WCZYTYWANIA STANU SŁUŻBY ---
 function saveSimulationState() {
     try {
         const stateObj = {
@@ -581,7 +583,6 @@ function isVehicleInCombatAction(vehId) {
     });
 }
 
-// --- GŁÓWNE RADIO OGÓLNOPOWIATOWE SKKM ---
 function ensureMainRadioWindow() {
     if (mainRadioModalEl) return mainRadioModalEl;
     const modal = document.createElement('div');
@@ -667,7 +668,6 @@ function sendMainRadioCustom() {
     inp.value = '';
 }
 
-// --- GEOKODER ADRESÓW ---
 async function resolveExactCoordinates(streetAddress, townName) {
     const profile = COUNTY_PROFILES[currentCountyId];
     if (!profile) return null;
@@ -771,7 +771,6 @@ function focusEventOnMap(evId) {
     }, 250);
 }
 
-// --- MAPA OPERACYJNA LEAFLET Z RUCHEM PO DROGACH (OSRM GEOMETRY) ---
 let leafletMap = null, mapMarkersLayer = null;
 
 function ensureLeafletLoaded(callback) {
@@ -807,7 +806,6 @@ function updateMapMarkers() {
     if (!leafletMap || !mapMarkersLayer || !window.L) return;
     mapMarkersLayer.clearLayers();
 
-    // 1. Markery stacjonarne jednostek (koszary)
     [...unitsPSP, ...unitsOSP].forEach(u => {
         const firstKey = Object.keys(unitExactLocations)[0];
         const loc = unitExactLocations[u.name] || unitExactLocations[firstKey];
@@ -834,7 +832,6 @@ function updateMapMarkers() {
         mapMarkersLayer.addLayer(marker);
     });
 
-    // 2. Aktywne zdarzenia oraz poruszające się po drogach zastępy
     events.forEach(ev => {
         if (ev.status !== 'ACTIVE') return;
         const fallback = gpsCoords[ev.city] || COUNTY_PROFILES[currentCountyId].mapCenter;
@@ -895,16 +892,16 @@ function updateMapMarkers() {
             }
         });
 
-        // 3. Marker samego zdarzenia
         const isPZR = ev.type === 'PZR';
         const bgEv = isPZR ? '#fff3a1' : '#ffcccc';
         const borderEv = isPZR ? '#d4ac0d' : '#b30000';
         const iconEv = isPZR ? '🛡️ [PZR]' : `🚨 [ID:${ev.id}]`;
+        const safePlaceStr = getSafePlace(ev);
 
         const marker = L.marker([evLat, evLng], {
             icon: L.divIcon({
                 className: '',
-                html: `<div style="transform:translate(-50%, -50%); background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${iconEv} ${ev.city}${ev.street ? ', ' + ev.street : ''}</div>`,
+                html: `<div style="transform:translate(-50%, -50%); background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${iconEv} ${safePlaceStr}</div>`,
                 iconSize: [0, 0], iconAnchor: [0, 0]
             })
         });
@@ -920,7 +917,7 @@ function updateMapMarkers() {
         marker.bindPopup(`
             <div style="min-width:230px; color:#000;">
                 <b style="color:${borderEv};">ZDARZENIE ID: ${ev.id}/2026 (${ev.type})</b><br>
-                <b>Dokładny adres:</b> ${ev.city}, ${ev.street || 'Rejon operacyjny'}<br>
+                <b>Dokładny adres:</b> ${safePlaceStr}<br>
                 <b>Opis:</b> ${ev.desc || 'Zabezpieczenie operacyjne rejonu'}<br>
                 <b>Zadysponowane SiS (${ev.vehicles.length}):</b><br>${sisList || 'Brak'}<br>
                 <div style="margin-top:6px; display:flex; gap:4px;">
@@ -1200,7 +1197,6 @@ async function addCustomVehicle(type) {
     }
 }
 
-// --- OKNO RAPORTÓW I STATYSTYK ---
 function ensureReportsModalExists() {
     if (document.getElementById('modal-reports')) return;
     const modal = document.createElement('div');
@@ -1304,7 +1300,7 @@ function openReportsModal() {
         }
         const catKey = ev.type || 'P'; catMap[catKey] = (catMap[catKey] || 0) + 1;
         const subKey = ev.subtype || 'Brak podkategorii'; subcatMap[subKey] = (subcatMap[subKey] || 0) + 1;
-        const locKey = `${ev.city}${ev.street ? ', ' + ev.street : ''}`; locMap[locKey] = (locMap[locKey] || 0) + 1;
+        const locKey = getSafePlace(ev); locMap[locKey] = (locMap[locKey] || 0) + 1;
     });
 
     safeSetElementText('rep-prm-disp', prmDisp); safeSetElementText('rep-prm-wait', prmWait); safeSetElementText('rep-prm-act', prmAct); safeSetElementText('rep-prm-fin', prmFin);
@@ -1402,11 +1398,10 @@ function generateSmartKdrResponse(kdrCallsign, userQuestion, ev) {
     if (hasPrm) return isSmall ? `${currentCountyCallsign}, tu ${kdrCallsign}. Nie ma osób poszkodowanych, ZRM nie jest potrzebny. Bez odbioru.` : `${currentCountyCallsign}, tu ${kdrCallsign}. Tak, mamy osobę wymagającą przebadania, poproszę ZRM na miejsce. Bez odbioru.`;
     if (hasPol) return `${currentCountyCallsign}, tu ${kdrCallsign}. Tak, przyda się patrol Policji na miejscu. Bez odbioru.`;
     if (/przyjąłem|zrozumiałem/.test(q)) return `${currentCountyCallsign}, tu ${kdrCallsign}. Zrozumiałem, działamy dalej na miejscu. Bez odbioru.`;
-    if (!tactical.sufficient) return `${currentCountyCallsign}, tu ${kdrCallsign}. Prowadzimy działania pod adresem ${ev.street || ev.city}, ale ${tactical.reason.charAt(0).toLowerCase() + tactical.reason.slice(1)} Bez odbioru.`;
-    return `${currentCountyCallsign}, tu ${kdrCallsign}. Sytuacja na miejscu pod kontrolą, prowadzimy działania pod adresem ${ev.street || ev.city}. Bez odbioru.`;
+    if (!tactical.sufficient) return `${currentCountyCallsign}, tu ${kdrCallsign}. Prowadzimy działania pod adresem ${getSafePlace(ev)}, ale ${tactical.reason.charAt(0).toLowerCase() + tactical.reason.slice(1)} Bez odbioru.`;
+    return `${currentCountyCallsign}, tu ${kdrCallsign}. Sytuacja na miejscu pod kontrolą, prowadzimy działania pod adresem ${getSafePlace(ev)}. Bez odbioru.`;
 }
 
-// --- OKNO RADIA ZDARZENIA ---
 function createRadioWindow(evId) {
     if (openRadioWindows[evId]) {
         openRadioWindows[evId].style.display = 'block';
@@ -1423,7 +1418,7 @@ function createRadioWindow(evId) {
     modal.innerHTML = `
         <div style="background: #c0c0c0; border: 2px solid #ffffff; border-right-color: #404040; border-bottom-color: #404040; box-shadow: 2px 2px 5px rgba(0,0,0,0.5); font-family: 'Segoe UI', Tahoma, sans-serif;">
             <div class="radio-win-header" style="background: linear-gradient(90deg, #004080, #1060b0); color: #ffffff; padding: 3px 6px; font-weight: bold; font-size: 13px; display: flex; justify-content: space-between; align-items: center; cursor: move; user-select: none;">
-                <span id="radio-title-${evId}">🖵 Korespondencja Radiowa - ID: ${ev.id} (${ev.city}, ${ev.street || ''})</span>
+                <span id="radio-title-${evId}">🖵 Korespondencja Radiowa - ID: ${ev.id} (${getSafePlace(ev)})</span>
                 <div style="display: flex; gap: 2px;">
                     <button style="background: #c0c0c0; border: 1px solid #fff; width: 18px; height: 16px; font-size: 10px; font-weight: bold; cursor: pointer; padding: 0;" onclick="minimizeRadioWindow(${ev.id})">_</button>
                     <button style="background: #c0c0c0; border: 1px solid #fff; width: 18px; height: 16px; font-size: 10px; font-weight: bold; cursor: pointer; padding: 0;" onclick="closeRadioWindow(${ev.id})">✕</button>
@@ -1542,7 +1537,7 @@ Rozpocznij od: "${currentCountyCallsign}, tu ${vehicle.id}." Zakończ: "Bez odbi
     if (!reportText) {
         reportText = takeoverText
             ? `${currentCountyCallsign}, tu ${vehicle.id}. Dotarliśmy na miejsce (${ev.city}).${takeoverText} Prowadzimy działania. Bez odbioru.`
-            : `${currentCountyCallsign}, tu ${vehicle.id}. Jesteśmy na miejscu (${ev.city}, ${ev.street || ''}) – potwierdzam dojazd, prowadzimy działania. Bez odbioru.`;
+            : `${currentCountyCallsign}, tu ${vehicle.id}. Jesteśmy na miejscu (${getSafePlace(ev)}) – potwierdzam dojazd, prowadzimy działania. Bez odbioru.`;
     }
 
     audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
@@ -1605,7 +1600,6 @@ function safeSetElementText(id, text) {
     if (el) el.innerText = text;
 }
 
-// --- BAZA IMION I NAZWISK ZGŁASZAJĄCYCH ---
 const callersMaleFirst = ["Jan", "Piotr", "Tomasz", "Michał", "Krzysztof", "Andrzej", "Paweł", "Marek", "Adam", "Łukasz", "Marcin", "Jakub", "Mateusz", "Wojciech", "Henryk", "Dawid", "Szymon", "Kamil", "Robert", "Rafał", "Jacek", "Grzegorz", "Dariusz", "Mariusz", "Zbigniew", "Sławomir", "Jarosław", "Mirosław", "Ryszard", "Tadeusz", "Artur", "Sebastian", "Patryk", "Damian", "Przemysław", "Maciej", "Bartosz", "Dominik", "Karol", "Filip", "Hubert", "Kacper", "Mikołaj", "Błażej", "Cezary", "Leszek", "Waldemar", "Roman", "Kazimierz", "Wiesław"];
 const callersMaleLast = ["Kowalski", "Nowak", "Wiśniewski", "Wójcik", "Kowalczyk", "Kamiński", "Lewandowski", "Zieliński", "Szymański", "Woźniak", "Dąbrowski", "Kozłowski", "Jankowski", "Mazur", "Kwiatkowski", "Wojciechowski", "Krawczyk", "Kaczmarek", "Piotrowski", "Grabowski", "Zając", "Pawłowski", "Michalski", "Król", "Wieczorek", "Jabłoński", "Wróbel", "Nowakowski", "Majewski", "Olszewski", "Stępień", "Malinowski", "Jaworski", "Adamczyk", "Dudek", "Nowicki", "Pawlak", "Górski", "Witkowski", "Walczak", "Sikora", "Baran", "Rutkowski", "Michalak", "Szewczyk", "Ostrowski", "Tomaszewski", "Pietrzak", "Zalewski", "Wróblewski"];
 const callersFemaleFirst = ["Anna", "Katarzyna", "Magdalena", "Agnieszka", "Małgorzata", "Krystyna", "Barbara", "Ewa", "Elżbieta", "Zofia", "Teresa", "Joanna", "Monika", "Danuta", "Natalia", "Karolina", "Marta", "Beata", "Dorota", "Halina", "Jadwiga", "Aleksandra", "Irena", "Alicja", "Paulina", "Justyna", "Renata", "Bożena", "Urszula", "Weronika", "Sylwia", "Agata", "Patrycja", "Izabela", "Aneta", "Emilia", "Ewelina", "Kinga", "Martyna", "Klaudia", "Dominika", "Julia", "Zuzanna", "Maja", "Hanna", "Oliwia", "Wiktoria", "Kamila", "Edyta", "Marzena"];
@@ -1620,7 +1614,6 @@ function generateRandomPolishCaller() {
     return `${first} ${last} (tel. ${numStr.slice(0, 3)}-${numStr.slice(3, 6)}-${numStr.slice(6, 9)})`;
 }
 
-// --- DYNAMICZNE GENEROWANIE ZGŁOSZEŃ Z CPR PRZEZ AI ---
 async function simulateIncomingCPR() {
     audioCpr.currentTime = 0; audioCpr.play().catch(() => {});
     shiftStats.cprTotalGenerated++;
@@ -1814,7 +1807,6 @@ function createUnitHTML(unit) {
     `;
 }
 
-// --- FUNKCJA RENDERUJĄCA ZGŁOSZENIA (NAJNOWSZE NA GÓRZE) ---
 function renderEvents() {
     const tbody = document.getElementById('events-body');
     if(!tbody) return;
@@ -1839,7 +1831,7 @@ function renderEvents() {
             timeDisplay = `Działania: ${formatMMSS(ev.remainingSeconds)}`;
         }
 
-        const fullPlace = ev.street ? `${ev.city}, ${ev.street}` : ev.city;
+        const fullPlace = getSafePlace(ev);
         const rowColorStyle = (ev.status === 'ACTIVE' && ev.type === 'PZR' && selectedEvIdForRadio !== ev.id) ? 'style="color:#ffd700;"' : '';
 
         tr.innerHTML = `
@@ -1907,7 +1899,7 @@ function selectEvent(id) {
     const btnOpen = document.getElementById('btn-open-radio');
     const detailsTitle = document.getElementById('details-title');
     if(btnOpen) btnOpen.style.display = 'block';
-    if(detailsTitle) detailsTitle.innerText = `ID: ${ev.id} - ${ev.city}${ev.street ? ', ' + ev.street : ''}`;
+    if(detailsTitle) detailsTitle.innerText = `ID: ${ev.id} - ${getSafePlace(ev)}`;
     renderEvents();
     renderSelectedEventDetails();
 }
@@ -2042,7 +2034,6 @@ function openEditEventModal(id) {
     if(modalEl) modalEl.style.display = 'flex';
 }
 
-// --- OKNO DYSPONOWANIA Z GEOMETRIĄ TRASY DROGOWEJ OSRM ---
 async function openDispatchModal() {
     const container = document.getElementById('dispatch-list');
     const infoBar = document.getElementById('dispatch-info-bar');
@@ -2269,13 +2260,13 @@ function triggerEventFinishAndReturn(ev) {
             if (activePzr) {
                 logToMainRadio(
                     `${sv.id} ➔ ${currentCountyCallsign}`,
-                    `${currentCountyCallsign}, tu ${sv.id}. Zakończyliśmy działania w miejscowości ${ev.city}${ev.street ? ' (' + ev.street + ')' : ''}, wracamy z powrotem na zabezpieczenie rejonu (${activePzr.city}). Bez odbioru.`,
+                    `${currentCountyCallsign}, tu ${sv.id}. Zakończyliśmy działania w miejscowości ${getSafePlace(ev)}, wracamy z powrotem na zabezpieczenie rejonu (${activePzr.city}). Bez odbioru.`,
                     '#ffd700', true
                 );
             } else {
                 logToMainRadio(
                     `${sv.id} ➔ ${currentCountyCallsign}`,
-                    `${currentCountyCallsign}, tu ${sv.id}. Zakończyliśmy działania w miejscowości ${ev.city}${ev.street ? ' (' + ev.street + ')' : ''}, wracamy do koszar (czas powrotu ok. ${approxMin} min). Bez odbioru.`,
+                    `${currentCountyCallsign}, tu ${sv.id}. Zakończyliśmy działania w miejscowości ${getSafePlace(ev)}, wracamy do koszar (czas powrotu ok. ${approxMin} min). Bez odbioru.`,
                     '#ffcc00', true
                 );
             }
@@ -2327,12 +2318,10 @@ function closeModal(id) {
     if(modal) modal.style.display = 'none'; 
 }
 
-// --- GENERATOR KOMUNIKATU WYJAZDU NA GŁÓWNYM RADIU ---
 function buildDepartureRadioMessage(vehicle, ev) {
     if (ev.type === 'PZR') return `${vehicle.id} zgłaszam wyjazd na zabezpieczenie rejonu (${ev.city}), odbiór.`;
     if (Math.random() < 0.10) {
-        const fullAddr = ev.street ? `${ev.city}, ${ev.street}` : ev.city;
-        return `${vehicle.id} zgłaszam wyjazd do zdarzenia na adres: ${fullAddr}, odbiór.`;
+        return `${vehicle.id} zgłaszam wyjazd do zdarzenia na adres: ${getSafePlace(ev)}, odbiór.`;
     }
     const simpleVariants = [
         `${vehicle.id} zgłaszam wyjazd do zdarzenia, odbiór.`,
@@ -2343,7 +2332,6 @@ function buildDepartureRadioMessage(vehicle, ev) {
     return simpleVariants[Math.floor(Math.random() * simpleVariants.length)];
 }
 
-// --- GŁÓWNA PĘTLA CZASU SYMULATORA ---
 function runSimulationTick() {
     let needsRender = false;
 
@@ -2376,7 +2364,7 @@ function runSimulationTick() {
                         if (ev.type === 'PZR') {
                             logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. Jesteśmy na miejscu zabezpieczenia rejonu w ${ev.city}, pozostajemy w gotowości bojowej, odbiór.`, '#ffd700', true);
                         } else {
-                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. Jesteśmy na miejscu zdarzenia w ${ev.city}${ev.street ? ' (' + ev.street + ')' : ''}, odbiór.`, '#ffa500', true);
+                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. Jesteśmy na miejscu zdarzenia w ${getSafePlace(ev)}, odbiór.`, '#ffa500', true);
                         }
 
                         if (!ev.firstArrived) ev.firstArrived = true;
