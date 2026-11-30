@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.38 (Lublin KM PSP - OSRM Road Geometry Routing)";
+const APP_VERSION = "SWDST 0.39 (Lublin KM PSP - Robust OSRM & Fallback Routing)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -293,12 +293,13 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+// --- ROBUST OSRM ROUTING Z AUTOMATYCZNYM FALLBACKEM ---
 async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
     try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3500);
+        const timeoutId = setTimeout(() => controller.abort(), 2500); // Szybki timeout, żeby nie czekać
         const geomParam = withGeometry ? '?overview=full&geometries=geojson' : '?overview=false';
-        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lon2}${geomParam}`;
+        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(timeoutId);
         if (res.ok) {
@@ -319,7 +320,28 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
             }
         }
     } catch (e) {}
-    return null;
+
+    // AUTOMATYCZNY FALLBACK: Jeśli OSRM niedostępny, wyliczamy trasę geometrycznie na bazie Haversine
+    const fallbackDist = haversineKm(lat1, lon1, lat2, lon2) * 1.25;
+    const kmRounded = Math.max(1.0, Math.round(fallbackDist * 10) / 10);
+    const travelSec = Math.max(10, Math.round(kmRounded * 45));
+    
+    let fallbackCoords = null;
+    if (withGeometry) {
+        // Generujemy płynną linię przelotową z punktu A do B
+        fallbackCoords = [];
+        const steps = 10;
+        for (let i = 0; i <= steps; i++) {
+            const f = i / steps;
+            fallbackCoords.push([lat1 + (lat2 - lat1) * f, lon1 + (lon2 - lon1) * f]);
+        }
+    }
+
+    return {
+        distanceKm: kmRounded,
+        durationSec: travelSec,
+        coordinates: fallbackCoords
+    };
 }
 
 async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng = null) {
@@ -339,10 +361,6 @@ async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng
             kmRounded = Math.max(1.0, Math.round(roadRoute.distanceKm * 10) / 10);
             travelSec = Math.max(8, Math.round(roadRoute.durationSec * 0.85));
             routeCoords = roadRoute.coordinates;
-        } else {
-            const fallbackDist = haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.25;
-            kmRounded = Math.max(1.2, Math.round(fallbackDist * 10) / 10);
-            travelSec = Math.max(10, Math.round(kmRounded * 45));
         }
     }
     return { sec: travelSec, kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km`, coordinates: routeCoords };
@@ -1638,7 +1656,6 @@ async function simulateIncomingCPR() {
     }
     const houseNum = Math.floor(Math.random() * 25) + 1;
     
-    // Budujemy adres w 100% bezpiecznie (bez słowa undefined)
     const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
     safeSetElementText('cpr-id', newCprId);
