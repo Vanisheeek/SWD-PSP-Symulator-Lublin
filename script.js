@@ -1669,6 +1669,7 @@ async function simulateIncomingCPR() {
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
     
+    // --- INTELIGENTNE LOSOWANIE: 60% Miasta, 40% Wsie ---
     const allTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
     const urbanNames = ["Lublin", "Bełżyce", "Bychawa"];
     const urbanTowns = allTowns.filter(t => urbanNames.some(u => t.toLowerCase().includes(u.toLowerCase())));
@@ -1694,6 +1695,66 @@ async function simulateIncomingCPR() {
             baseStreet = rawS.trim();
         }
     }
+    const houseNum = Math.floor(Math.random() * 25) + 1;
+    const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
+
+    // --- AUTOMATYCZNY WYBÓR NAJBLIŻSZEGO JRG WG ODLEGŁOŚCI ---
+    let nearestJrg = COUNTY_PROFILES[currentCountyId]?.jrgList?.[0] || "JRG Nr 1";
+    if (COUNTY_PROFILES[currentCountyId] && COUNTY_PROFILES[currentCountyId].jrgList) {
+        let minSec = 999999;
+        COUNTY_PROFILES[currentCountyId].jrgList.forEach(jName => {
+            const prox = getUnitProximity(jName, randomTown);
+            if (prox.sec < minSec) {
+                minSec = prox.sec;
+                nearestJrg = jName;
+            }
+        });
+    }
+
+    safeSetElementText('cpr-id', newCprId);
+    safeSetElementText('cpr-city', randomTown);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
+    safeSetElementText('cpr-desc', "🤖 AI generuje unikalną treść formatki ze zgłoszenia...");
+    
+    const cprModal = document.getElementById('cpr-modal');
+    if (cprModal) cprModal.style.display = 'flex';
+
+    let generatedDesc = "";
+    try {
+        const aiPrompt = `Wygeneruj krótką, w 100% realistyczną i unikalną treść zgłoszenia od świadka dla numeru 112 w Polsce.
+Typ: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}.
+Zwróć TYLKO treść po polsku, bez cudzysłowów, max 12 słów.`;
+        generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112).", aiPrompt, false);
+        generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
+    } catch (e) {}
+
+    if (!generatedDesc) {
+        generatedDesc = chosenType === 'P' ? "Pali się sadza w kominie, ogień na dach" : "Kolizja drogowa, wyciek płynów eksploatacyjnych";
+    }
+
+    const finalCaller = generateRandomPolishCaller();
+    currentCPRData = { 
+        id: newCprId, 
+        city: randomTown, 
+        street: verifiedStreetAddress, 
+        type: chosenType, 
+        subtype: generatedDesc, 
+        desc: generatedDesc, 
+        caller: finalCaller,
+        jrg: nearestJrg // Zapisujemy najbliższe JRG
+    };
+
+    resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
+        if (coords && currentCPRData && currentCPRData.id === newCprId) { currentCPRData.lat = coords.lat; currentCPRData.lng = coords.lng; }
+    });
+
+    safeSetElementText('cpr-id', currentCPRData.id);
+    safeSetElementText('cpr-city', currentCPRData.city);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', currentCPRData.caller);
+    safeSetElementText('cpr-desc', currentCPRData.desc);
+}
     const houseNum = Math.floor(Math.random() * 25) + 1;
     const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
