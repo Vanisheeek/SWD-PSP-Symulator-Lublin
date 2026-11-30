@@ -1609,7 +1609,6 @@ function generateRandomPolishCaller() {
     return `${first} ${last} (tel. ${numStr.slice(0, 3)}-${numStr.slice(3, 6)}-${numStr.slice(6, 9)})`;
 }
 
-// --- DYNAMICZNE GENEROWANIE ZGŁOSZEŃ Z CPR PRZEZ AI ---
 async function simulateIncomingCPR() {
     audioCpr.currentTime = 0; audioCpr.play().catch(() => {});
     shiftStats.cprTotalGenerated++;
@@ -1617,19 +1616,25 @@ async function simulateIncomingCPR() {
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
     
-    // --- TUTAJ WKLEJAMY NOWY KOD POBIERANIA Z PROFILU ---
+    // Pobieranie miejscowości z profilu powiatu lubelskiego
     const currentProfileTowns = (typeof activeProfile !== 'undefined' && activeProfile.towns && activeProfile.towns.length > 0) 
         ? activeProfile.towns 
         : [["Lublin", "Miasto Lublin", 51.2465, 22.5684, ["ul. Krakowskie Przedmieście", "ul. Narutowicza"]]];
 
     const townEntry = currentProfileTowns[Math.floor(Math.random() * currentProfileTowns.length)];
     const randomTown = townEntry[0]; 
-    const townStreets = townEntry[4] && townEntry[4].length > 0 ? townEntry[4] : ["ul. Główna", "ul. Lubelska"];
+    
+    // Zabezpieczenie przed brakiem ulic w danej miejscowości
+    let townStreets = townEntry[4];
+    if (!Array.isArray(townStreets) || townStreets.length === 0) {
+        townStreets = [`ul. Główna`, `ul. Polna`, `ul. Leśna`, `ul. Spokojna`];
+    }
 
     const baseStreet = townStreets[Math.floor(Math.random() * townStreets.length)];
     const houseNum = Math.floor(Math.random() * 25) + 1;
-    const verifiedStreetAddress = `${baseStreet} ${houseNum}`;
-    // ----------------------------------------------------
+    
+    // Składanie adresu bez błędu 'undefined'
+    const verifiedStreetAddress = baseStreet.startsWith("ul.") ? `${baseStreet} ${houseNum}` : `ul. ${baseStreet} ${houseNum}`;
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
