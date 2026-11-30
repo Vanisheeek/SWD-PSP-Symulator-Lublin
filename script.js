@@ -344,6 +344,78 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
     };
 }
 
+// --- ROBUST OSRM ROUTING Z SZYBSZYM DOJAZDEM UPRZYWILEJOWANYM ---
+async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
+    const straightLineKm = haversineKm(lat1, lon1, lat2, lon2);
+    if (straightLineKm > 150) {
+        const fallbackDist = straightLineKm * 1.15;
+        const kmRounded = Math.max(1.0, Math.round(fallbackDist * 10) / 10);
+        // Zmniejszony przelicznik czasu (szybszy dojazd uprzywilejowany)
+        const travelSec = Math.max(5, Math.round(kmRounded * 20));
+        
+        let fallbackCoords = null;
+        if (withGeometry) {
+            fallbackCoords = [];
+            const steps = 10;
+            for (let i = 0; i <= steps; i++) {
+                const f = i / steps;
+                fallbackCoords.push([lat1 + (lat2 - lat1) * f, lon1 + (lon2 - lon1) * f]);
+            }
+        }
+        return { distanceKm: kmRounded, durationSec: travelSec, coordinates: fallbackCoords };
+    }
+
+    try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2500); 
+        const geomParam = withGeometry ? '?overview=full&geometries=geojson' : '?overview=false';
+        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (res.ok) {
+            const data = await res.json();
+            if (data.routes && data.routes.length > 0) {
+                const route = data.routes[0];
+                if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
+                    const distKm = route.distance / 1000;
+                    if (distKm > straightLineKm * 5) throw new Error("Abnormal OSRM route");
+
+                    let coordinates = null;
+                    if (withGeometry && route.geometry && route.geometry.coordinates) {
+                        coordinates = route.geometry.coordinates.map(c => [c[1], c[0]]);
+                    }
+                    return {
+                        distanceKm: distKm,
+                        // Mnożnik 0.4 oznacza, że pojazd jedzie ponad 2x szybciej niż standardowy ruch drogowy
+                        durationSec: Math.max(5, route.duration * 0.4),
+                        coordinates: coordinates
+                    };
+                }
+            }
+        }
+    } catch (e) {}
+
+    const fallbackDist = straightLineKm * 1.15;
+    const kmRounded = Math.max(1.0, Math.round(fallbackDist * 10) / 10);
+    const travelSec = Math.max(5, Math.round(kmRounded * 20)); // ok. 20 sek na 1 km w trybie alarmowym
+    
+    let fallbackCoords = null;
+    if (withGeometry) {
+        fallbackCoords = [];
+        const steps = 10;
+        for (let i = 0; i <= steps; i++) {
+            const f = i / steps;
+            fallbackCoords.push([lat1 + (lat2 - lat1) * f, lon1 + (lon2 - lon1) * f]);
+        }
+    }
+
+    return {
+        distanceKm: kmRounded,
+        durationSec: travelSec,
+        coordinates: fallbackCoords
+    };
+}
+
 async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng = null) {
     const firstUnitKey = Object.keys(unitExactLocations)[0];
     const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
@@ -359,11 +431,23 @@ async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng
         const roadRoute = await getRoadRouting(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1], true);
         if (roadRoute && !isNaN(roadRoute.durationSec) && roadRoute.durationSec > 0) {
             kmRounded = Math.max(1.0, Math.round(roadRoute.distanceKm * 10) / 10);
-            travelSec = Math.max(8, Math.round(roadRoute.durationSec * 0.85));
+            travelSec = Math.max(5, Math.round(roadRoute.durationSec)); // Bierzemy wyliczony szybki czas
             routeCoords = roadRoute.coordinates;
         }
     }
     return { sec: travelSec, kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km`, coordinates: routeCoords };
+}
+
+function getUnitProximity(unitName, city) {
+    const firstUnitKey = Object.keys(unitExactLocations)[0];
+    const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
+    const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
+    const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
+    const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter;
+
+    const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.15 : 2.5;
+    const kmRounded = Math.max(1.0, Math.round(dist * 10) / 10);
+    return { sec: Math.max(5, Math.round(kmRounded * 20)), kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km` };
 }
 
 function getUnitProximity(unitName, city) {
