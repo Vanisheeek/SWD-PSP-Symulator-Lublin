@@ -1750,7 +1750,59 @@ Zwróć TYLKO treść po polsku, bez cudzysłowów, max 12 słów.`;
     } catch (e) {}
 
     if (!generatedDesc) {
-        generatedDesc = chosenType === 'P' ? "Pali się sadza w kominie, ogień na dach" : "Kolizja drogowa, wyciek płynów eksploatacyjnych";
+         const phrasesP = [
+            "Pali się sadza w kominie, z komina lecą iskry na dach", "Mieszkaniec zgłasza gęsty czarny dym z budynku gospodarczego",
+            "Widzę płomienie wydostające się przez dach pustostanu", "Właściciel zgłasza pożar trawy i suchego ścierniska blisko lasu",
+            "Pożar samochodu osobowego na poboczu drogi, ogień pod maską", "Pali się altana śmietnikowa przy budynku mieszkalnym",
+            "Gęsty dym wydostający się spod dachu warsztatu stolarskiego", "Pożar komory silnika w autobusie komunikacji miejskiej",
+            "Widoczne płomienie w oknie na poddaszu budynku mieszkalnego", "Pali się sterta opon na terenie prywatnej posesji", "Pożar podkładów kolejowych przy nieczynnej bocznicy torowej",
+            "Gęsty dym wydobywa się z szybu towarowego w markecie budowlanym",
+            "Pali się suszarnia zbóż na terenie gospodarstwa rolnego",
+            "Pożar kabiny ciągnika siodłowego na parkingu przy obwodnicy",
+            "Pali się drewniany mostek dla pieszych nad lokalną rzeką",
+            "Zgłoszenie pożaru stacji bazowej telefonii komórkowej na dachu",
+            "Pali się sterta gałęzi i zrębków drzewnych na skraju lasu",
+            "Pożar oleju w smażalni w lokalu gastronomicznym w centrum",
+            "Zadymienie w szybie wentylacyjnym szpitala, uruchomiony system SSP",
+            "Pali się pustostan po starej cegielni, widoczne iskry i ogień",
+            "Pożar przyczepy kempingowej na terenie posesji prywatnej",
+            "Pali się rozdzielnia średniego napięcia w zakładzie produkcyjnym",
+            "Zgłoszenie pożaru torfowiska na terenach podmokłych za wsią",
+            "Pali się ambona myśliwska na skraju kompleksu leśnego",
+            "Pożar kosiarki spalinowej i kanistra z paliwem w garażu",
+            "Pali się izolacja rur ciepłowniczych w wykopie przy ulicy",
+            "Zadymienie na klatce schodowej w kamienicy, pali się wózek dziecięcy",
+            "Pożar nagrzewnicy olejowej w hali namiotowej na placu budowy",
+            "Pali się trzcina nad brzegiem zalewu, silny wiatr rozdmuchuje ogień",
+            "Zgłoszenie pożaru agregatu prądotwórczego na zapleczu sklepu"
+        ];
+   const phrasesMZ = [
+            "Samochód uderzył w przydrożne drzewo, kierowca zakleszczony", "Silny wiatr zerwał połowę dachu z budynku mieszkalnego",
+            "Podejrzenie silnego wycieku gazu z instalacji w piwnicy", "Duże drzewo całkowicie zablokowało pas ruchu na drodze",
+            "Zderzenie czołowe dwóch aut, wyciek płynów na jezdnię", "Konar drzewa zerwał linie energetyczne nad drogą",
+            "Kierowca uderzył w słup oświetleniowy, auto zablokowało przejazd", "Plama oleju napędowego na skrzyżowaniu na długości 200 metrów",
+            "Łódka wędkarska przewróciła się na środku stawu, dwie osoby w wodzie",
+            "Wyciek amoniaku z instalacji chłodniczej w zakładzie przetwórstwa",
+            "Krowa wpadła do głębokiego kanału melioracyjnego na pastwisku",
+            "Zawalenie się fragmentu starego muru oporowego na chodnik",
+            "Samochód dostawczy zaklinował się pod zbyt niskim wiaduktem kolejowym",
+            "Uszkodzona rura wodociągowa podmywa jezdnię, zapada się asfalt",
+            "Sarna zaplątała się w metalowe ogrodzenie ogródków działkowych",
+            "Podejrzenie podłożenia nieznanego pakunku na dworcu autobusowym",
+            "Silny podmuch wiatru przewrócił rusztowanie budowlane przy bloku",
+            "Osoba starsza zaklinowała się w wannie i nie może samodzielnie wstać",
+            "Wyciek kwasu z uszkodzonego akumulatora wózków widłowych w magazynie",
+            "Zerwana trakcja trolejbusowa leży na jezdni, wstrzymany ruch",
+            "Bocian ze złamanym skrzydłem chodzi po ruchliwej drodze krajowej",
+            "Zatkana studzienka burzowa powoduje zalanie skrzyżowania po ulewie",
+            "Pomoc Policji w oświetleniu miejsca wypadku ze skutkiem śmiertelnym",
+            "Ulatniający się gaz z rozszczelnionej butli turystycznej w piwnicy",
+            "Kierowca wjechał autem na schody prowadzące do przejścia podziemnego",
+            "Zagrożenie zawaleniem się starej drewnianej stodoły po wichurze",
+            "Zabezpieczenie miejsca znalezienia niewybuchu z czasów II wojny światowej"
+        ];
+        const arr = chosenType === 'P' ? phrasesP : phrasesMZ;
+        generatedDesc = arr[Math.floor(Math.random() * arr.length)];
     }
 
     const finalCaller = generateRandomPolishCaller();
