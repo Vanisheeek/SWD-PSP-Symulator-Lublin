@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.40 (Lublin KM PSP - Live GPS, Returns & Redispatch)";
+const APP_VERSION = "SWDST 0.39 (Lublin KM PSP - Robust OSRM & Fallback Routing)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -293,74 +293,81 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// --- ŚLEDZENIE AKTUALNEJ POZYCJI GPS POJAZDÓW ---
-function findMasterVehicle(vehId) {
-    for (const u of [...unitsPSP, ...unitsOSP]) {
-        const v = u.vehicles.find(x => x.id === vehId);
-        if (v) return { unit: u, vehicle: v };
+// --- ROBUST OSRM ROUTING Z AUTOMATYCZNYM FALLBACKEM ---
+async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
+    try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2500); // Szybki timeout, żeby nie czekać
+        const geomParam = withGeometry ? '?overview=full&geometries=geojson' : '?overview=false';
+        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (res.ok) {
+            const data = await res.json();
+            if (data.routes && data.routes.length > 0) {
+                const route = data.routes[0];
+                if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
+                    let coordinates = null;
+                    if (withGeometry && route.geometry && route.geometry.coordinates) {
+                        coordinates = route.geometry.coordinates.map(c => [c[1], c[0]]);
+                    }
+                    return {
+                        distanceKm: route.distance / 1000,
+                        durationSec: route.duration,
+                        coordinates: coordinates
+                    };
+                }
+            }
+        }
+    } catch (e) {}
+
+    // AUTOMATYCZNY FALLBACK: Jeśli OSRM niedostępny, wyliczamy trasę geometrycznie na bazie Haversine
+    const fallbackDist = haversineKm(lat1, lon1, lat2, lon2) * 1.25;
+    const kmRounded = Math.max(1.0, Math.round(fallbackDist * 10) / 10);
+    const travelSec = Math.max(10, Math.round(kmRounded * 45));
+    
+    let fallbackCoords = null;
+    if (withGeometry) {
+        // Generujemy płynną linię przelotową z punktu A do B
+        fallbackCoords = [];
+        const steps = 10;
+        for (let i = 0; i <= steps; i++) {
+            const f = i / steps;
+            fallbackCoords.push([lat1 + (lat2 - lat1) * f, lon1 + (lon2 - lon1) * f]);
+        }
     }
-    return null;
+
+    return {
+        distanceKm: kmRounded,
+        durationSec: travelSec,
+        coordinates: fallbackCoords
+    };
 }
 
-function getVehicleCurrentCoords(vehId, unitName) {
-    const found = findMasterVehicle(vehId);
-    if (found && typeof found.vehicle.currentLat === 'number' && typeof found.vehicle.currentLng === 'number') {
-        return [found.vehicle.currentLat, found.vehicle.currentLng];
-    }
-    const firstKey = Object.keys(unitExactLocations)[0];
-    const loc = unitExactLocations[unitName] || unitExactLocations[firstKey];
-    if (loc) return [loc.lat, loc.lng];
-    return COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].mapCenter : [51.2465, 22.5684];
-}
-
-function setVehicleCurrentCoords(vehId, lat, lng) {
-    const found = findMasterVehicle(vehId);
-    if (found && typeof lat === 'number' && typeof lng === 'number') {
-        found.vehicle.currentLat = lat;
-        found.vehicle.currentLng = lng;
-    }
-}
-
-function resetVehicleToStationCoords(vehId, unitName) {
-    const loc = unitExactLocations[unitName];
-    if (loc) setVehicleCurrentCoords(vehId, loc.lat, loc.lng);
-}
-
-// --- ROBUST OSRM ROUTING Z DOKŁADNYM STARTEM I CELEM ---
+// --- ROBUST OSRM ROUTING Z SZYBSZYM DOJAZDEM UPRZYWILEJOWANYM ---
 async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
     const straightLineKm = haversineKm(lat1, lon1, lat2, lon2);
-
-    const buildFallback = (distMultiplier, secPerKm) => {
-        const fallbackDist = Math.max(0.2, straightLineKm * distMultiplier);
-        const kmRounded = Math.round(fallbackDist * 10) / 10;
-        const travelSec = Math.max(5, Math.round(kmRounded * secPerKm));
+    if (straightLineKm > 150) {
+        const fallbackDist = straightLineKm * 1.15;
+        const kmRounded = Math.max(1.0, Math.round(fallbackDist * 10) / 10);
+        // Zmniejszony przelicznik czasu (szybszy dojazd uprzywilejowany)
+        const travelSec = Math.max(5, Math.round(kmRounded * 20));
+        
         let fallbackCoords = null;
         if (withGeometry) {
             fallbackCoords = [];
-            const steps = 15;
+            const steps = 10;
             for (let i = 0; i <= steps; i++) {
                 const f = i / steps;
                 fallbackCoords.push([lat1 + (lat2 - lat1) * f, lon1 + (lon2 - lon1) * f]);
             }
         }
         return { distanceKm: kmRounded, durationSec: travelSec, coordinates: fallbackCoords };
-    };
-
-    if (straightLineKm < 0.05) {
-        return {
-            distanceKm: 0.1,
-            durationSec: 5,
-            coordinates: withGeometry ? [[lat1, lon1], [lat2, lon2]] : null
-        };
-    }
-
-    if (straightLineKm > 150) {
-        return buildFallback(1.15, 20);
     }
 
     try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2500);
+        const timeoutId = setTimeout(() => controller.abort(), 2500); 
         const geomParam = withGeometry ? '?overview=full&geometries=geojson' : '?overview=false';
         const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
         const res = await fetch(url, { signal: controller.signal });
@@ -371,18 +378,15 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
                 const route = data.routes[0];
                 if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
                     const distKm = route.distance / 1000;
-                    if (distKm > Math.max(2, straightLineKm * 5)) throw new Error("Abnormal OSRM route");
+                    if (distKm > straightLineKm * 5) throw new Error("Abnormal OSRM route");
 
                     let coordinates = null;
                     if (withGeometry && route.geometry && route.geometry.coordinates) {
                         coordinates = route.geometry.coordinates.map(c => [c[1], c[0]]);
-                        if (coordinates.length > 0) {
-                            coordinates.unshift([lat1, lon1]);
-                            coordinates.push([lat2, lon2]);
-                        }
                     }
                     return {
                         distanceKm: distKm,
+                        // Mnożnik 0.4 oznacza, że pojazd jedzie ponad 2x szybciej niż standardowy ruch drogowy
                         durationSec: Math.max(5, route.duration * 0.4),
                         coordinates: coordinates
                     };
@@ -391,49 +395,71 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
         }
     } catch (e) {}
 
-    return buildFallback(1.15, 20);
+    const fallbackDist = straightLineKm * 1.15;
+    const kmRounded = Math.max(1.0, Math.round(fallbackDist * 10) / 10);
+    const travelSec = Math.max(5, Math.round(kmRounded * 20)); // ok. 20 sek na 1 km w trybie alarmowym
+    
+    let fallbackCoords = null;
+    if (withGeometry) {
+        fallbackCoords = [];
+        const steps = 10;
+        for (let i = 0; i <= steps; i++) {
+            const f = i / steps;
+            fallbackCoords.push([lat1 + (lat2 - lat1) * f, lon1 + (lon2 - lon1) * f]);
+        }
+    }
+
+    return {
+        distanceKm: kmRounded,
+        durationSec: travelSec,
+        coordinates: fallbackCoords
+    };
 }
 
-async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng = null, startLat = null, startLng = null) {
+async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng = null) {
     const firstUnitKey = Object.keys(unitExactLocations)[0];
     const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
-    const sLat = (typeof startLat === 'number') ? startLat : (unitLoc ? unitLoc.lat : 51.2465);
-    const sLng = (typeof startLng === 'number') ? startLng : (unitLoc ? unitLoc.lng : 22.5684);
-
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
-    const tCoords = (typeof targetLat === 'number' && typeof targetLng === 'number')
-        ? [targetLat, targetLng]
-        : (gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter);
+    const tCoords = (targetLat && targetLng) ? [targetLat, targetLng] : (gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter);
 
     let kmRounded = 1.5;
     let travelSec = 10;
     let routeCoords = null;
 
-    if (tCoords) {
-        const roadRoute = await getRoadRouting(sLat, sLng, tCoords[0], tCoords[1], true);
+    if (unitLoc && tCoords) {
+        const roadRoute = await getRoadRouting(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1], true);
         if (roadRoute && !isNaN(roadRoute.durationSec) && roadRoute.durationSec > 0) {
-            kmRounded = Math.max(0.2, Math.round(roadRoute.distanceKm * 10) / 10);
-            travelSec = Math.max(5, Math.round(roadRoute.durationSec));
+            kmRounded = Math.max(1.0, Math.round(roadRoute.distanceKm * 10) / 10);
+            travelSec = Math.max(5, Math.round(roadRoute.durationSec)); // Bierzemy wyliczony szybki czas
             routeCoords = roadRoute.coordinates;
         }
     }
     return { sec: travelSec, kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km`, coordinates: routeCoords };
 }
 
-function getUnitProximity(unitName, city, startLat = null, startLng = null) {
+function getUnitProximity(unitName, city) {
     const firstUnitKey = Object.keys(unitExactLocations)[0];
     const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
-    const sLat = (typeof startLat === 'number') ? startLat : (unitLoc ? unitLoc.lat : 51.2465);
-    const sLng = (typeof startLng === 'number') ? startLng : (unitLoc ? unitLoc.lng : 22.5684);
-
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
     const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter;
 
-    const dist = haversineKm(sLat, sLng, tCoords[0], tCoords[1]) * 1.15;
-    const kmRounded = Math.max(0.2, Math.round(dist * 10) / 10);
+    const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.15 : 2.5;
+    const kmRounded = Math.max(1.0, Math.round(dist * 10) / 10);
     return { sec: Math.max(5, Math.round(kmRounded * 20)), kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km` };
+}
+
+function getUnitProximity(unitName, city) {
+    const firstUnitKey = Object.keys(unitExactLocations)[0];
+    const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
+    const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
+    const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
+    const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter;
+
+    const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.25 : 2.5;
+    const kmRounded = Math.max(1.2, Math.round(dist * 10) / 10);
+    return { sec: Math.max(10, Math.round(kmRounded * 45)), kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km` };
 }
 
 function generateDeparturePrepSeconds(unitName) {
@@ -477,11 +503,10 @@ function autoSelectJRGByCity(city) {
 
 const subtypesData = {
     "P": [
-        "P - Trawy, torfowiska, lasy, pola, stogi,",
         "P - Inne pożary", "P - Instytucje, obiekty użyteczności publicznej", "P - Obiekty gospodarcze i inne rolnicze",
         "P - Obiekty magazynowe, place składowe", "P - Obiekty mieszkalne", "P - Obiekty produkcyjne, instalacje technologiczne",
         "P - Śmietniska, wysypiska", "P - Środki transportu drogowego", "P - Środki transportu kolejowego",
-        "P - Środki transportu lotniczego", "P - Środki transportu wodnego"
+        "P - Środki transportu lotniczego", "P - Środki transportu wodnego", "P - Trawy, torfowiska, lasy, pola, stogi,"
     ],
     "MZ": [
         "Inne MZ", "MZ - Atmosferyczne", "MZ - Budowlane", "MZ - Chemiczne", "MZ - Drogowe", "MZ - Kolejowe",
@@ -810,7 +835,6 @@ async function geocodeAllFireStationsExact() {
                 if (unitExactLocations[uName] && !unitExactLocations[uName].locked && parsed[uName].lat && parsed[uName].lng) {
                     unitExactLocations[uName].lat = parsed[uName].lat;
                     unitExactLocations[uName].lng = parsed[uName].lng;
-                    resetVehicleToStationCoords(uName, uName);
                 }
             });
             updateMapMarkers();
@@ -827,7 +851,6 @@ async function geocodeAllFireStationsExact() {
         const coords = await resolveExactCoordinates(info.address, info.town);
         if (coords) {
             info.lat = coords.lat; info.lng = coords.lng;
-            resetVehicleToStationCoords(uName, uName);
             cacheToSave[uName] = { lat: info.lat, lng: info.lng };
         }
     }));
@@ -923,10 +946,11 @@ function updateMapMarkers() {
     });
 
     events.forEach(ev => {
+        if (ev.status !== 'ACTIVE') return;
         const fallback = gpsCoords[ev.city] || COUNTY_PROFILES[currentCountyId].mapCenter;
         const evLat = ev.lat || fallback[0], evLng = ev.lng || fallback[1];
 
-        (ev.vehicles || []).forEach(v => {
+        ev.vehicles.forEach(v => {
             if ((v.phase === 'TRAVEL' || v.phase === 'RETURN') && v.baseRouteSeconds > 0) {
                 const unitLoc = unitExactLocations[v.unitName] || Object.values(unitExactLocations)[0];
                 if (!unitLoc) return;
@@ -935,26 +959,16 @@ function updateMapMarkers() {
                 let currLat = evLat, currLng = evLng;
 
                 if (v.phase === 'TRAVEL') {
-                    if (ev.status !== 'ACTIVE') return;
                     progress = Math.max(0, Math.min(1, 1 - (v.travelTime / v.baseRouteSeconds)));
                     
-                    if (v.travelGeometry && v.travelGeometry.length > 1) {
-                        const exactIdx = progress * (v.travelGeometry.length - 1);
-                        const idx1 = Math.floor(exactIdx);
-                        const idx2 = Math.min(v.travelGeometry.length - 1, idx1 + 1);
-                        const segProg = exactIdx - idx1;
-                        currLat = v.travelGeometry[idx1][0] + (v.travelGeometry[idx2][0] - v.travelGeometry[idx1][0]) * segProg;
-                        currLng = v.travelGeometry[idx1][1] + (v.travelGeometry[idx2][1] - v.travelGeometry[idx1][1]) * segProg;
+                    if (v.travelGeometry && v.travelGeometry.length > 0) {
+                        const idx = Math.min(v.travelGeometry.length - 1, Math.floor(progress * (v.travelGeometry.length - 1)));
+                        currLat = v.travelGeometry[idx][0];
+                        currLng = v.travelGeometry[idx][1];
                     } else {
-                        const sLat = v.startLat || unitLoc.lat;
-                        const sLng = v.startLng || unitLoc.lng;
-                        currLat = sLat + (evLat - sLat) * progress;
-                        currLng = sLng + (evLng - sLng) * progress;
+                        currLat = unitLoc.lat + (evLat - unitLoc.lat) * progress;
+                        currLng = unitLoc.lng + (evLng - unitLoc.lng) * progress;
                     }
-
-                    v.currentLat = currLat;
-                    v.currentLng = currLng;
-                    setVehicleCurrentCoords(v.id, currLat, currLng);
 
                     const movingMarker = L.marker([currLat, currLng], {
                         icon: L.divIcon({
@@ -963,49 +977,33 @@ function updateMapMarkers() {
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
-                    movingMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Dojazd do ${getSafePlace(ev)}<br><b>Pozostały czas:</b> ${formatMMSS(v.travelTime)}</div>`);
+                    movingMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Dojazd drogą do ${ev.city}</div>`);
                     mapMarkersLayer.addLayer(movingMarker);
 
-                } else if (v.phase === 'RETURN' && v.returnTime > 0) {
+                } else if (v.phase === 'RETURN') {
                     progress = Math.max(0, Math.min(1, 1 - (v.returnTime / v.baseRouteSeconds)));
 
-                    if (v.returnGeometry && v.returnGeometry.length > 1) {
-                        const exactIdx = progress * (v.returnGeometry.length - 1);
-                        const idx1 = Math.floor(exactIdx);
-                        const idx2 = Math.min(v.returnGeometry.length - 1, idx1 + 1);
-                        const segProg = exactIdx - idx1;
-                        currLat = v.returnGeometry[idx1][0] + (v.returnGeometry[idx2][0] - v.returnGeometry[idx1][0]) * segProg;
-                        currLng = v.returnGeometry[idx1][1] + (v.returnGeometry[idx2][1] - v.returnGeometry[idx1][1]) * segProg;
+                    if (v.returnGeometry && v.returnGeometry.length > 0) {
+                        const idx = Math.min(v.returnGeometry.length - 1, Math.floor(progress * (v.returnGeometry.length - 1)));
+                        currLat = v.returnGeometry[idx][0];
+                        currLng = v.returnGeometry[idx][1];
                     } else {
-                        const sLat = v.returnStartLat || evLat;
-                        const sLng = v.returnStartLng || evLng;
-                        const dLat = v.returnDestLat || unitLoc.lat;
-                        const dLng = v.returnDestLng || unitLoc.lng;
-                        currLat = sLat + (dLat - sLat) * progress;
-                        currLng = sLng + (dLng - sLng) * progress;
+                        currLat = evLat + (unitLoc.lat - evLat) * progress;
+                        currLng = evLng + (unitLoc.lng - evLng) * progress;
                     }
-
-                    v.currentLat = currLat;
-                    v.currentLng = currLng;
-                    setVehicleCurrentCoords(v.id, currLat, currLng);
-
-                    const activePzr = (ev.type !== 'PZR') ? getActivePzrForVehicle(v.id) : null;
-                    const returnLabel = activePzr ? `Powrót na PZR` : `Powrót`;
 
                     const returnMarker = L.marker([currLat, currLng], {
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:#3498db; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${returnLabel})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:#3498db; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Powrót)</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
-                    returnMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> ${activePzr ? `Powrót na PZR (${activePzr.city})` : 'Powrót do koszar'}<br><b>Pozostały czas:</b> ${formatMMSS(v.returnTime)}</div>`);
+                    returnMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Powrót drogą do bazy</div>`);
                     mapMarkersLayer.addLayer(returnMarker);
                 }
             }
         });
-
-        if (ev.status !== 'ACTIVE') return;
 
         const isPZR = ev.type === 'PZR';
         const bgEv = isPZR ? '#fff3a1' : '#ffcccc';
@@ -1022,7 +1020,7 @@ function updateMapMarkers() {
         });
 
         const sisList = (ev.vehicles || []).map(v => {
-            if (v.phase === 'PREP') return `${v.id} (Wyjazd za: ${v.prepTime}s)`;
+            if (v.phase === 'PREP') return `${v.id} (Wyjazd z bazy za: ${v.prepTime}s)`;
             if (v.phase === 'TRAVEL') return `${v.id} (Dojazd: ${formatMMSS(v.travelTime)})`;
             if (v.phase === 'ONSITE') return `${v.id} (${isPZR ? 'Zabezpieczenie rejonu' : 'Na miejscu akcji'})`;
             if (v.phase === 'RETURN') return `${v.id} (Powrót: ${formatMMSS(v.returnTime)})`;
@@ -1729,96 +1727,44 @@ function generateRandomPolishCaller() {
     return `${first} ${last} (tel. ${numStr.slice(0, 3)}-${numStr.slice(3, 6)}-${numStr.slice(6, 9)})`;
 }
 
-function acceptCPRToEvent() {
-    if (!currentCPRData) return;
-    shiftStats.cprAccepted++;
-    
-    // Otwieramy okno nowej karty zdarzenia
-    if (typeof openNewEventModal === 'function') {
-        openNewEventModal();
-    }
-
-    // Podstawianie podstawowych pól tekstowych
-    const inpRec = document.getElementById('inp-ev-received');
-    const inpCity = document.getElementById('inp-ev-city');
-    const inpReg = document.getElementById('inp-ev-region');
-    const inpStreet = document.getElementById('inp-ev-street');
-    const inpDesc = document.getElementById('inp-ev-desc');
-    
-    if (inpRec) inpRec.value = 'CPR';
-    if (inpCity) inpCity.value = currentCPRData.city || '';
-    if (inpReg && typeof locationsDatabase !== 'undefined') {
-        inpReg.value = locationsDatabase[currentCPRData.city] || '';
-    }
-    
-    let cleanStreet = (currentCPRData.street || "").replace(/undefined/gi, "").trim();
-    if (inpStreet) inpStreet.value = cleanStreet;
-    if (inpDesc) inpDesc.value = currentCPRData.desc || '';
-
-    // Automatyczne ustawienie rejonu JRG po miejscowości
-    if (typeof autoSelectJRGByCity === 'function') {
-        autoSelectJRGByCity(currentCPRData.city);
-    }
-
-    // --- KLUCZOWE: USTAWIENIE FLAGI (TYPU ZDARZENIA P / MZ) ---
-    if (currentCPRData.type) {
-        const targetTypeRadio = document.querySelector(`input[name="ev-type"][value="${currentCPRData.type}"]`);
-        if (targetTypeRadio) {
-            targetTypeRadio.checked = true;
-        }
-        // Wywołujemy funkcję aktualizującą listę podkategorii dla danego typu
-        if (typeof updateSubtypes === 'function') {
-            updateSubtypes(currentCPRData.type);
-        }
-    }
-
-    // --- KLUCZOWE: USTAWIENIE PODKATEGORII ---
-    const subSel = document.getElementById('inp-ev-subtype');
-    if (subSel && currentCPRData.subtype) {
-        // Czasami select potrzebuje ułamka sekundy na wyrenderowanie opcji po updateSubtypes
-        setTimeout(() => {
-            subSel.value = currentCPRData.subtype;
-        }, 50);
-    }
-
-    // Dane zgłaszającego
-    const rawCaller = currentCPRData.caller || "";
-    const namePart = rawCaller.split(' (tel.')[0] || "";
-    const phoneMatch = rawCaller.match(/tel\.\s*([0-9\-]+)/);
-    const callerParts = namePart.trim().split(' ');
-    const lastNameVal = callerParts.length > 1 ? callerParts.pop() : '';
-    const firstNameVal = callerParts.join(' ');
-
-    const nameInp = document.getElementById('inp-caller-name');
-    const surInp = document.getElementById('inp-caller-surname');
-    const phoneInp = document.getElementById('inp-caller-phone');
-    
-    if (nameInp) nameInp.value = firstNameVal;
-    if (surInp) surInp.value = lastNameVal;
-    if (phoneInp && phoneMatch) phoneInp.value = phoneMatch[1];
-
-    // Zamknięcie modalu CPR
-    if (typeof closeCPR === 'function') {
-        closeCPR(true);
-    }
-    currentCPRData = null;
+async function simulateIncomingCPR() {
+    audioCpr.currentTime = 0; audioCpr.play().catch(() => {});
+    shiftStats.cprTotalGenerated++;
     saveSimulationState();
-}
 
-    resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
-        if (coords && currentCPRData && currentCPRData.id === newCprId) { 
-            currentCPRData.lat = coords.lat; 
-            currentCPRData.lng = coords.lng; 
+    const newCprId = `WCPR-2026-${cprCounter++}`;
+    
+    // --- INTELIGENTNE LOSOWANIE: 60% Miasta (Lublin, Bełżyce, Bychawa), 40% Wsie / Pozostałe ---
+    const allTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
+    const urbanNames = ["Lublin", "Bełżyce", "Bychawa"];
+    const urbanTowns = allTowns.filter(t => urbanNames.some(u => t.toLowerCase().includes(u.toLowerCase())));
+    const ruralTowns = allTowns.filter(t => !urbanTowns.includes(t));
+
+    let randomTown = "Lublin";
+    if (Math.random() < 0.60 && urbanTowns.length > 0) {
+        // 60% szans na główne ośrodki miejskie
+        randomTown = urbanTowns[Math.floor(Math.random() * urbanTowns.length)];
+    } else if (ruralTowns.length > 0) {
+        // 40% szans na tereny wiejskie / pozostałe miejscowości
+        randomTown = ruralTowns[Math.floor(Math.random() * ruralTowns.length)];
+    } else {
+        randomTown = allTowns[Math.floor(Math.random() * allTowns.length)];
+    }
+    // ---------------------------------------------------------------------------------------
+
+    const chosenType = Math.random() < 0.5 ? "P" : "MZ";
+
+    const streetsObj = (typeof realStreetsByTown !== 'undefined') ? realStreetsByTown : {};
+    const townStreets = streetsObj[randomTown] || [];
+    let baseStreet = "";
+    if (Array.isArray(townStreets) && townStreets.length > 0) {
+        const rawS = townStreets[Math.floor(Math.random() * townStreets.length)];
+        if (rawS && typeof rawS === 'string' && !rawS.includes('undefined')) {
+            baseStreet = rawS.trim();
         }
-    });
-
-    safeSetElementText('cpr-id', currentCPRData.id);
-    safeSetElementText('cpr-city', currentCPRData.city);
-    safeSetElementText('cpr-street', verifiedStreetAddress);
-    safeSetElementText('cpr-caller', currentCPRData.caller);
-    safeSetElementText('cpr-desc', currentCPRData.desc);
-
+    }
     const houseNum = Math.floor(Math.random() * 25) + 1;
+    
     const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
     safeSetElementText('cpr-id', newCprId);
@@ -1835,7 +1781,7 @@ function acceptCPRToEvent() {
         const aiPrompt = `Wygeneruj krótką, w 100% realistyczną i unikalną treść zgłoszenia od świadka dla operatora numeru 112 w Polsce.
 Typ zdarzenia: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe / Wypadek / Awaria'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}.
 Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12 słów.`;
-        generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112)...", aiPrompt, false);
+        generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112), zapisujesz zgłoszenia od obywateli w systemie.", aiPrompt, false);
         generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
     } catch (e) {}
 
@@ -2244,22 +2190,6 @@ function openEditEventModal(id) {
     if(modalEl) modalEl.style.display = 'flex';
 }
 
-function findActiveOrReturningEventForVehicle(vehId, excludeEventId = null) {
-    for (const ev of events) {
-        if (excludeEventId !== null && ev.id === excludeEventId) continue;
-        if (ev.type === 'PZR') continue;
-        if (ev.status === 'ACTIVE') {
-            const v = ev.vehicles.find(x => x.id === vehId && x.phase !== 'DONE');
-            if (v) return { event: ev, vehicle: v, state: 'ACTIVE' };
-        }
-        if (ev.status === 'FINISHED') {
-            const v = ev.vehicles.find(x => x.id === vehId && x.phase === 'RETURN' && x.returnTime > 0);
-            if (v) return { event: ev, vehicle: v, state: 'RETURNING' };
-        }
-    }
-    return null;
-}
-
 async function openDispatchModal() {
     const container = document.getElementById('dispatch-list');
     const infoBar = document.getElementById('dispatch-info-bar');
@@ -2270,32 +2200,29 @@ async function openDispatchModal() {
     const targetCity = cityInput ? cityInput.value.trim() : "";
     
     if(infoBar) {
-        infoBar.innerHTML = targetCity ? `📍 Najbliższe SiS (wg aktualnej pozycji GPS) dla: <span style="color:#b30000;">${targetCity}</span>` : `⚠️ Brak miejscowości`;
+        infoBar.innerHTML = targetCity ? `📍 Najbliższe SiS (wg odległości geograficznej) dla: <span style="color:#b30000;">${targetCity}</span>` : `⚠️ Brak miejscowości`;
     }
 
     if(modalDisp) modalDisp.style.display = 'flex';
 
     const allUnits = [...unitsPSP, ...unitsOSP].filter(u => u.vehicles.length > 0);
     
+    // Błyskawiczne i niezawodne wyliczenie odległości oraz czasu na bazie linii prostej (Haversine + przelicznik drogowy)
     const unitsWithProximity = allUnits.map(u => {
-        let bestProx = getUnitProximity(u.name, targetCity);
-        u.vehicles.forEach(v => {
-            const [cLat, cLng] = getVehicleCurrentCoords(v.id, u.name);
-            const p = getUnitProximity(u.name, targetCity, cLat, cLng);
-            if (p.sec < bestProx.sec) bestProx = p;
-        });
-        return { ...u, ...bestProx };
+        const prox = getUnitProximity(u.name, targetCity);
+        return { ...u, ...prox };
     });
 
+    // Sortowanie od najbliższej do najdalszej
     unitsWithProximity.sort((a, b) => a.sec - b.sec);
+
     container.innerHTML = '';
 
     unitsWithProximity.forEach((u, index) => {
         const isClosest = index === 0 && targetCity !== "";
         const exactAddr = unitExactLocations[u.name]?.address || "";
         const isPSP = u.name.includes("JRG") || u.name.includes("KP PSP") || u.name.includes("KM PSP");
-        const isKSRG = u.name.includes("KSRG");
-        const prepRange = isPSP ? "Wyjazd: 3-13s" : (isKSRG ? "Wyjazd: 20-60s" : "Wyjazd: 40-90s");
+        const prepRange = isPSP ? "Wyjazd: 1-5s" : "Wyjazd: 1-10s";
         const groupDiv = document.createElement('div');
         groupDiv.className = 'dispatch-unit-group';
 
@@ -2306,28 +2233,22 @@ async function openDispatchModal() {
             </div>
             ${u.vehicles.map(v => {
                 const pzrEv = getActivePzrForVehicle(v.id);
-                const otherAssign = findActiveOrReturningEventForVehicle(v.id, activeEditingId);
+                const inCombat = isVehicleInCombatAction(v.id);
                 const isAssignedToThisEvent = selectedVehicles.some(sv => sv.id === v.id);
 
+                let isBlocked = false;
                 let statusBadge = '';
-                let rowBg = '';
                 
-                if (otherAssign && !isAssignedToThisEvent) {
-                    if (otherAssign.state === 'RETURNING') {
-                        rowBg = 'background:#eaf4ff;';
-                        statusBadge = `<span style="margin-left:auto; background:#2980b9; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🔄 W POWROCIE (Przedysponuj z trasy)</span>`;
-                    } else {
-                        rowBg = 'background:#fff0f0;';
-                        statusBadge = `<span style="margin-left:auto; background:#c0392b; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🚨 W AKCJI ID:${otherAssign.event.id} (Przedysponuj)</span>`;
-                    }
+                if (inCombat && !isAssignedToThisEvent) {
+                    isBlocked = true;
+                    statusBadge = `<span style="margin-left:auto; background:#c0392b; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🚨 W AKCJI</span>`;
                 } else if (pzrEv) {
-                    rowBg = 'background:#fff8c4;';
                     statusBadge = `<span style="margin-left:auto; background:#f1c40f; color:#000; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🛡️ PZR (${pzrEv.city})</span>`;
                 }
 
                 return `
-                    <label class="dispatch-vehicle-item" style="cursor:pointer; color:#000000; ${rowBg}">
-                        <input type="checkbox" value="${v.id}" data-unit="${u.name}" ${isAssignedToThisEvent ? 'checked' : ''}>
+                    <label class="dispatch-vehicle-item" style="cursor:${isBlocked ? 'not-allowed' : 'pointer'}; color:${isBlocked ? '#888888' : '#000000'}; ${isBlocked ? 'background:#f2f2f2; opacity:0.75;' : (pzrEv ? 'background:#fff8c4;' : '')}">
+                        <input type="checkbox" value="${v.id}" data-unit="${u.name}" ${isAssignedToThisEvent ? 'checked' : ''} ${isBlocked ? 'disabled' : ''}>
                         <span class="status-dot ${v.status}"></span>
                         <span><b>${v.id}</b> - ${v.name}</span>
                         ${statusBadge}
@@ -2341,26 +2262,32 @@ async function openDispatchModal() {
 
 async function confirmDispatch() {
     const checkboxes = document.querySelectorAll('#dispatch-list input:checked');
+    const cityInput = document.getElementById('inp-ev-city');
+    const defTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
+    const targetCity = (cityInput && cityInput.value.trim()) ? cityInput.value.trim() : defTown;
     const newSelection = [];
 
     for (const cb of checkboxes) {
         const vehId = cb.value;
+        const unitName = cb.getAttribute('data-unit');
         const existing = selectedVehicles.find(sv => sv.id === vehId);
         if (existing) {
             newSelection.push(existing);
         } else {
             for (const u of [...unitsPSP, ...unitsOSP]) {
                 const v = u.vehicles.find(veh => veh.id === vehId);
-                if (v) {
-                    const [currLat, currLng] = getVehicleCurrentCoords(v.id, u.name);
+                if (v && !isVehicleInCombatAction(v.id)) {
+                    const pzrEv = getActivePzrForVehicle(v.id);
+                    const prepSec = pzrEv ? (Math.floor(Math.random() * 5) + 1) : generateDeparturePrepSeconds(u.name);
+                    const prox = await getUnitProximityAsync(u.name, targetCity);
+                    const routeSec = prox.sec;
+                    const travelCoords = prox.coordinates || [];
+                    const returnCoords = [...travelCoords].reverse();
+
                     newSelection.push({
-                        ...v,
-                        unitName: u.name,
-                        needsRouting: true,
-                        startLat: currLat,
-                        startLng: currLng,
-                        currentLat: currLat,
-                        currentLng: currLng
+                        ...v, unitName: u.name, phase: 'PREP', prepTime: prepSec,
+                        travelTime: routeSec, baseRouteSeconds: routeSec, returnTime: routeSec,
+                        travelGeometry: travelCoords, returnGeometry: returnCoords
                     });
                     break;
                 }
@@ -2372,40 +2299,6 @@ async function confirmDispatch() {
     const countLbl = document.getElementById('lbl-selected-count');
     if(countLbl) countLbl.innerText = "Wybrano pojazdów: " + selectedVehicles.length;
     closeModal('modal-dispatch');
-}
-
-function detachVehicleFromPreviousAssignment(vehId, newEvent) {
-    const prev = findActiveOrReturningEventForVehicle(vehId, newEvent.id);
-    if (!prev) return false;
-
-    const oldEv = prev.event;
-    const oldVeh = prev.vehicle;
-
-    if (typeof oldVeh.currentLat === 'number' && typeof oldVeh.currentLng === 'number') {
-        setVehicleCurrentCoords(vehId, oldVeh.currentLat, oldVeh.currentLng);
-    }
-
-    if (prev.state === 'RETURNING') {
-        oldVeh.phase = 'DONE';
-        oldVeh.returnTime = 0;
-        logToMainRadio(
-            `${currentCountyCallsign} ➔ ${vehId}`,
-            `${vehId}, przerywacie powrót do bazy – jesteście przedysponowani bezpośrednio z trasy do zdarzenia: ${getSafePlace(newEvent)}.`,
-            '#00ffff', true
-        );
-    } else if (prev.state === 'ACTIVE') {
-        oldEv.vehicles = oldEv.vehicles.filter(x => x.id !== vehId);
-        if (oldEv.kdrVehicleId === vehId) {
-            oldEv.kdrVehicleId = oldEv.vehicles[0] ? oldEv.vehicles[0].id : null;
-            oldEv.kdrRank = oldEv.vehicles[0] ? getCommandRank(oldEv.vehicles[0]) : 0;
-        }
-        logToMainRadio(
-            `${currentCountyCallsign} ➔ ${vehId}`,
-            `${vehId}, przedysponowuję was ze zdarzenia ID ${oldEv.id} (${oldEv.city}) bezpośrednio do nowego zdarzenia: ${getSafePlace(newEvent)}.`,
-            '#00ffff', true
-        );
-    }
-    return true;
 }
 
 function saveEvent() {
@@ -2427,13 +2320,32 @@ function saveEvent() {
     const streetVal = (streetInput && streetInput.value && !streetInput.value.includes('undefined')) ? streetInput.value.trim() : '';
 
     (async () => {
+        for (const sv of selectedVehicles) {
+            if (!sv.phase) {
+                sv.phase = 'PREP';
+                sv.prepTime = generateDeparturePrepSeconds(sv.unitName);
+                const prox = await getUnitProximityAsync(sv.unitName, city);
+                sv.travelTime = prox.sec; sv.baseRouteSeconds = prox.sec; sv.returnTime = prox.sec;
+                sv.travelGeometry = prox.coordinates || [];
+                sv.returnGeometry = [...sv.travelGeometry].reverse();
+            }
+        }
+
         let targetEventObj = null;
-        const fallback = gpsCoords[city] || COUNTY_PROFILES[currentCountyId].mapCenter;
 
         if (activeEditingId === null) {
+            let countedOspNames = [];
+            selectedVehicles.forEach(sv => {
+                if (!sv.unitName.includes("JRG") && !sv.unitName.includes("KP PSP") && !sv.unitName.includes("KM PSP") && !countedOspNames.includes(sv.unitName)) {
+                    countedOspNames.push(sv.unitName);
+                }
+            });
+            playOspAlarmRepeated(countedOspNames.length);
+
             const timeInput = document.getElementById('inp-ev-time');
             const regInput = document.getElementById('inp-ev-region');
             const jrgInput = document.getElementById('inp-ev-jrg');
+            const fallback = gpsCoords[city] || COUNTY_PROFILES[currentCountyId].mapCenter;
             const calcDuration = calculateActionDurationSeconds(descVal, subtypeVal, typeVal);
             const defJrg = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].jrgList[0] : "JRG Nr 1 w Lublinie";
 
@@ -2448,7 +2360,7 @@ function saveEvent() {
                 remainingSeconds: calcDuration, firstArrived: false, radioReported: false, radioLogs: [],
                 jrg: jrgInput ? jrgInput.value : defJrg,
                 services: { ...servicesState },
-                vehicles: [],
+                vehicles: [...selectedVehicles],
                 status: 'ACTIVE'
             };
             events.push(newEv);
@@ -2458,58 +2370,9 @@ function saveEvent() {
             const ev = events.find(e => e.id === activeEditingId);
             if (ev) {
                 ev.city = city; ev.street = streetVal; ev.desc = descVal; ev.type = typeVal;
-                ev.subtype = subtypeVal; ev.services = { ...servicesState };
+                ev.subtype = subtypeVal; ev.services = { ...servicesState }; ev.vehicles = [...selectedVehicles];
                 targetEventObj = ev;
             }
-        }
-
-        if (targetEventObj) {
-            await geocodeEventAddress(targetEventObj);
-            targetEventObj.geocodedOnce = true;
-        }
-
-        const destLat = targetEventObj ? targetEventObj.lat : fallback[0];
-        const destLng = targetEventObj ? targetEventObj.lng : fallback[1];
-
-        let ospToAlarm = [];
-
-        for (const sv of selectedVehicles) {
-            if (!sv.phase || sv.needsRouting) {
-                const wasRedispatched = detachVehicleFromPreviousAssignment(sv.id, targetEventObj);
-                const pzrEv = getActivePzrForVehicle(sv.id);
-
-                const [sLat, sLng] = (typeof sv.startLat === 'number' && typeof sv.startLng === 'number')
-                    ? [sv.startLat, sv.startLng]
-                    : getVehicleCurrentCoords(sv.id, sv.unitName);
-
-                const isAlreadyOut = wasRedispatched || !!pzrEv;
-                sv.phase = 'PREP';
-                sv.prepTime = isAlreadyOut ? (Math.floor(Math.random() * 3) + 1) : generateDeparturePrepSeconds(sv.unitName);
-
-                if (!isAlreadyOut && !sv.unitName.includes("JRG") && !sv.unitName.includes("KP PSP") && !sv.unitName.includes("KM PSP")) {
-                    if (!ospToAlarm.includes(sv.unitName)) ospToAlarm.push(sv.unitName);
-                }
-
-                const prox = await getUnitProximityAsync(sv.unitName, city, destLat, destLng, sLat, sLng);
-                sv.travelTime = prox.sec;
-                sv.baseRouteSeconds = prox.sec;
-                sv.returnTime = prox.sec;
-                sv.startLat = sLat;
-                sv.startLng = sLng;
-                sv.currentLat = sLat;
-                sv.currentLng = sLng;
-                sv.travelGeometry = prox.coordinates || [[sLat, sLng], [destLat, destLng]];
-                sv.returnGeometry = [...sv.travelGeometry].reverse();
-                delete sv.needsRouting;
-            }
-        }
-
-        if (ospToAlarm.length > 0) {
-            playOspAlarmRepeated(ospToAlarm.length);
-        }
-
-        if (targetEventObj) {
-            targetEventObj.vehicles = [...selectedVehicles];
         }
 
         selectedVehicles.forEach(sv => {
@@ -2517,12 +2380,13 @@ function saveEvent() {
                 const v = u.vehicles.find(veh => veh.id === sv.id);
                 if (v) {
                     if (typeVal === 'PZR') v.status = 'yellow';
-                    else if (v.status === 'green' || v.status === 'yellow' || v.status === 'orange') v.status = 'orange';
+                    else if (v.status === 'green' || v.status === 'yellow') v.status = 'orange';
                 }
             });
         });
 
-        renderUnits(); renderEvents(); updateMapMarkers(); saveSimulationState(); closeModal('modal-event');
+        if (targetEventObj) geocodeEventAddress(targetEventObj);
+        renderUnits(); renderEvents(); saveSimulationState(); closeModal('modal-event');
     })();
 }
 
@@ -2531,38 +2395,12 @@ function triggerEventFinishAndReturn(ev) {
     ev.status = 'FINISHED';
     ev.remainingSeconds = 0;
 
-    ev.vehicles.forEach(async (sv) => {
+    ev.vehicles.forEach(sv => {
         const activePzr = (ev.type !== 'PZR') ? getActivePzrForVehicle(sv.id) : null;
 
         if (sv.phase === 'ONSITE' || sv.phase === 'TRAVEL') {
             sv.phase = 'RETURN';
-
-            const [currLat, currLng] = (typeof sv.currentLat === 'number' && typeof sv.currentLng === 'number')
-                ? [sv.currentLat, sv.currentLng]
-                : [ev.lat || gpsCoords[ev.city]?.[0], ev.lng || gpsCoords[ev.city]?.[1]];
-
-            const unitLoc = unitExactLocations[sv.unitName] || Object.values(unitExactLocations)[0];
-            const destLat = (activePzr && typeof activePzr.lat === 'number') ? activePzr.lat : unitLoc.lat;
-            const destLng = (activePzr && typeof activePzr.lng === 'number') ? activePzr.lng : unitLoc.lng;
-
-            sv.returnStartLat = currLat;
-            sv.returnStartLng = currLng;
-            sv.returnDestLat = destLat;
-            sv.returnDestLng = destLng;
-
-            const estProx = getUnitProximity(sv.unitName, ev.city, currLat, currLng);
-            sv.returnTime = sv.baseRouteSeconds || estProx.sec;
-            sv.baseRouteSeconds = sv.returnTime;
-            sv.returnGeometry = [[currLat, currLng], [destLat, destLng]];
-
-            getRoadRouting(currLat, currLng, destLat, destLng, true).then(retRoute => {
-                if (sv.phase === 'RETURN' && retRoute && retRoute.coordinates) {
-                    sv.returnGeometry = retRoute.coordinates;
-                    sv.baseRouteSeconds = Math.max(5, Math.round(retRoute.durationSec));
-                    sv.returnTime = sv.baseRouteSeconds;
-                }
-            });
-
+            sv.returnTime = sv.baseRouteSeconds || getUnitProximity(sv.unitName, ev.city).sec;
             const approxMin = Math.max(1, Math.round(sv.returnTime / 60));
 
             [...unitsPSP, ...unitsOSP].forEach(u => {
@@ -2660,27 +2498,9 @@ function runSimulationTick() {
                     }
                 }
                 else if (v.phase === 'TRAVEL') {
-                    if (v.travelTime > 0) {
-                        v.travelTime--;
-                        if (v.baseRouteSeconds > 0 && v.travelGeometry && v.travelGeometry.length > 1) {
-                            const progress = Math.max(0, Math.min(1, 1 - (v.travelTime / v.baseRouteSeconds)));
-                            const exactIdx = progress * (v.travelGeometry.length - 1);
-                            const idx1 = Math.floor(exactIdx);
-                            const idx2 = Math.min(v.travelGeometry.length - 1, idx1 + 1);
-                            const segProg = exactIdx - idx1;
-                            v.currentLat = v.travelGeometry[idx1][0] + (v.travelGeometry[idx2][0] - v.travelGeometry[idx1][0]) * segProg;
-                            v.currentLng = v.travelGeometry[idx1][1] + (v.travelGeometry[idx2][1] - v.travelGeometry[idx1][1]) * segProg;
-                            setVehicleCurrentCoords(v.id, v.currentLat, v.currentLng);
-                        }
-                        needsRender = true;
-                    }
+                    if (v.travelTime > 0) { v.travelTime--; needsRender = true; }
                     else {
                         v.phase = 'ONSITE';
-                        if (typeof ev.lat === 'number' && typeof ev.lng === 'number') {
-                            v.currentLat = ev.lat;
-                            v.currentLng = ev.lng;
-                            setVehicleCurrentCoords(v.id, ev.lat, ev.lng);
-                        }
                         [...unitsPSP, ...unitsOSP].forEach(u => {
                             const veh = u.vehicles.find(vObj => vObj.id === v.id);
                             if (veh) {
@@ -2714,20 +2534,7 @@ function runSimulationTick() {
         else if (ev.status === 'FINISHED') {
             ev.vehicles.forEach(v => {
                 if (v.phase === 'RETURN') {
-                    if (v.returnTime > 0) {
-                        v.returnTime--;
-                        if (v.baseRouteSeconds > 0 && v.returnGeometry && v.returnGeometry.length > 1) {
-                            const progress = Math.max(0, Math.min(1, 1 - (v.returnTime / v.baseRouteSeconds)));
-                            const exactIdx = progress * (v.returnGeometry.length - 1);
-                            const idx1 = Math.floor(exactIdx);
-                            const idx2 = Math.min(v.returnGeometry.length - 1, idx1 + 1);
-                            const segProg = exactIdx - idx1;
-                            v.currentLat = v.returnGeometry[idx1][0] + (v.returnGeometry[idx2][0] - v.returnGeometry[idx1][0]) * segProg;
-                            v.currentLng = v.returnGeometry[idx1][1] + (v.returnGeometry[idx2][1] - v.returnGeometry[idx1][1]) * segProg;
-                            setVehicleCurrentCoords(v.id, v.currentLat, v.currentLng);
-                        }
-                        needsRender = true;
-                    }
+                    if (v.returnTime > 0) { v.returnTime--; needsRender = true; }
                     else {
                         v.phase = 'DONE';
                         const activePzr = (ev.type !== 'PZR') ? getActivePzrForVehicle(v.id) : null;
@@ -2740,12 +2547,8 @@ function runSimulationTick() {
                         if (activePzr) {
                             const pzrVehObj = activePzr.vehicles.find(pv => pv.id === v.id);
                             if (pzrVehObj) pzrVehObj.phase = 'ONSITE';
-                            if (typeof activePzr.lat === 'number' && typeof activePzr.lng === 'number') {
-                                setVehicleCurrentCoords(v.id, activePzr.lat, activePzr.lng);
-                            }
                             logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id} (${v.unitName}). Powróciliśmy na zabezpieczenie rejonu (${activePzr.city}), w gotowości bojowej, odbiór.`, '#ffd700', true);
                         } else {
-                            resetVehicleToStationCoords(v.id, v.unitName);
                             logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id} (${v.unitName}). Zastęp w bazie, gotowy do działań, odbiór.`, '#00ff7f', true);
                         }
                         needsRender = true;
@@ -2795,161 +2598,3 @@ function scheduleNextAutoCPR() {
 startSimulationLoop();
 scheduleNextAutoCPR();
 renderUnits();
-
-
-// --- CLEAN OVERRIDES ---
-async function simulateIncomingCPR() {
-    try {
-        if (typeof audioCpr !== 'undefined' && audioCpr) {
-            audioCpr.currentTime = 0; 
-            audioCpr.play().catch(() => {});
-        }
-    } catch (e) {}
-
-    shiftStats.cprTotalGenerated++;
-    saveSimulationState();
-
-    const newCprId = `WCPR-2026-${cprCounter++}`;
-    
-    const allTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
-    const urbanNames = ["Lublin", "Bełżyce", "Bychawa"];
-    const urbanTowns = allTowns.filter(t => urbanNames.some(u => t.toLowerCase().includes(u.toLowerCase())));
-    const ruralTowns = allTowns.filter(t => !urbanTowns.includes(t));
-
-    let randomTown = "Lublin";
-    if (Math.random() < 0.60 && urbanTowns.length > 0) {
-        randomTown = urbanTowns[Math.floor(Math.random() * urbanTowns.length)];
-    } else if (ruralTowns.length > 0) {
-        randomTown = ruralTowns[Math.floor(Math.random() * ruralTowns.length)];
-    } else {
-        randomTown = allTowns[Math.floor(Math.random() * allTowns.length)];
-    }
-
-    const chosenType = Math.random() < 0.5 ? "P" : "MZ";
-    const availableSubtypes = (typeof subtypesData !== 'undefined' && subtypesData[chosenType]) ? subtypesData[chosenType] : ["Inne"];
-    const chosenSubtype = availableSubtypes[Math.floor(Math.random() * availableSubtypes.length)];
-
-    const streetsObj = (typeof realStreetsByTown !== 'undefined') ? realStreetsByTown : {};
-    const townStreets = streetsObj[randomTown] || [];
-    let baseStreet = "";
-    if (Array.isArray(townStreets) && townStreets.length > 0) {
-        const rawS = townStreets[Math.floor(Math.random() * townStreets.length)];
-        if (rawS && typeof rawS === 'string' && !rawS.includes('undefined')) {
-            baseStreet = rawS.trim();
-        }
-    }
-    const houseNum = Math.floor(Math.random() * 25) + 1;
-    const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
-
-    safeSetElementText('cpr-id', newCprId);
-    safeSetElementText('cpr-city', randomTown);
-    safeSetElementText('cpr-street', verifiedStreetAddress);
-    safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
-    safeSetElementText('cpr-desc', `[${chosenSubtype}] AI generuje treść zgłoszenia...`);
-    
-    const cprModal = document.getElementById('cpr-modal');
-    if (cprModal) cprModal.style.display = 'flex';
-
-    let generatedDesc = chosenSubtype;
-    try {
-        if (typeof callUniversalAI === 'function') {
-            const aiPrompt = `Wygeneruj krótką, realistyczną treść zgłoszenia od świadka dla numeru 112 w Polsce. Kategoria: "${chosenSubtype}", miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}. Zwróć TYLKO treść po polsku, bez cudzysłowów, max 12 słów.`;
-            generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112).", aiPrompt, false);
-            generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
-        }
-    } catch (e) {}
-
-    const finalCaller = generateRandomPolishCaller();
-
-    currentCPRData = { 
-        id: newCprId, 
-        city: randomTown, 
-        street: verifiedStreetAddress, 
-        type: chosenType, 
-        subtype: chosenSubtype, 
-        desc: generatedDesc, 
-        caller: finalCaller 
-    };
-
-    if (typeof resolveExactCoordinates === 'function') {
-        resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
-            if (coords && currentCPRData && currentCPRData.id === newCprId) { 
-                currentCPRData.lat = coords.lat; 
-                currentCPRData.lng = coords.lng; 
-            }
-        });
-    }
-
-    safeSetElementText('cpr-id', currentCPRData.id);
-    safeSetElementText('cpr-city', currentCPRData.city);
-    safeSetElementText('cpr-street', verifiedStreetAddress);
-    safeSetElementText('cpr-caller', currentCPRData.caller);
-    safeSetElementText('cpr-desc', currentCPRData.desc);
-}
-
-function acceptCPRToEvent() {
-    if (!currentCPRData) return;
-    shiftStats.cprAccepted++;
-    
-    if (typeof openNewEventModal === 'function') {
-        openNewEventModal();
-    }
-
-    const inpRec = document.getElementById('inp-ev-received');
-    const inpCity = document.getElementById('inp-ev-city');
-    const inpReg = document.getElementById('inp-ev-region');
-    const inpStreet = document.getElementById('inp-ev-street');
-    const inpDesc = document.getElementById('inp-ev-desc');
-    
-    if (inpRec) inpRec.value = 'CPR';
-    if (inpCity) inpCity.value = currentCPRData.city || '';
-    if (inpReg && typeof locationsDatabase !== 'undefined') {
-        inpReg.value = locationsDatabase[currentCPRData.city] || '';
-    }
-    
-    let cleanStreet = (currentCPRData.street || "").replace(/undefined/gi, "").trim();
-    if (inpStreet) inpStreet.value = cleanStreet;
-    if (inpDesc) inpDesc.value = currentCPRData.desc || '';
-
-    if (typeof autoSelectJRGByCity === 'function') {
-        autoSelectJRGByCity(currentCPRData.city);
-    }
-
-    if (currentCPRData.type) {
-        const targetTypeRadio = document.querySelector(`input[name="ev-type"][value="${currentCPRData.type}"]`);
-        if (targetTypeRadio) {
-            targetTypeRadio.checked = true;
-        }
-        if (typeof updateSubtypes === 'function') {
-            updateSubtypes(currentCPRData.type);
-        }
-    }
-
-    const subSel = document.getElementById('inp-ev-subtype');
-    if (subSel && currentCPRData.subtype) {
-        setTimeout(() => {
-            subSel.value = currentCPRData.subtype;
-        }, 50);
-    }
-
-    const rawCaller = currentCPRData.caller || "";
-    const namePart = rawCaller.split(' (tel.')[0] || "";
-    const phoneMatch = rawCaller.match(/tel\.\s*([0-9\-]+)/);
-    const callerParts = namePart.trim().split(' ');
-    const lastNameVal = callerParts.length > 1 ? callerParts.pop() : '';
-    const firstNameVal = callerParts.join(' ');
-
-    const nameInp = document.getElementById('inp-caller-name');
-    const surInp = document.getElementById('inp-caller-surname');
-    const phoneInp = document.getElementById('inp-caller-phone');
-    
-    if (nameInp) nameInp.value = firstNameVal;
-    if (surInp) surInp.value = lastNameVal;
-    if (phoneInp && phoneMatch) phoneInp.value = phoneMatch[1];
-
-    if (typeof closeCPR === 'function') {
-        closeCPR(true);
-    }
-    currentCPRData = null;
-    saveSimulationState();
-}
