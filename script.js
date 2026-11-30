@@ -2001,8 +2001,8 @@ function renderEvents() {
             timeDisplay = anyReturning ? "Powrót SiS..." : "0:00 min (Zakończono)";
         } else if (ev.type === 'PZR') {
             timeDisplay = !ev.firstArrived ? "Dojazd na PZR..." : "Zabezpieczenie rejonu (Aktywne)";
-        } else if (!ev.firstArrived) {
-            timeDisplay = `W drodze na miejsce... (Czas akcji: ${formatMMSS(ev.remainingSeconds)})`;
+        } else if (!allDispatchedUnitsArrived(ev)) {
+            timeDisplay = `Oczekiwanie na dojazd wszystkich jednostek...`;
         } else {
             timeDisplay = `Działania: ${formatMMSS(ev.remainingSeconds)}`;
         }
@@ -2517,6 +2517,12 @@ function buildDepartureRadioMessage(vehicle, ev) {
     return simpleVariants[Math.floor(Math.random() * simpleVariants.length)];
 }
 
+// Czas działań rusza dopiero po przyjeździe wszystkich zadysponowanych pojazdów.
+function allDispatchedUnitsArrived(ev) {
+    return !!(ev && Array.isArray(ev.vehicles) && ev.vehicles.length > 0 &&
+        ev.vehicles.every(v => v.phase === 'ONSITE'));
+}
+
 function runSimulationTick() {
     let needsRender = false;
 
@@ -2559,9 +2565,11 @@ function runSimulationTick() {
                 }
             });
 
-            if (ev.type !== 'PZR' && ev.firstArrived && ev.remainingSeconds > 0) {
+            // Nie skracaj czasu działań, dopóki choć jeden zadysponowany zastęp jest w drodze.
+            const allUnitsOnScene = allDispatchedUnitsArrived(ev);
+            if (ev.type !== 'PZR' && allUnitsOnScene && ev.remainingSeconds > 0) {
                 ev.remainingSeconds--; needsRender = true;
-            } else if (ev.type !== 'PZR' && ev.firstArrived && ev.remainingSeconds === 0) {
+            } else if (ev.type !== 'PZR' && allUnitsOnScene && ev.remainingSeconds === 0) {
                 triggerEventFinishAndReturn(ev); needsRender = true;
             }
         }
