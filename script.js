@@ -2283,7 +2283,12 @@ async function confirmDispatch() {
     const cityInput = document.getElementById('inp-ev-city');
     const defTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetCity = (cityInput && cityInput.value.trim()) ? cityInput.value.trim() : defTown;
-    const newSelection = [];
+
+const streetInput = document.getElementById('inp-ev-street');
+const targetStreet = streetInput ? streetInput.value.trim() : '';
+const targetCoords = await resolveExactCoordinates(targetStreet, targetCity);
+
+const newSelection = [];
 
     for (const cb of checkboxes) {
         const vehId = cb.value;
