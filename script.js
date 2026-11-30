@@ -1817,7 +1817,7 @@ function acceptCPRToEvent() {
     safeSetElementText('cpr-street', verifiedStreetAddress);
     safeSetElementText('cpr-caller', currentCPRData.caller);
     safeSetElementText('cpr-desc', currentCPRData.desc);
-}
+
     const houseNum = Math.floor(Math.random() * 25) + 1;
     const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
