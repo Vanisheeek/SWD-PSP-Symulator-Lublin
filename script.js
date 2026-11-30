@@ -1772,7 +1772,87 @@ Zwróć TYLKO treść po polsku, bez cudzysłowów, max 12 słów.`;
         const aiPrompt = `Wygeneruj krótką, w 100% realistyczną i unikalną treść zgłoszenia od świadka dla operatora numeru 112 w Polsce.
 Typ zdarzenia: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe / Wypadek / Awaria'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}.
 Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12 słów.`;
+       async function simulateIncomingCPR() {
+    audioCpr.currentTime = 0; audioCpr.play().catch(() => {});
+    shiftStats.cprTotalGenerated++;
+    saveSimulationState();
+
+    const newCprId = `WCPR-2026-${cprCounter++}`;
+    
+    // --- LOSOWANIE MIEJSCOWOŚCI ---
+    const allTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
+    const randomTown = allTowns[Math.floor(Math.random() * allTowns.length)];
+    const chosenType = Math.random() < 0.5 ? "P" : "MZ";
+
+    const streetsObj = (typeof realStreetsByTown !== 'undefined') ? realStreetsByTown : {};
+    const townStreets = streetsObj[randomTown] || [];
+    let baseStreet = "";
+    if (Array.isArray(townStreets) && townStreets.length > 0) {
+        baseStreet = townStreets[Math.floor(Math.random() * townStreets.length)] || "";
+    }
+    const houseNum = Math.floor(Math.random() * 25) + 1;
+    const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
+
+    // --- WYBÓR NAJBLIŻSZEGO JRG ---
+    let nearestJrg = COUNTY_PROFILES[currentCountyId]?.jrgList?.[0] || "JRG Nr 1";
+    if (COUNTY_PROFILES[currentCountyId] && COUNTY_PROFILES[currentCountyId].jrgList) {
+        let minSec = 999999;
+        COUNTY_PROFILES[currentCountyId].jrgList.forEach(jName => {
+            const prox = getUnitProximity(jName, randomTown);
+            if (prox.sec < minSec) {
+                minSec = prox.sec;
+                nearestJrg = jName;
+            }
+        });
+    }
+
+    safeSetElementText('cpr-id', newCprId);
+    safeSetElementText('cpr-city', randomTown);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
+    safeSetElementText('cpr-desc', "🤖 AI generuje unikalną treść...");
+    
+    const cprModal = document.getElementById('cpr-modal');
+    if (cprModal) cprModal.style.display = 'flex';
+
+    let generatedDesc = "";
+    try {
+        const aiPrompt = `Wygeneruj krótką, realistyczną treść zgłoszenia od świadka dla numeru 112 w Polsce. Typ: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}. Zwróć TYLKO treść po polsku, max 12 słów.`;
+        
+        // TUTAJ jest await – działa poprawnie, bo funkcja wyżej ma słowo "async"
         generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112), zapisujesz zgłoszenia od obywateli w systemie.", aiPrompt, false);
+        generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
+    } catch (e) {}
+
+    if (!generatedDesc) {
+        generatedDesc = chosenType === 'P' ? "Pali się sadza w kominie, ogień na dach" : "Kolizja drogowa, wyciek płynów eksploatacyjnych";
+    }
+
+    const finalCaller = generateRandomPolishCaller();
+    currentCPRData = { 
+        id: newCprId, 
+        city: randomTown, 
+        street: verifiedStreetAddress, 
+        type: chosenType, 
+        subtype: generatedDesc, 
+        desc: generatedDesc, 
+        caller: finalCaller,
+        jrg: nearestJrg 
+    };
+
+    resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
+        if (coords && currentCPRData && currentCPRData.id === newCprId) { 
+            currentCPRData.lat = coords.lat; 
+            currentCPRData.lng = coords.lng; 
+        }
+    });
+
+    safeSetElementText('cpr-id', currentCPRData.id);
+    safeSetElementText('cpr-city', currentCPRData.city);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', currentCPRData.caller);
+    safeSetElementText('cpr-desc', currentCPRData.desc);
+}
         generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
     } catch (e) {}
 
