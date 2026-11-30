@@ -1053,32 +1053,58 @@ window.addEventListener('DOMContentLoaded', () => {
 
 // --- GENERATOR ZGŁOSZEŃ CPR (PEŁNA DYNAMICZNA BAZA Z PROFILU) ---
 async function simulateIncomingCPR() {
-    audioCpr.currentTime = 0; audioCpr.play().catch(() => {});
+    audioCpr.currentTime = 0; 
+    audioCpr.play().catch(() => {});
     shiftStats.cprTotalGenerated++;
     saveSimulationState();
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
-    const chosenType = Math.random() < 0.5 ? "P" : "MZ";
     
-    // BEZPOŚREDNIE POBRANIE TABLICY MIEJSCOWOŚCI Z AKTYWNEGO PROFILU
-    const profileTowns = (activeProfile && activeProfile.towns && activeProfile.towns.length > 0)
-        ? activeProfile.towns
-        : [["Lublin", "Miasto Lublin", 51.2465, 22.5684, ["ul. Krakowskie Przedmieście", "ul. Narutowicza"]]];
+    // 1. Pobieranie pełnej bazy miejscowości z aktywnego profilu powiatu lubelskiego
+    const allTowns = (typeof activeProfile !== 'undefined' && activeProfile.towns && activeProfile.towns.length > 0) 
+        ? activeProfile.towns 
+        : (typeof COUNTY_PROFILES !== 'undefined' && COUNTY_PROFILES[currentCountyId] && COUNTY_PROFILES[currentCountyId].towns 
+            ? COUNTY_PROFILES[currentCountyId].towns 
+            : []);
 
-    const townEntry = profileTowns[Math.floor(Math.random() * profileTowns.length)];
+    if (!allTowns || allTowns.length === 0) {
+        console.error("Brak załadowanych miejscowości w profilu powiatu!");
+        return;
+    }
+
+    // 2. Losowanie miejscowości z CAŁEGO powiatu (np. Jastków, Garbów, Bełżyce, Niemce itd.)
+    const townEntry = allTowns[Math.floor(Math.random() * allTowns.length)];
     const randomTown = townEntry[0]; 
-    let townStreets = townEntry[4]; // Indeks 4 to tablica ulic dla danej miejscowości
+    
+    // 3. Pobieranie ulic przypisanych do wylosowanej miejscowości (indeks [4] w tablicy profilu)
+    let townStreets = townEntry[4];
     
     if (!Array.isArray(townStreets) || townStreets.length === 0) {
-        townStreets = [`ul. Główna`, `ul. Polna`, `ul. Leśna`, `ul. Szkolna`];
+        townStreets = ["ul. Główna", "ul. Polna", "ul. Leśna", "ul. Szkolna", "ul. Warszawska"];
     }
 
     const baseStreet = townStreets[Math.floor(Math.random() * townStreets.length)];
-    const houseNum = Math.floor(Math.random() * 25) + 1;
+    const houseNum = Math.floor(Math.random() * 30) + 1;
     
     const verifiedStreetAddress = baseStreet.startsWith("ul.") || baseStreet.includes("-") || baseStreet.includes("al.") 
         ? `${baseStreet} ${houseNum}` 
         : `ul. ${baseStreet} ${houseNum}`;
+
+    // Bezpieczne podstawienie tekstów pod elementy formatki CPR
+    safeSetElementText('cpr-id', newCprId);
+    safeSetElementText('cpr-city', randomTown);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-caller', "Zgłaszający (112)");
+    safeSetElementText('cpr-desc', `Zgłoszenie z terenu miejscowość ${randomTown}, adres: ${verifiedStreetAddress}. Potrzebna pilna interwencja.`);
+    
+    // Wyświetlenie okna modalu formatki
+    const cprModal = document.getElementById('cpr-modal');
+    if (cprModal) {
+        cprModal.style.display = 'flex';
+    } else {
+        console.error("Nie znaleziono elementu o ID 'cpr-modal' w DOM!");
+    }
+}
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
