@@ -2364,6 +2364,9 @@ function saveEvent() {
     const streetVal = (streetInput && streetInput.value && !streetInput.value.includes('undefined')) ? streetInput.value.trim() : '';
 
     (async () => {
+        // Pobierz dokładne współrzędne adresu przed obliczaniem tras zastępów.
+        const eventCoords = await resolveExactCoordinates(streetVal, city);
+
         for (const sv of selectedVehicles) {
             if (!sv.phase) {
                 sv.phase = 'PREP';
