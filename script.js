@@ -2297,7 +2297,12 @@ async function confirmDispatch() {
                 if (v && !isVehicleInCombatAction(v.id)) {
                     const pzrEv = getActivePzrForVehicle(v.id);
                     const prepSec = pzrEv ? (Math.floor(Math.random() * 5) + 1) : generateDeparturePrepSeconds(u.name);
-                    const prox = await getUnitProximityAsync(u.name, targetCity);
+                    const prox = await getUnitProximityAsync(
+    u.name,
+    targetCity,
+    targetCoords ? targetCoords.lat : null,
+    targetCoords ? targetCoords.lng : null
+);
                     const routeSec = prox.sec;
                     const travelCoords = prox.coordinates || [];
                     const returnCoords = [...travelCoords].reverse();
@@ -2358,7 +2363,12 @@ function saveEvent() {
             if (!sv.phase) {
                 sv.phase = 'PREP';
                 sv.prepTime = generateDeparturePrepSeconds(sv.unitName);
-                const prox = await getUnitProximityAsync(sv.unitName, city);
+                const prox = await getUnitProximityAsync(
+    sv.unitName,
+    city,
+    eventCoords ? eventCoords.lat : null,
+    eventCoords ? eventCoords.lng : null
+);
                 sv.travelTime = prox.sec; sv.baseRouteSeconds = prox.sec; sv.returnTime = prox.sec;
                 sv.travelGeometry = prox.coordinates || [];
                 sv.returnGeometry = [...sv.travelGeometry].reverse();
@@ -2379,7 +2389,9 @@ function saveEvent() {
             const timeInput = document.getElementById('inp-ev-time');
             const regInput = document.getElementById('inp-ev-region');
             const jrgInput = document.getElementById('inp-ev-jrg');
-            const fallback = gpsCoords[city] || COUNTY_PROFILES[currentCountyId].mapCenter;
+            const fallback = eventCoords
+    ? [eventCoords.lat, eventCoords.lng]
+    : (gpsCoords[city] || COUNTY_PROFILES[currentCountyId].mapCenter);
             const calcDuration = calculateActionDurationSeconds(descVal, subtypeVal, typeVal);
             const defJrg = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].jrgList[0] : "JRG Nr 1 w Lublinie";
 
@@ -2403,7 +2415,16 @@ function saveEvent() {
         } else {
             const ev = events.find(e => e.id === activeEditingId);
             if (ev) {
-                ev.city = city; ev.street = streetVal; ev.desc = descVal; ev.type = typeVal;
+               ev.city = city;
+ev.street = streetVal;
+
+if (eventCoords) {
+    ev.lat = eventCoords.lat;
+    ev.lng = eventCoords.lng;
+}
+
+ev.desc = descVal;
+ev.type = typeVal;
                 ev.subtype = subtypeVal; ev.services = { ...servicesState }; ev.vehicles = [...selectedVehicles];
                 targetEventObj = ev;
             }
