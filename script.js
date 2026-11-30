@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.37 (Lublin KM PSP - OSRM Road Geometry Routing)";
+const APP_VERSION = "SWDST 0.38 (Lublin KM PSP - OSRM Road Geometry Routing)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -78,8 +78,8 @@ async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
 
 // --- BEZPIECZNE FORMATOWANIE ADRESU (BEZ UNDEFINED) ---
 function getSafePlace(ev) {
-    if (!ev.street || ev.street.includes('undefined') || ev.street.trim() === '' || /^\d+$/.test(ev.street.trim())) {
-        return ev.city;
+    if (!ev || !ev.street || ev.street.includes('undefined') || ev.street.trim() === '' || /^\d+$/.test(ev.street.trim())) {
+        return ev && ev.city ? ev.city : "Lublin";
     }
     return `${ev.city}, ${ev.street}`;
 }
@@ -87,16 +87,18 @@ function getSafePlace(ev) {
 // --- ZOPTYMALIZOWANY DEKOMPRESOR PROFILI POWIATÓW ---
 function unpackProfile(raw) {
     const locationsDatabase = {}, gpsCoords = {}, realStreetsByTown = {}, unitExactLocations = {};
-    raw.towns.forEach(([tName, regionDesc, lat, lng, streets]) => {
-        locationsDatabase[tName] = `${regionDesc}, ${raw.countyName}, woj. ${raw.voivodeship}`;
-        gpsCoords[tName] = [lat, lng];
-        realStreetsByTown[tName] = streets;
-    });
-    const mapUnitList = (list) => list.map(([uName, town, addr, lat, lng, locked, vehs]) => {
+    if (raw && raw.towns) {
+        raw.towns.forEach(([tName, regionDesc, lat, lng, streets]) => {
+            locationsDatabase[tName] = `${regionDesc}, ${raw.countyName}, woj. ${raw.voivodeship}`;
+            gpsCoords[tName] = [lat, lng];
+            realStreetsByTown[tName] = streets || [];
+        });
+    }
+    const mapUnitList = (list) => (list || []).map(([uName, town, addr, lat, lng, locked, vehs]) => {
         unitExactLocations[uName] = { town, address: addr, lat, lng, locked: !!locked };
         return {
             name: uName,
-            vehicles: vehs.map(([id, name, obsada]) => ({ id, name, status: "green", obsada: obsada ?? 6 }))
+            vehicles: (vehs || []).map(([id, name, obsada]) => ({ id, name, status: "green", obsada: obsada ?? 6 }))
         };
     });
     return {
@@ -147,7 +149,7 @@ function updateStatusBarUserDisplay() {
 
 function updateJrgSelectOptions() {
     if (!COUNTY_PROFILES[currentCountyId]) return;
-    const jrgList = COUNTY_PROFILES[currentCountyId].jrgList;
+    const jrgList = COUNTY_PROFILES[currentCountyId].jrgList || [];
     ['inp-ev-jrg', 'inp-ev-lead', 'inp-ev-area'].forEach(selId => {
         const el = document.getElementById(selId);
         if (el) el.innerHTML = jrgList.map(j => `<option value="${j}">${j}</option>`).join('');
@@ -162,7 +164,7 @@ function ensureLauncherModalExists() {
     modal.style.cssText = 'display:flex; background:rgba(10, 36, 106, 0.45); z-index:12000;';
 
     const rawProf = (typeof RAW_PROFILES !== 'undefined') ? RAW_PROFILES : [];
-    const radiosHtml = rawProf.map((rp, idx) => `
+    const radiosHtml = rawProf.map((rp) => `
         <label style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1.5px solid #0a246a; background: ${rp.id === currentCountyId ? '#f0f5ff' : '#ffffff'}; cursor: pointer; border-radius: 3px;">
             <input type="radio" name="launcher-county" value="${rp.id}" ${rp.id === currentCountyId ? 'checked' : ''}>
             <div>
@@ -374,8 +376,8 @@ function calculateActionDurationSeconds(desc, subtype, type) {
 
 function autoSelectJRGByCity(city) {
     if (!COUNTY_PROFILES[currentCountyId]) return;
-    const jrgList = COUNTY_PROFILES[currentCountyId].jrgList;
-    let bestJrg = jrgList[0];
+    const jrgList = COUNTY_PROFILES[currentCountyId].jrgList || [];
+    let bestJrg = jrgList[0] || "JRG Nr 1";
     if (jrgList.length > 1) {
         let bestSec = 999999;
         jrgList.forEach(jName => {
@@ -735,6 +737,7 @@ async function geocodeAllFireStationsExact() {
 
     await Promise.all(unitNames.map(async (uName) => {
         const info = unitExactLocations[uName];
+        if (!info) return;
         const coords = await resolveExactCoordinates(info.address, info.town);
         if (coords) {
             info.lat = coords.lat; info.lng = coords.lng;
@@ -906,7 +909,7 @@ function updateMapMarkers() {
             })
         });
 
-        const sisList = ev.vehicles.map(v => {
+        const sisList = (ev.vehicles || []).map(v => {
             if (v.phase === 'PREP') return `${v.id} (Wyjazd z bazy za: ${v.prepTime}s)`;
             if (v.phase === 'TRAVEL') return `${v.id} (Dojazd: ${formatMMSS(v.travelTime)})`;
             if (v.phase === 'ONSITE') return `${v.id} (${isPZR ? 'Zabezpieczenie rejonu' : 'Na miejscu akcji'})`;
@@ -1620,20 +1623,22 @@ async function simulateIncomingCPR() {
     saveSimulationState();
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
-    const randomTown = townsList[Math.floor(Math.random() * townsList.length)] || "Lublin";
+    const safeTowns = (typeof townsList !== 'undefined' && townsList.length > 0) ? townsList : ["Lublin"];
+    const randomTown = safeTowns[Math.floor(Math.random() * safeTowns.length)];
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
-    const townStreets = realStreetsByTown[randomTown] || [];
+    const streetsObj = (typeof realStreetsByTown !== 'undefined') ? realStreetsByTown : {};
+    const townStreets = streetsObj[randomTown] || [];
     let baseStreet = "";
-    if (townStreets.length > 0) {
+    if (Array.isArray(townStreets) && townStreets.length > 0) {
         const rawS = townStreets[Math.floor(Math.random() * townStreets.length)];
-        if (rawS && !rawS.includes('undefined')) {
-            baseStreet = rawS;
+        if (rawS && typeof rawS === 'string' && !rawS.includes('undefined')) {
+            baseStreet = rawS.trim();
         }
     }
     const houseNum = Math.floor(Math.random() * 25) + 1;
     
-    // ZAWSZE pokazujemy adres: albo "Ulica Numer" albo sam "Numer" (bez undefined)
+    // Budujemy adres w 100% bezpiecznie (bez słowa undefined)
     const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
     safeSetElementText('cpr-id', newCprId);
@@ -1697,50 +1702,16 @@ Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12
     safeSetElementText('cpr-desc', currentCPRData.desc);
 }
 
-function acceptCPRToEvent() {
-    if (!currentCPRData) return;
-    shiftStats.cprAccepted++;
-    openNewEventModal();
-
-    const inpRec = document.getElementById('inp-ev-received');
-    const inpCity = document.getElementById('inp-ev-city');
-    const inpReg = document.getElementById('inp-ev-region');
-    const inpStreet = document.getElementById('inp-ev-street');
-    const inpDesc = document.getElementById('inp-ev-desc');
-    if(inpRec) inpRec.value = 'CPR';
-    if(inpCity) inpCity.value = currentCPRData.city;
-    if(inpReg) inpReg.value = locationsDatabase[currentCPRData.city] || '';
-    
-    // Bezpieczne przekazanie ulicy / numeru do karty zdarzenia bez undefined
-    let cleanStreet = (currentCPRData.street || "").replace(/undefined/gi, "").trim();
-    if(inpStreet) inpStreet.value = cleanStreet;
-    
-    let cleanDesc = (currentCPRData.desc || "").replace(/^(P|MZ|AF|CW|WG|BL|ZPR)\s*-\s*/i, "").trim();
-    if (inpDesc) inpDesc.value = cleanDesc;
-
-    autoSelectJRGByCity(currentCPRData.city);
-
-    const radioP = document.querySelector('input[name="ev-type"][value="P"]');
-    if (radioP) radioP.checked = true;
-    updateSubtypes('P');
-
-    const rawCaller = currentCPRData.caller || "";
-    const namePart = rawCaller.split(' (tel.')[0] || "";
-    const phoneMatch = rawCaller.match(/tel\.\s*([0-9\-]+)/);
-    const callerParts = namePart.trim().split(' ');
-    const lastNameVal = callerParts.length > 1 ? callerParts.pop() : '';
-    const firstNameVal = callerParts.join(' ');
-
-    const nameInp = document.getElementById('inp-caller-name');
-    const surInp = document.getElementById('inp-caller-surname');
-    const phoneInp = document.getElementById('inp-caller-phone');
-    if(nameInp) nameInp.value = firstNameVal;
-    if(surInp) surInp.value = lastNameVal;
-    if(phoneInp && phoneMatch) phoneInp.value = phoneMatch[1];
-
-    closeCPR(true);
-    currentCPRData = null;
-    saveSimulationState();
+function closeCPR(isAccepted = false) { 
+    if (!isAccepted && currentCPRData) {
+        shiftStats.cprRefused++;
+        const reason = "Zamknięto formatkę CPR bez otwarcia karty";
+        shiftStats.refusalReasons[reason] = (shiftStats.refusalReasons[reason] || 0) + 1;
+        currentCPRData = null;
+        saveSimulationState();
+    }
+    const modal = document.getElementById('cpr-modal');
+    if(modal) modal.style.display = 'none'; 
 }
 
 function minimizeCPR() {
@@ -1770,7 +1741,9 @@ function acceptCPRToEvent() {
     if(inpRec) inpRec.value = 'CPR';
     if(inpCity) inpCity.value = currentCPRData.city;
     if(inpReg) inpReg.value = locationsDatabase[currentCPRData.city] || '';
-    if(inpStreet) inpStreet.value = currentCPRData.street.includes('undefined') ? '' : currentCPRData.street;
+    
+    let cleanStreet = (currentCPRData.street || "").replace(/undefined/gi, "").trim();
+    if(inpStreet) inpStreet.value = cleanStreet;
     
     let cleanDesc = (currentCPRData.desc || "").replace(/^(P|MZ|AF|CW|WG|BL|ZPR)\s*-\s*/i, "").trim();
     if (inpDesc) inpDesc.value = cleanDesc;
@@ -2056,7 +2029,7 @@ function openEditEventModal(id) {
     if(timeEl) timeEl.value = ev.time;
     if(cityEl) cityEl.value = ev.city;
     if(regEl) regEl.value = ev.region;
-    if(streetEl) streetEl.value = ev.street.includes('undefined') ? '' : ev.street;
+    if(streetEl) streetEl.value = ev.street && !ev.street.includes('undefined') ? ev.street : '';
     if(descEl) descEl.value = ev.desc;
     if(countEl) countEl.innerText = "Wybrano pojazdów: " + selectedVehicles.length;
 
@@ -2208,7 +2181,7 @@ function saveEvent() {
     if (typeVal === 'PZR' && !descVal) descVal = `Przekazanie na zabezpieczenie rejonu operacyjnego (${city})`;
 
     const streetInput = document.getElementById('inp-ev-street');
-    const streetVal = (streetInput && !streetInput.value.includes('undefined')) ? streetInput.value.trim() : '';
+    const streetVal = (streetInput && streetInput.value && !streetInput.value.includes('undefined')) ? streetInput.value.trim() : '';
 
     (async () => {
         for (const sv of selectedVehicles) {
