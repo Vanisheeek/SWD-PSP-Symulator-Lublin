@@ -1624,15 +1624,21 @@ async function simulateIncomingCPR() {
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
     const townStreets = realStreetsByTown[randomTown] || [];
-    const baseStreet = (townStreets.length > 0 && townStreets[Math.floor(Math.random() * townStreets.length)]) || "";
+    let baseStreet = "";
+    if (townStreets.length > 0) {
+        const rawS = townStreets[Math.floor(Math.random() * townStreets.length)];
+        if (rawS && !rawS.includes('undefined')) {
+            baseStreet = rawS;
+        }
+    }
     const houseNum = Math.floor(Math.random() * 25) + 1;
     
-    let cleanedBase = (baseStreet || "").replace(/undefined/gi, "").trim();
-    const verifiedStreetAddress = cleanedBase ? `${cleanedBase} ${houseNum}` : "";
+    // ZAWSZE pokazujemy adres: albo "Ulica Numer" albo sam "Numer" (bez undefined)
+    const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
-    safeSetElementText('cpr-street', verifiedStreetAddress.includes('undefined') ? '' : verifiedStreetAddress);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
     safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
     safeSetElementText('cpr-desc', "🤖 AI generuje unikalną treść formatki ze zgłoszenia...");
     
@@ -1642,7 +1648,7 @@ async function simulateIncomingCPR() {
     let generatedDesc = "";
     try {
         const aiPrompt = `Wygeneruj krótką, w 100% realistyczną i unikalną treść zgłoszenia od świadka dla operatora numeru 112 w Polsce.
-Typ zdarzenia: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe / Wypadek / Awaria'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress || randomTown}.
+Typ zdarzenia: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe / Wypadek / Awaria'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}.
 Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12 słów.`;
         generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112), zapisujesz zgłoszenia od obywateli w systemie.", aiPrompt, false);
         generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
@@ -1686,21 +1692,55 @@ Zwróć TYLKO treść powiadomienia po polsku, bez cudzysłowów, maksymalnie 12
 
     safeSetElementText('cpr-id', currentCPRData.id);
     safeSetElementText('cpr-city', currentCPRData.city);
-    safeSetElementText('cpr-street', verifiedStreetAddress.includes('undefined') ? '' : verifiedStreetAddress);
+    safeSetElementText('cpr-street', verifiedStreetAddress);
     safeSetElementText('cpr-caller', currentCPRData.caller);
     safeSetElementText('cpr-desc', currentCPRData.desc);
 }
 
-function closeCPR(isAccepted = false) { 
-    if (!isAccepted && currentCPRData) {
-        shiftStats.cprRefused++;
-        const reason = "Zamknięto formatkę CPR bez otwarcia karty";
-        shiftStats.refusalReasons[reason] = (shiftStats.refusalReasons[reason] || 0) + 1;
-        currentCPRData = null;
-        saveSimulationState();
-    }
-    const modal = document.getElementById('cpr-modal');
-    if(modal) modal.style.display = 'none'; 
+function acceptCPRToEvent() {
+    if (!currentCPRData) return;
+    shiftStats.cprAccepted++;
+    openNewEventModal();
+
+    const inpRec = document.getElementById('inp-ev-received');
+    const inpCity = document.getElementById('inp-ev-city');
+    const inpReg = document.getElementById('inp-ev-region');
+    const inpStreet = document.getElementById('inp-ev-street');
+    const inpDesc = document.getElementById('inp-ev-desc');
+    if(inpRec) inpRec.value = 'CPR';
+    if(inpCity) inpCity.value = currentCPRData.city;
+    if(inpReg) inpReg.value = locationsDatabase[currentCPRData.city] || '';
+    
+    // Bezpieczne przekazanie ulicy / numeru do karty zdarzenia bez undefined
+    let cleanStreet = (currentCPRData.street || "").replace(/undefined/gi, "").trim();
+    if(inpStreet) inpStreet.value = cleanStreet;
+    
+    let cleanDesc = (currentCPRData.desc || "").replace(/^(P|MZ|AF|CW|WG|BL|ZPR)\s*-\s*/i, "").trim();
+    if (inpDesc) inpDesc.value = cleanDesc;
+
+    autoSelectJRGByCity(currentCPRData.city);
+
+    const radioP = document.querySelector('input[name="ev-type"][value="P"]');
+    if (radioP) radioP.checked = true;
+    updateSubtypes('P');
+
+    const rawCaller = currentCPRData.caller || "";
+    const namePart = rawCaller.split(' (tel.')[0] || "";
+    const phoneMatch = rawCaller.match(/tel\.\s*([0-9\-]+)/);
+    const callerParts = namePart.trim().split(' ');
+    const lastNameVal = callerParts.length > 1 ? callerParts.pop() : '';
+    const firstNameVal = callerParts.join(' ');
+
+    const nameInp = document.getElementById('inp-caller-name');
+    const surInp = document.getElementById('inp-caller-surname');
+    const phoneInp = document.getElementById('inp-caller-phone');
+    if(nameInp) nameInp.value = firstNameVal;
+    if(surInp) surInp.value = lastNameVal;
+    if(phoneInp && phoneMatch) phoneInp.value = phoneMatch[1];
+
+    closeCPR(true);
+    currentCPRData = null;
+    saveSimulationState();
 }
 
 function minimizeCPR() {
