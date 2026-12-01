@@ -434,20 +434,41 @@ function calculateActionDurationSeconds(desc, subtype, type) {
 }
 
 function autoSelectJRGByCity(city) {
-    if (!COUNTY_PROFILES[currentCountyId]) return;
-    const jrgList = COUNTY_PROFILES[currentCountyId].jrgList || [];
-    let bestJrg = jrgList[0] || "JRG Nr 1";
-    if (jrgList.length > 1) {
-        let bestSec = 999999;
-        jrgList.forEach(jName => {
-            const p = getUnitProximity(jName, city);
-            if (p.sec < bestSec) { bestSec = p.sec; bestJrg = jName; }
-        });
+    const profile = COUNTY_PROFILES[currentCountyId];
+    if (!profile || !city) return null;
+
+    // Znajdź dokładny klucz miejscowości (także gdy nazwa ma dopisek gminy).
+    const normalizedCity = String(city).trim().toLocaleLowerCase('pl-PL');
+    const townKey = Object.keys(profile.gpsCoords || {}).find(name =>
+        name.toLocaleLowerCase('pl-PL') === normalizedCity
+    ) || Object.keys(profile.gpsCoords || {}).find(name =>
+        name.replace(/\s+\(gm\..+\)$/i, '').toLocaleLowerCase('pl-PL') === normalizedCity
+    );
+    const target = townKey ? profile.gpsCoords[townKey] : null;
+    if (!target || !Number.isFinite(Number(target[0])) || !Number.isFinite(Number(target[1]))) {
+        console.warn('Nie można dobrać rejonu JRG – brak współrzędnych miejscowości:', city);
+        return null;
     }
+
+    // Porównuj odległość od rzeczywistych współrzędnych każdej JRG.
+    // Nie używaj pierwszej jednostki jako zastępczej, gdy brakuje lokalizacji JRG.
+    const candidates = (profile.jrgList || []).map(name => {
+        const station = profile.unitExactLocations && profile.unitExactLocations[name];
+        if (!station || !Number.isFinite(Number(station.lat)) || !Number.isFinite(Number(station.lng))) return null;
+        return { name, distance: haversineKm(Number(station.lat), Number(station.lng), Number(target[0]), Number(target[1])) };
+    }).filter(Boolean).sort((a, b) => a.distance - b.distance);
+
+    if (!candidates.length) {
+        console.warn('Nie można dobrać rejonu JRG – brak poprawnych współrzędnych jednostek PSP.');
+        return null;
+    }
+
+    const bestJrg = candidates[0].name;
     ['inp-ev-jrg', 'inp-ev-lead', 'inp-ev-area'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = bestJrg;
     });
+    return { jrg: bestJrg, distanceKm: Math.round(candidates[0].distance * 10) / 10, all: candidates };
 }
 
 const subtypesData = {
@@ -1054,27 +1075,16 @@ function updateMapMarkers() {
         const isPZR = ev.type === 'PZR';
         const bgEv = isPZR ? '#fff3a1' : '#ffcccc';
         const borderEv = isPZR ? '#d4ac0d' : '#b30000';
-        const iconEv = isPZR ? '🛡️ PZR' : `🚨 ID:${ev.id}`;
+        const iconEv = isPZR ? '🛡️ [PZR]' : `🚨 [ID:${ev.id}]`;
         const safePlaceStr = getSafePlace(ev);
-        const eventTownLabel = (ev.city || 'Nieznana miejscowość').trim();
 
-        // Sam znacznik pokazuje tylko ID. Nazwa miejscowości jest osobną etykietą
-        // Leaflet, odsuniętą od punktu zdarzenia, dzięki czemu elementy się nie nakładają.
         const marker = L.marker([evLat, evLng], {
             icon: L.divIcon({
-                className: 'event-map-marker',
-                html: `<div style="display:inline-block; transform:translate(-50%, -50%); background:${bgEv}; color:#000; border:2px solid ${borderEv}; border-radius:5px; padding:3px 6px; font-size:11px; line-height:14px; font-weight:bold; white-space:nowrap; box-shadow:0 2px 5px rgba(0,0,0,0.45); cursor:pointer;">${iconEv}</div>`,
-                iconSize: [1, 1], iconAnchor: [0, 0]
+                className: '',
+                html: `<div style="transform:translate(-50%, -50%); background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${iconEv} ${safePlaceStr}</div>`,
+                iconSize: [0, 0], iconAnchor: [0, 0]
             })
         });
-        marker.bindTooltip(eventTownLabel, {
-            permanent: true,
-            direction: 'right',
-            offset: [12, -8],
-            opacity: 0.95,
-            className: 'event-town-tooltip'
-        });
-
 
         const sisList = (ev.vehicles || []).map(v => {
             if (v.phase === 'PREP') return `${v.id} (Wyjazd z bazy za: ${v.prepTime}s)`;
