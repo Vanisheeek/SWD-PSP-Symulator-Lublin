@@ -416,11 +416,11 @@ function generateDeparturePrepSeconds(unitName) {
     const isKSRG = unitName.includes("KSRG");
     
     if (isPSP) {
-        return Math.floor(Math.random() * (13 - 3 + 1)) + 3;
+        return Math.floor(Math.random() * (10 - 1 + 1)) + 1; // PSP: 1-10s
     } else if (isKSRG) {
-        return Math.floor(Math.random() * (60 - 20 + 1)) + 20;
+        return Math.floor(Math.random() * (60 - 30 + 1)) + 30; // OSP KSRG: 30-60s
     } else {
-        return Math.floor(Math.random() * (90 - 40 + 1)) + 40;
+        return Math.floor(Math.random() * (90 - 30 + 1)) + 30; // OSP zwykłe: 30-90s
     }
 }
 
@@ -2649,6 +2649,28 @@ function runSimulationTick() {
         const now = new Date();
         clockEl.innerText = now.toISOString().slice(0, 10) + ' ' + now.toLocaleTimeString();
     }
+}
+
+function autoSelectJRGByCity(cityName, streetName = "") {
+    const profile = COUNTY_PROFILES[currentCountyId];
+    if (!profile || !profile.jrgList || profile.jrgList.length === 0) return "JRG 1 Lublin";
+
+    let nearestJrg = profile.jrgList[0];
+    let minDistance = 999999;
+
+    profile.jrgList.forEach(jName => {
+        const prox = getUnitProximity(jName, cityName, streetName);
+        if (prox.km < minDistance) {
+            minDistance = prox.km;
+            nearestJrg = jName;
+        }
+    });
+
+    const inpJrg = document.getElementById('inp-ev-jrg');
+    if (inpJrg) {
+        inpJrg.value = nearestJrg;
+    }
+    return nearestJrg;
 }
 
 function startSimulationLoop() {
