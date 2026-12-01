@@ -287,7 +287,15 @@ function applyCountyProfile(countyId) {
 
     loadSimulationState();
     updateJrgSelectOptions();
-    renderUnits(); renderEvents(); renderSelectedEventDetails();
+function applyCountyProfile(countyId) {
+    currentCountyId = countyId;
+    // ... Twój dotychczasowy kod ładowania profilu ...
+
+    // Odświeżenie UI po zmianie powiatu
+    renderUnits();
+    renderEvents();
+    renderSelectedEventDetails();
+}
 
     const mainHdr = document.querySelector('#main-radio-modal .main-radio-header span');
     if (mainHdr) mainHdr.innerText = `📻 Główne Radio SKKM (${currentCountyCallsign})`;
