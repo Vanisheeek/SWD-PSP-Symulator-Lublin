@@ -1925,6 +1925,7 @@ async function simulateIncomingCPR() {
     safeSetElementText('cpr-street', verifiedStreetAddress);
     safeSetElementText('cpr-caller', currentCPRData.caller);
     safeSetElementText('cpr-desc', currentCPRData.desc);
+
 }
 function minimizeCPR() {
     if (!currentCPRData) return;
