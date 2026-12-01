@@ -27,12 +27,7 @@ function playOspAlarmRepeated(ospCount) {
 }
 
 // --- KLUCZE API ---
-const _k = {
-    g: "Z3NrX2dEQkRQMWhzenZtVjBQc010OWlXR2d5YjNGWUhzYW5FZ2twUEg2anNIWnY2WGFyY2o0QzM=",
-    m: "QVEuQWI4Uk46SlNrZnU5ODBDQnBJUUZ0cnAtTEUxYkJYdU94ZzI0NmZmZUJXTmFSZUZkZ1E=",
-    o: "c2stcHJvai1wRHZBV05wbDRnUzRzWlpFUkVSeWMtcGdqVGdXZEp1d3E5Y3pCMnhsc0JQZWd3Z3prbi16OEtidFVlQ2NxMHVlV2lnb0dhWDNpS1QzMmxia0ZKNk55MjJtWjMwTm41NnhjTlpZTYUzM3FUM3BtcUF6aGRfb3E4S2N1MTdCenRLVHQ="
-};
-function decodeKey(b64) { try { return atob(b64); } catch(e) { return ""; } }
+// Nie przechowujemy kluczy API w publicznym kodzie przeglądarkowym.
 
 // --- BEZPIECZNY SILNIK AI ---
 async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
@@ -56,22 +51,6 @@ async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
             if (data.choices && data.choices[0]?.message?.content) return data.choices[0].message.content.trim();
         }
     } catch (err) {}
-
-    try {
-        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${decodeKey(_k.g)}` },
-            body: JSON.stringify({
-                model: 'llama-3.1-8b-instant',
-                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
-                temperature: 0.8,
-                max_tokens: 180,
-                ...(jsonMode ? { response_format: { type: "json_object" } } : {})
-            })
-        });
-        const data = await res.json();
-        if (data.choices && data.choices[0]?.message?.content) return data.choices[0].message.content.trim();
-    } catch (e) {}
 
     throw new Error("AI Offline");
 }
@@ -380,18 +359,19 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
 }
 
 async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng = null) {
-    const firstUnitKey = Object.keys(unitExactLocations)[0];
-    const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
+    const unitLoc = unitExactLocations[unitName] || null;
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
-    const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
-    const tCoords = (targetLat && targetLng) ? [targetLat, targetLng] : (gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter);
+    const cityKey = Object.keys(gpsCoords).find(c => c.toLocaleLowerCase('pl-PL') === (city || "").trim().toLocaleLowerCase('pl-PL'));
+    const targetTown = cityKey || defaultTown;
+    const hasTargetCoords = Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLng));
+    const tCoords = hasTargetCoords ? [Number(targetLat), Number(targetLng)] : (gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId]?.mapCenter);
 
     let kmRounded = 1.5;
     let travelSec = 10;
     let routeCoords = null;
 
-    if (unitLoc && tCoords) {
-        const roadRoute = await getRoadRouting(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1], true);
+    if (unitLoc && tCoords && Number.isFinite(Number(unitLoc.lat)) && Number.isFinite(Number(unitLoc.lng))) {
+        const roadRoute = await getRoadRouting(Number(unitLoc.lat), Number(unitLoc.lng), Number(tCoords[0]), Number(tCoords[1]), true);
         if (roadRoute && !isNaN(roadRoute.durationSec) && roadRoute.durationSec > 0) {
             kmRounded = Math.max(1.0, Math.round(roadRoute.distanceKm * 10) / 10);
             travelSec = Math.max(5, Math.round(roadRoute.durationSec));
@@ -402,13 +382,16 @@ async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng
 }
 
 function getUnitProximity(unitName, city) {
-    const firstUnitKey = Object.keys(unitExactLocations)[0];
-    const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
+    const unitLoc = unitExactLocations[unitName] || null;
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
-    const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
-    const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter;
+    const cityKey = Object.keys(gpsCoords).find(c => c.toLocaleLowerCase('pl-PL') === (city || "").trim().toLocaleLowerCase('pl-PL'));
+    const targetTown = cityKey || defaultTown;
+    const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId]?.mapCenter;
+    if (!unitLoc || !tCoords || !Number.isFinite(Number(unitLoc.lat)) || !Number.isFinite(Number(unitLoc.lng))) {
+        return { sec: 999999, kmNum: 999999, km: 'brak danych' };
+    }
 
-    const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.15 : 2.5;
+    const dist = haversineKm(Number(unitLoc.lat), Number(unitLoc.lng), tCoords[0], tCoords[1]) * 1.15;
     const kmRounded = Math.max(1.0, Math.round(dist * 10) / 10);
     return { sec: Math.max(5, Math.round(kmRounded * 20)), kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km` };
 }
@@ -444,9 +427,9 @@ function autoSelectJRGByCity(cityName, streetName = "") {
 
     // Przeliczamy odległość do każdego JRG zdefiniowanego w profilu powiatu
     profile.jrgList.forEach(jName => {
-        const prox = getUnitProximity(jName, cityName, streetName);
-        if (prox.km < minDistance) {
-            minDistance = prox.km;
+        const prox = getUnitProximity(jName, cityName);
+        if (Number.isFinite(prox.kmNum) && prox.kmNum < minDistance) {
+            minDistance = prox.kmNum;
             nearestJrg = jName;
         }
     });
@@ -941,7 +924,7 @@ function focusEventOnMap(evId) {
     switchMainView('map');
     setTimeout(async () => {
         if (!ev.geocodedOnce) { ev.geocodedOnce = true; await geocodeEventAddress(ev); }
-        if (leafletMap && ev.lat && ev.lng) leafletMap.setView([ev.lat, ev.lng], 17);
+        if (leafletMap && Number.isFinite(Number(ev.lat)) && Number.isFinite(Number(ev.lng))) leafletMap.setView([Number(ev.lat), Number(ev.lng)], 17);
     }, 250);
 }
 
@@ -1009,7 +992,7 @@ function updateMapMarkers() {
     events.forEach(ev => {
         if (ev.status !== 'ACTIVE') return;
         const fallback = gpsCoords[ev.city] || COUNTY_PROFILES[currentCountyId].mapCenter;
-        const evLat = ev.lat || fallback[0], evLng = ev.lng || fallback[1];
+        const evLat = Number.isFinite(Number(ev.lat)) ? Number(ev.lat) : fallback[0], evLng = Number.isFinite(Number(ev.lng)) ? Number(ev.lng) : fallback[1];
 
         ev.vehicles.forEach(v => {
             if ((v.phase === 'TRAVEL' || v.phase === 'RETURN') && v.baseRouteSeconds > 0) {
@@ -2386,56 +2369,6 @@ async function confirmDispatch() {
     closeModal('modal-dispatch');
 }
 
-async function confirmDispatch() {
-    const checkboxes = document.querySelectorAll('#dispatch-list input:checked');
-    const cityInput = document.getElementById('inp-ev-city');
-    const defTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
-    const targetCity = (cityInput && cityInput.value.trim()) ? cityInput.value.trim() : defTown;
-
-const streetInput = document.getElementById('inp-ev-street');
-const targetStreet = streetInput ? streetInput.value.trim() : '';
-const targetCoords = await resolveExactCoordinates(targetStreet, targetCity);
-
-const newSelection = [];
-
-    for (const cb of checkboxes) {
-        const vehId = cb.value;
-        const unitName = cb.getAttribute('data-unit');
-        const existing = selectedVehicles.find(sv => sv.id === vehId);
-        if (existing) {
-            newSelection.push(existing);
-        } else {
-            for (const u of [...unitsPSP, ...unitsOSP]) {
-                const v = u.vehicles.find(veh => veh.id === vehId);
-                if (v && !isVehicleInCombatAction(v.id)) {
-                    const pzrEv = getActivePzrForVehicle(v.id);
-                    const prepSec = pzrEv ? (Math.floor(Math.random() * 5) + 1) : generateDeparturePrepSeconds(u.name);
-                    const prox = await getUnitProximityAsync(
-    u.name,
-    targetCity,
-    targetCoords ? targetCoords.lat : null,
-    targetCoords ? targetCoords.lng : null
-);
-                    const routeSec = prox.sec;
-                    const travelCoords = prox.coordinates || [];
-                    const returnCoords = [...travelCoords].reverse();
-
-                    newSelection.push({
-                        ...v, unitName: u.name, phase: 'PREP', prepTime: prepSec,
-                        travelTime: routeSec, baseRouteSeconds: routeSec, returnTime: routeSec,
-                        travelGeometry: travelCoords, returnGeometry: returnCoords
-                    });
-                    break;
-                }
-            }
-        }
-    }
-
-    selectedVehicles = newSelection;
-    const countLbl = document.getElementById('lbl-selected-count');
-    if(countLbl) countLbl.innerText = "Wybrano pojazdów: " + selectedVehicles.length;
-    closeModal('modal-dispatch');
-}
 
 function saveEvent() {
     const cityInput = document.getElementById('inp-ev-city');
@@ -2737,17 +2670,7 @@ function runSimulationTick() {
         }
     });
 
-    function renderUnits() {
-    const pspGrid = document.getElementById('grid-psp');
-    const ospGrid = document.getElementById('grid-osp');
-    if (pspGrid && typeof unitsPSP !== 'undefined') {
-        pspGrid.innerHTML = unitsPSP.map(u => createUnitHTML(u)).join('');
-    }
-    if (ospGrid && typeof unitsOSP !== 'undefined') {
-        ospGrid.innerHTML = ospGrid.innerHTML = unitsOSP.map(u => createUnitHTML(u)).join('');
-    }
-} 
-  // --- BEZPIECZNE FUNKCJE RENDERUJĄCE INTERFEJS ---
+    // --- BEZPIECZNE FUNKCJE RENDERUJĄCE INTERFEJS ---
 
 function renderUnits() {
     const pspGrid = document.getElementById('grid-psp');
@@ -2756,7 +2679,7 @@ function renderUnits() {
         pspGrid.innerHTML = unitsPSP.map(u => typeof createUnitHTML === 'function' ? createUnitHTML(u) : '').join('');
     }
     if (ospGrid && typeof unitsOSP !== 'undefined' && Array.isArray(unitsOSP)) {
-        ospGrid.innerHTML = ospGrid.map(u => typeof createUnitHTML === 'function' ? createUnitHTML(u) : '').join('');
+        ospGrid.innerHTML = unitsOSP.map(u => typeof createUnitHTML === 'function' ? createUnitHTML(u) : '').join('');
     }
 }
 
