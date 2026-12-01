@@ -822,6 +822,23 @@ async function resolveExactCoordinates(streetAddress, townName) {
     const profile = COUNTY_PROFILES[currentCountyId];
     if (!profile) return null;
     const cleanTown = (townName || profile.defaultTown).trim();
+
+    // Gdy zgłoszenie zawiera wyłącznie numer domu (bez nazwy ulicy),
+    // nie pytamy zewnętrznego geokodera o adres typu "1, Marianka".
+    // Geokoder potrafi wtedy wskazać inną miejscowość o tej samej nazwie.
+    // Używamy sprawdzonych współrzędnych miejscowości z profiles.js.
+    const townKey = Object.keys(profile.gpsCoords || {}).find(
+        key => key.toLocaleLowerCase('pl-PL') === cleanTown.toLocaleLowerCase('pl-PL')
+    );
+    const streetText = String(streetAddress || '').trim();
+    const hasStreetName = streetText !== '' && !/^\d+[a-z]?$/i.test(streetText);
+    if (townKey && !hasStreetName) {
+        const townCoords = profile.gpsCoords[townKey];
+        if (Array.isArray(townCoords) && townCoords.length === 2) {
+            return { lat: Number(townCoords[0]), lng: Number(townCoords[1]) };
+        }
+    }
+
     // Dla nazw powtórzonych szukamy z dopiskiem gminy, aby geokoder
     // nie wskazał miejscowości o tej samej nazwie w sąsiedniej gminie.
     const disambiguatedTown = cleanTown.match(/^(.*?)\s+\((gm\..+)\)$/i);
@@ -1825,24 +1842,19 @@ async function simulateIncomingCPR() {
     safeSetElementText('cpr-city', randomTown);
     safeSetElementText('cpr-street', verifiedStreetAddress);
     safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
-    safeSetElementText('cpr-desc', "🤖 AI generuje unikalną treść zgłoszenia...");
+    safeSetElementText('cpr-desc', "Losowanie treści zgłoszenia...");
     
     const cprModal = document.getElementById('cpr-modal');
     if (cprModal) cprModal.style.display = 'flex';
 
-    let generatedDesc = "";
-    try {
-        const aiPrompt = `Wygeneruj krótką, realistyczną treść zgłoszenia od świadka dla numeru 112 w Polsce. Typ: ${chosenType === 'P' ? 'Pożar' : 'Zagrożenie miejscowe'}, miejscowość: ${randomTown}, adres: ${verifiedStreetAddress}. Zwróć TYLKO treść po polsku, max 12 słów.`;
-        generatedDesc = await callUniversalAI("Jesteś operatorem CPR (112), zapisujesz zgłoszenia od obywateli w systemie.", aiPrompt, false);
-        generatedDesc = generatedDesc.replace(/^["']|["']$/g, '').trim();
-    } catch (e) {}
-
-    if (!generatedDesc) {
-        generatedDesc = chosenType === 'P' ? "Pali się sadza w kominie, ogień na dach" : "Kolizja drogowa, wyciek płynów eksploatacyjnych";
-    }
+    // Treść CPR jest losowana wyłącznie z gotowych szablonów.
+    // AI nie generuje ani nie modyfikuje opisu zdarzenia.
+    const availableTemplates = cprEventTemplates[chosenType] || cprEventTemplates.MZ;
+    const selectedTemplate = availableTemplates[Math.floor(Math.random() * availableTemplates.length)];
+    const generatedDesc = selectedTemplate.desc;
 
     const finalCaller = generateRandomPolishCaller();
-    const incidentClassification = inferIncidentClassification(generatedDesc, chosenType);
+    const incidentClassification = { type: chosenType, subtype: selectedTemplate.subtype };
 
     // Zapisujemy dane wraz z poprawnie wyliczonym najbliższym JRG
     currentCPRData = { 
