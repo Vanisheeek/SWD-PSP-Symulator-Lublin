@@ -2747,7 +2747,105 @@ function runSimulationTick() {
         ospGrid.innerHTML = ospGrid.innerHTML = unitsOSP.map(u => createUnitHTML(u)).join('');
     }
 } 
-    renderUnits();
+  // --- BEZPIECZNE FUNKCJE RENDERUJĄCE INTERFEJS ---
+
+function renderUnits() {
+    const pspGrid = document.getElementById('grid-psp');
+    const ospGrid = document.getElementById('grid-osp');
+    if (pspGrid && typeof unitsPSP !== 'undefined' && Array.isArray(unitsPSP)) {
+        pspGrid.innerHTML = unitsPSP.map(u => typeof createUnitHTML === 'function' ? createUnitHTML(u) : '').join('');
+    }
+    if (ospGrid && typeof unitsOSP !== 'undefined' && Array.isArray(unitsOSP)) {
+        ospGrid.innerHTML = ospGrid.map(u => typeof createUnitHTML === 'function' ? createUnitHTML(u) : '').join('');
+    }
+}
+
+function renderEvents() {
+    const tbody = document.getElementById('events-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    if (typeof events === 'undefined' || !Array.isArray(events)) return;
+
+    [...events].reverse().forEach(ev => {
+        const tr = document.createElement('tr');
+        tr.className = (ev.status === 'ACTIVE' ? 'active-ev' : 'finished-ev') + (typeof selectedEvIdForRadio !== 'undefined' && selectedEvIdForRadio === ev.id ? ' selected-ev' : '');
+        if (ev.status === 'ACTIVE' && ev.type === 'PZR' && selectedEvIdForRadio !== ev.id) tr.style.color = '#ffff00';
+        tr.ondblclick = () => { if (typeof openEditEventModal === 'function') openEditEventModal(ev.id); };
+        tr.onclick = () => { if (typeof selectEvent === 'function') selectEvent(ev.id); };
+
+        let timeDisplay = "";
+        if (ev.status === 'FINISHED') {
+            const anyReturning = ev.vehicles.some(v => v.phase === 'RETURN' && v.returnTime > 0);
+            timeDisplay = anyReturning ? "Powrót SiS..." : "0:00 min (Zakończono)";
+        } else if (ev.type === 'PZR') {
+            timeDisplay = !ev.firstArrived ? "Dojazd na PZR..." : "Zabezpieczenie rejonu (Aktywne)";
+        } else if (typeof allDispatchedUnitsArrived === 'function' && !allDispatchedUnitsArrived(ev)) {
+            timeDisplay = `Oczekiwanie na dojazd wszystkich jednostek...`;
+        } else {
+            timeDisplay = `Działania: ${typeof formatMMSS === 'function' ? formatMMSS(ev.remainingSeconds) : ev.remainingSeconds + 's'}`;
+        }
+
+        const fullPlace = typeof getSafePlace === 'function' ? getSafePlace(ev) : (ev.city || 'Lublin');
+
+        tr.innerHTML = `
+            <td>${ev.id}/???/2026</td>
+            <td>${ev.time}</td>
+            <td>${ev.jrg}</td>
+            <td>${ev.jrg}</td>
+            <td>${fullPlace} <span style="cursor:pointer;" onclick="event.stopPropagation(); if(typeof focusEventOnMap==='function') focusEventOnMap(${ev.id});">📍</span></td>
+            <td>${ev.vehicles.length}</td>
+            <td>${ev.type}</td>
+            <td>${ev.desc || (ev.type === 'PZR' ? 'Przekazanie na zabezpieczenie rejonu' : '')}</td>
+            <td><b>${timeDisplay}</b></td>
+            <td>???-0000${ev.id}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+    if (typeof updateMapMarkers === 'function') updateMapMarkers();
+}
+
+function renderSelectedEventDetails() {
+    if (typeof selectedEvIdForRadio === 'undefined' || selectedEvIdForRadio === null) return;
+    if (typeof events === 'undefined') return;
+    const ev = events.find(e => e.id === selectedEvIdForRadio);
+    if (!ev) return;
+    const sisBody = document.getElementById('details-sis-body');
+    if (!sisBody) return;
+
+    if (ev.vehicles.length === 0) {
+        sisBody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #888;">Brak zadysponowanych SiS</td></tr>';
+        return;
+    }
+
+    sisBody.innerHTML = ev.vehicles.map(v => {
+        let statusText = "";
+        if (v.phase === 'PREP') statusText = `<span style="color: #d35400; font-weight: bold;">Alarmowanie / Wyjazd za ${v.prepTime}s</span>`;
+        else if (v.phase === 'TRAVEL') statusText = `<span style="color: #b36b00; font-weight: bold;">W drodze drogą (${typeof formatMMSS === 'function' ? formatMMSS(v.travelTime) : v.travelTime + 's'})</span>`;
+        else if (v.phase === 'ONSITE') {
+            statusText = ev.type === 'PZR'
+                ? `<span style="color: #b38600; background:#fff8c4; padding:1px 4px; font-weight: bold;">Na zabezpieczeniu rejonu (PZR)</span>`
+                : `<span style="color: #b30000; font-weight: bold;">Na miejscu działań</span>`;
+        } else if (v.phase === 'RETURN') {
+            const pzrEv = typeof getActivePzrForVehicle === 'function' ? getActivePzrForVehicle(v.id) : null;
+            const destLabel = (pzrEv && ev.type !== 'PZR') ? `Powrót na PZR ${pzrEv.city}` : `Powrót do bazy`;
+            statusText = `<span style="color: #004080; font-weight: bold;">${destLabel} (${typeof formatMMSS === 'function' ? formatMMSS(v.returnTime) : v.returnTime + 's'})</span>`;
+        } else {
+            const pzrEv = typeof getActivePzrForVehicle === 'function' ? getActivePzrForVehicle(v.id) : null;
+            statusText = pzrEv
+                ? `<span style="color: #b38600; background:#fff8c4; padding:1px 4px; font-weight: bold;">Na PZR (${pzrEv.city})</span>`
+                : `<span style="color: #155724; font-weight: bold;">W bazie (Wolny)</span>`;
+        }
+        return `
+            <tr style="color:#000000; ${ev.type === 'PZR' ? 'background:#fffdf0;' : ''}">
+                <td><b>${v.id}</b> - ${v.name}</td>
+                <td>${v.obsada}</td>
+                <td>${v.unitName}</td>
+                <td>${statusText}</td>
+            </tr>
+        `;
+    }).join('');
+}
     renderEvents(); 
     updateMapMarkers(); 
     saveSimulationState();
