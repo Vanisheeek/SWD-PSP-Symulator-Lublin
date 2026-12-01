@@ -2585,7 +2585,16 @@ function runSimulationTick() {
         }
     });
 
-    renderUnits(); 
+    function renderUnits() {
+    const pspGrid = document.getElementById('grid-psp');
+    const ospGrid = document.getElementById('grid-osp');
+    if (pspGrid && typeof unitsPSP !== 'undefined') {
+        pspGrid.innerHTML = unitsPSP.map(u => createUnitHTML(u)).join('');
+    }
+    if (ospGrid && typeof unitsOSP !== 'undefined') {
+        ospGrid.innerHTML = ospGrid.innerHTML = unitsOSP.map(u => createUnitHTML(u)).join('');
+    }
+} 
     renderEvents(); 
     updateMapMarkers(); 
     saveSimulationState();
