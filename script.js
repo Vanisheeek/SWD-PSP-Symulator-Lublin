@@ -2670,7 +2670,24 @@ function runSimulationTick() {
         }
     });
 
-    // --- BEZPIECZNE FUNKCJE RENDERUJĄCE INTERFEJS ---
+    // Odśwież interfejs po zmianach wykonanych w tej turze symulacji.
+    if (needsRender) {
+        renderUnits();
+        renderEvents();
+        updateMapMarkers();
+        saveSimulationState();
+        renderSelectedEventDetails();
+        ensureVersionBadgeInStatusBar();
+
+        const clockEl = document.getElementById('clock-box');
+        if (clockEl) {
+            const now = new Date();
+            clockEl.innerText = now.toISOString().slice(0, 10) + ' ' + now.toLocaleTimeString();
+        }
+    }
+}
+
+// --- BEZPIECZNE FUNKCJE RENDERUJĄCE INTERFEJS ---
 
 function renderUnits() {
     const pspGrid = document.getElementById('grid-psp');
@@ -2768,19 +2785,6 @@ function renderSelectedEventDetails() {
             </tr>
         `;
     }).join('');
-}
-    renderEvents(); 
-    updateMapMarkers(); 
-    saveSimulationState();
-
-    renderSelectedEventDetails();
-    ensureVersionBadgeInStatusBar();
-
-    const clockEl = document.getElementById('clock-box');
-    if (clockEl) {
-        const now = new Date();
-        clockEl.innerText = now.toISOString().slice(0, 10) + ' ' + now.toLocaleTimeString();
-    }
 }
 
 function startSimulationLoop() {
