@@ -2054,7 +2054,6 @@ function createUnitHTML(unit) {
         tbody.appendChild(tr);
     });
     updateMapMarkers();
-}
 
 function renderSelectedEventDetails() {
     if (selectedEvIdForRadio === null) return;
