@@ -2238,67 +2238,93 @@ async function openDispatchModal() {
     const infoBar = document.getElementById('dispatch-info-bar');
     const cityInput = document.getElementById('inp-ev-city');
     const modalDisp = document.getElementById('modal-dispatch');
-    
-    if(!container) return;
-    const targetCity = cityInput ? cityInput.value.trim() : "";
-    
-    if(infoBar) {
-        infoBar.innerHTML = targetCity ? `📍 Najbliższe SiS (wg odległości geograficznej) dla: <span style="color:#b30000;">${targetCity}</span>` : `⚠️ Brak miejscowości`;
+
+    if (!container) return;
+    const targetCity = cityInput ? cityInput.value.trim() : '';
+
+    if (infoBar) {
+        infoBar.innerHTML = targetCity
+            ? `📍 Najbliższe SiS (wg odległości geograficznej) dla: <span style="color:#b30000;">${targetCity}</span>`
+            : '⚠️ Brak miejscowości';
     }
+    if (modalDisp) modalDisp.style.display = 'flex';
 
-    if(modalDisp) modalDisp.style.display = 'flex';
+    // Pobierz aktualne jednostki; gdy stan roboczy jest pusty, użyj danych profilu.
+    const profile = (typeof COUNTY_PROFILES !== 'undefined') ? COUNTY_PROFILES[currentCountyId] : null;
+    let psp = Array.isArray(unitsPSP) ? unitsPSP : [];
+    let osp = Array.isArray(unitsOSP) ? unitsOSP : [];
+    if (!psp.length && profile && Array.isArray(profile.unitsPSP)) psp = profile.unitsPSP;
+    if (!osp.length && profile && Array.isArray(profile.unitsOSP)) osp = profile.unitsOSP;
 
-    const allUnits = [...unitsPSP, ...unitsOSP].filter(u => u.vehicles.length > 0);
-    const unitsWithProximity = allUnits.map(u => ({ ...u, ...getUnitProximity(u.name, targetCity) }));
-    unitsWithProximity.sort((a, b) => a.sec - b.sec);
-
+    const allUnits = [...psp, ...osp].filter(u => u && Array.isArray(u.vehicles) && u.vehicles.length > 0);
     container.innerHTML = '';
 
-    unitsWithProximity.forEach((u, index) => {
-        const isClosest = index === 0 && targetCity !== "";
-        const exactAddr = unitExactLocations[u.name]?.address || "";
-        const cleanUnitName = u.name.replace(/^\.+/, '').trim();
-        const isPSP = cleanUnitName.includes("JRG") || cleanUnitName.includes("KP PSP") || cleanUnitName.includes("KM PSP");
-        const isKSRG = cleanUnitName.toUpperCase().includes("KSRG");
-        const prepRange = isPSP ? "Wyjazd: 1-10s" : (isKSRG ? "Wyjazd: 30-60s" : "Wyjazd: 30-90s");
-        const groupDiv = document.createElement('div');
-        groupDiv.className = 'dispatch-unit-group';
+    if (!allUnits.length) {
+        container.innerHTML = '<div style="padding:12px; color:#800000; font-weight:bold;">Brak dostępnych jednostek lub pojazdów w wybranym rejonie. Sprawdź profil rejonu operacyjnego.</div>';
+        return;
+    }
 
-        groupDiv.innerHTML = `
-            <div class="dispatch-unit-header ${isClosest ? 'closest' : ''}">
-                <span>${index + 1}. ${u.name} <small style="font-weight:normal; color:#333;">(${exactAddr})</small> ${isClosest ? '⭐' : ''}</span>
-                <span>${u.km} | Szac. dojazd: ~${formatMMSS(u.sec)} (${prepRange})</span>
-            </div>
-            ${u.vehicles.map(v => {
-                const pzrEv = getActivePzrForVehicle(v.id);
-                const inCombat = isVehicleInCombatAction(v.id);
-                const retState = getReturningVehicleState(v.id);
-                const isAssignedToThisEvent = selectedVehicles.some(sv => sv.id === v.id);
-
-                let isBlocked = false;
-                let statusBadge = '';
-                
-                if (inCombat && !isAssignedToThisEvent) {
-                    isBlocked = true;
-                    statusBadge = `<span style="margin-left:auto; background:#c0392b; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🚨 W AKCJI</span>`;
-                } else if (retState) {
-                    statusBadge = `<span style="margin-left:auto; background:#2980b9; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🔄 W POWROCIE (Dostępny z trasy)</span>`;
-                } else if (pzrEv) {
-                    statusBadge = `<span style="margin-left:auto; background:#f1c40f; color:#000; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🛡️ PZR (${pzrEv.city})</span>`;
-                }
-
-                return `
-                    <label class="dispatch-vehicle-item" style="cursor:${isBlocked ? 'not-allowed' : 'pointer'}; color:${isBlocked ? '#888888' : '#000000'}; ${isBlocked ? 'background:#f2f2f2; opacity:0.75;' : (retState ? 'background:#ebf5fb;' : (pzrEv ? 'background:#fff8c4;' : ''))}">
-                        <input type="checkbox" value="${v.id}" data-unit="${u.name}" ${isAssignedToThisEvent ? 'checked' : ''} ${isBlocked ? 'disabled' : ''}>
-                        <span class="status-dot ${v.status}"></span>
-                        <span><b>${v.id}</b> - ${v.name}</span>
-                        ${statusBadge}
-                    </label>
-                `;
-            }).join('')}
-        `;
-        container.appendChild(groupDiv);
+    const unitsWithProximity = allUnits.map(u => {
+        let proximity = { sec: 999999, kmNum: 999999, km: 'brak danych' };
+        try {
+            if (typeof getUnitProximity === 'function') proximity = getUnitProximity(u.name, targetCity) || proximity;
+        } catch (err) {
+            console.warn('Nie udało się obliczyć odległości jednostki:', u.name, err);
+        }
+        return { ...u, ...proximity };
     });
+    unitsWithProximity.sort((a, b) => (Number(a.sec) || 999999) - (Number(b.sec) || 999999));
+
+    unitsWithProximity.forEach((u, index) => {
+        try {
+            const isClosest = index === 0 && targetCity !== '';
+            const exactAddr = (typeof unitExactLocations !== 'undefined' && unitExactLocations[u.name])
+                ? (unitExactLocations[u.name].address || '') : '';
+            const cleanUnitName = String(u.name || 'Jednostka').replace(/^\.+/, '').trim();
+            const isPSP = cleanUnitName.includes('JRG') || cleanUnitName.includes('KP PSP') || cleanUnitName.includes('KM PSP');
+            const isKSRG = cleanUnitName.toUpperCase().includes('KSRG');
+            const prepRange = isPSP ? 'Wyjazd: 1-10s' : (isKSRG ? 'Wyjazd: 30-60s' : 'Wyjazd: 30-90s');
+            const groupDiv = document.createElement('div');
+            groupDiv.className = 'dispatch-unit-group';
+            const vehicles = Array.isArray(u.vehicles) ? u.vehicles : [];
+
+            groupDiv.innerHTML = `
+                <div class="dispatch-unit-header ${isClosest ? 'closest' : ''}">
+                    <span>${index + 1}. ${cleanUnitName} <small style="font-weight:normal; color:#333;">(${exactAddr})</small> ${isClosest ? '⭐' : ''}</span>
+                    <span>${u.km || 'brak danych'} | Szac. dojazd: ~${typeof formatMMSS === 'function' ? formatMMSS(Number(u.sec) || 0) : '—'} (${prepRange})</span>
+                </div>
+                ${vehicles.map(v => {
+                    const pzrEv = typeof getActivePzrForVehicle === 'function' ? getActivePzrForVehicle(v.id) : null;
+                    const inCombat = typeof isVehicleInCombatAction === 'function' ? isVehicleInCombatAction(v.id) : false;
+                    const retState = typeof getReturningVehicleState === 'function' ? getReturningVehicleState(v.id) : null;
+                    const isAssignedToThisEvent = Array.isArray(selectedVehicles) && selectedVehicles.some(sv => sv.id === v.id);
+                    let isBlocked = !!(inCombat && !isAssignedToThisEvent);
+                    let statusBadge = '';
+                    if (isBlocked) {
+                        statusBadge = '<span style="margin-left:auto; background:#c0392b; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🚨 W AKCJI</span>';
+                    } else if (retState) {
+                        statusBadge = '<span style="margin-left:auto; background:#2980b9; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🔄 W POWROCIE (Dostępny z trasy)</span>';
+                    } else if (pzrEv) {
+                        statusBadge = `<span style="margin-left:auto; background:#f1c40f; color:#000; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🛡️ PZR (${pzrEv.city || ''})</span>`;
+                    }
+                    return `
+                        <label class="dispatch-vehicle-item" style="cursor:${isBlocked ? 'not-allowed' : 'pointer'}; color:${isBlocked ? '#888888' : '#000000'}; ${isBlocked ? 'background:#f2f2f2; opacity:0.75;' : (retState ? 'background:#ebf5fb;' : (pzrEv ? 'background:#fff8c4;' : ''))}">
+                            <input type="checkbox" value="${v.id}" data-unit="${cleanUnitName}" ${isAssignedToThisEvent ? 'checked' : ''} ${isBlocked ? 'disabled' : ''}>
+                            <span class="status-dot ${v.status || 'green'}"></span>
+                            <span><b>${v.id}</b> - ${v.name || 'Pojazd'}</span>
+                            ${statusBadge}
+                        </label>`;
+                }).join('')}
+            `;
+            container.appendChild(groupDiv);
+        } catch (err) {
+            console.error('Błąd renderowania jednostki w oknie dysponowania:', u && u.name, err);
+        }
+    });
+
+    if (!container.children.length) {
+        container.innerHTML = '<div style="padding:12px; color:#800000; font-weight:bold;">Nie udało się wyświetlić listy jednostek. Otwórz konsolę przeglądarki (F12), aby zobaczyć szczegóły błędu.</div>';
+    }
 }
 
 async function confirmDispatch() {
