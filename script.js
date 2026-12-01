@@ -2524,26 +2524,17 @@ function runSimulationTick() {
         }
     });
 
-    function renderUnits() {
-    const pspGrid = document.getElementById('grid-psp');
-    const ospGrid = document.getElementById('grid-osp');
-    if (pspGrid && typeof unitsPSP !== 'undefined') {
-        pspGrid.innerHTML = unitsPSP.map(u => createUnitHTML(u)).join('');
-    }
-    if (ospGrid && typeof unitsOSP !== 'undefined') {
-        ospGrid.innerHTML = ospGrid.innerHTML = unitsOSP.map(u => createUnitHTML(u)).join('');
-    }
-} 
-  // --- BEZPIECZNE FUNKCJE RENDERUJĄCE INTERFEJS ---
+    renderEvents(); 
+    updateMapMarkers(); 
+    saveSimulationState();
 
-function renderUnits() {
-    const pspGrid = document.getElementById('grid-psp');
-    const ospGrid = document.getElementById('grid-osp');
-    if (pspGrid && typeof unitsPSP !== 'undefined' && Array.isArray(unitsPSP)) {
-        pspGrid.innerHTML = unitsPSP.map(u => typeof createUnitHTML === 'function' ? createUnitHTML(u) : '').join('');
-    }
-    if (ospGrid && typeof unitsOSP !== 'undefined' && Array.isArray(unitsOSP)) {
-        ospGrid.innerHTML = ospGrid.map(u => typeof createUnitHTML === 'function' ? createUnitHTML(u) : '').join('');
+    renderSelectedEventDetails();
+    ensureVersionBadgeInStatusBar();
+
+    const clockEl = document.getElementById('clock-box');
+    if (clockEl) {
+        const now = new Date();
+        clockEl.innerText = now.toISOString().slice(0, 10) + ' ' + now.toLocaleTimeString();
     }
 }
 
@@ -2592,60 +2583,6 @@ function renderEvents() {
     if (typeof updateMapMarkers === 'function') updateMapMarkers();
 }
 
-function renderSelectedEventDetails() {
-    if (typeof selectedEvIdForRadio === 'undefined' || selectedEvIdForRadio === null) return;
-    if (typeof events === 'undefined') return;
-    const ev = events.find(e => e.id === selectedEvIdForRadio);
-    if (!ev) return;
-    const sisBody = document.getElementById('details-sis-body');
-    if (!sisBody) return;
-
-    if (ev.vehicles.length === 0) {
-        sisBody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #888;">Brak zadysponowanych SiS</td></tr>';
-        return;
-    }
-
-    sisBody.innerHTML = ev.vehicles.map(v => {
-        let statusText = "";
-        if (v.phase === 'PREP') statusText = `<span style="color: #d35400; font-weight: bold;">Alarmowanie / Wyjazd za ${v.prepTime}s</span>`;
-        else if (v.phase === 'TRAVEL') statusText = `<span style="color: #b36b00; font-weight: bold;">W drodze drogą (${typeof formatMMSS === 'function' ? formatMMSS(v.travelTime) : v.travelTime + 's'})</span>`;
-        else if (v.phase === 'ONSITE') {
-            statusText = ev.type === 'PZR'
-                ? `<span style="color: #b38600; background:#fff8c4; padding:1px 4px; font-weight: bold;">Na zabezpieczeniu rejonu (PZR)</span>`
-                : `<span style="color: #b30000; font-weight: bold;">Na miejscu działań</span>`;
-        } else if (v.phase === 'RETURN') {
-            const pzrEv = typeof getActivePzrForVehicle === 'function' ? getActivePzrForVehicle(v.id) : null;
-            const destLabel = (pzrEv && ev.type !== 'PZR') ? `Powrót na PZR ${pzrEv.city}` : `Powrót do bazy`;
-            statusText = `<span style="color: #004080; font-weight: bold;">${destLabel} (${typeof formatMMSS === 'function' ? formatMMSS(v.returnTime) : v.returnTime + 's'})</span>`;
-        } else {
-            const pzrEv = typeof getActivePzrForVehicle === 'function' ? getActivePzrForVehicle(v.id) : null;
-            statusText = pzrEv
-                ? `<span style="color: #b38600; background:#fff8c4; padding:1px 4px; font-weight: bold;">Na PZR (${pzrEv.city})</span>`
-                : `<span style="color: #155724; font-weight: bold;">W bazie (Wolny)</span>`;
-        }
-        return `
-            <tr style="color:#000000; ${ev.type === 'PZR' ? 'background:#fffdf0;' : ''}">
-                <td><b>${v.id}</b> - ${v.name}</td>
-                <td>${v.obsada}</td>
-                <td>${v.unitName}</td>
-                <td>${statusText}</td>
-            </tr>
-        `;
-    }).join('');
-}
-    renderEvents(); 
-    updateMapMarkers(); 
-    saveSimulationState();
-
-    renderSelectedEventDetails();
-    ensureVersionBadgeInStatusBar();
-
-    const clockEl = document.getElementById('clock-box');
-    if (clockEl) {
-        const now = new Date();
-        clockEl.innerText = now.toISOString().slice(0, 10) + ' ' + now.toLocaleTimeString();
-    }
-}
 
 function startSimulationLoop() {
     if (simIntervalId) clearInterval(simIntervalId);
