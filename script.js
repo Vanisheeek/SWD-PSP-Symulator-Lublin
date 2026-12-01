@@ -433,21 +433,28 @@ function calculateActionDurationSeconds(desc, subtype, type) {
     return Math.floor(Math.random() * 121) + 150;
 }
 
-function autoSelectJRGByCity(city) {
-    if (!COUNTY_PROFILES[currentCountyId]) return;
-    const jrgList = COUNTY_PROFILES[currentCountyId].jrgList || [];
-    let bestJrg = jrgList[0] || "JRG Nr 1";
-    if (jrgList.length > 1) {
-        let bestSec = 999999;
-        jrgList.forEach(jName => {
-            const p = getUnitProximity(jName, city);
-            if (p.sec < bestSec) { bestSec = p.sec; bestJrg = jName; }
-        });
-    }
-    ['inp-ev-jrg', 'inp-ev-lead', 'inp-ev-area'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = bestJrg;
+function autoSelectJRGByCity(cityName, streetName = "") {
+    const profile = COUNTY_PROFILES[currentCountyId];
+    if (!profile || !profile.jrgList || profile.jrgList.length === 0) return "JRG 1 Lublin";
+
+    let nearestJrg = profile.jrgList[0];
+    let minDistance = 999999;
+
+    // Przeliczamy odległość do każdego JRG zdefiniowanego w profilu powiatu
+    profile.jrgList.forEach(jName => {
+        const prox = getUnitProximity(jName, cityName, streetName);
+        if (prox.km < minDistance) {
+            minDistance = prox.km;
+            nearestJrg = jName;
+        }
     });
+
+    // Ustawienie w formularzu formatki zdarzenia
+    const inpJrg = document.getElementById('inp-ev-jrg');
+    if (inpJrg) {
+        inpJrg.value = nearestJrg;
+    }
+    return nearestJrg;
 }
 
 const subtypesData = {
