@@ -1918,6 +1918,10 @@ async function simulateIncomingCPR() {
     safeSetElementText('cpr-street', verifiedStreetAddress);
     safeSetElementText('cpr-caller', currentCPRData.caller);
     safeSetElementText('cpr-desc', currentCPRData.desc);
+
+    // Wyświetl gotową formatkę CPR po wygenerowaniu zgłoszenia.
+    const cprModal = document.getElementById('cpr-modal');
+    if (cprModal) cprModal.style.display = 'flex';
 }
 
 function minimizeCPR() {
