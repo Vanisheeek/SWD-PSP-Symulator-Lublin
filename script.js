@@ -287,15 +287,9 @@ function applyCountyProfile(countyId) {
 
     loadSimulationState();
     updateJrgSelectOptions();
-function applyCountyProfile(countyId) {
-    currentCountyId = countyId;
-    // ... Twój dotychczasowy kod ładowania profilu ...
-
-    // Odświeżenie UI po zmianie powiatu
     renderUnits();
     renderEvents();
     renderSelectedEventDetails();
-}
 
     const mainHdr = document.querySelector('#main-radio-modal .main-radio-header span');
     if (mainHdr) mainHdr.innerText = `📻 Główne Radio SKKM (${currentCountyCallsign})`;
@@ -1917,32 +1911,111 @@ function acceptCPRToEvent() {
     const inpReg = document.getElementById('inp-ev-region');
     const inpStreet = document.getElementById('inp-ev-street');
     const inpDesc = document.getElementById('inp-ev-desc');
-    const inpJrg = document.getElementById('inp-ev-jrg'); // Pobieramy pole JRG
+    const inpJrg = document.getElementById('inp-ev-jrg');
 
-    if(inpRec) inpRec.value = 'CPR';
-    if(inpCity) inpCity.value = currentCPRData.city;
-    if(inpReg) inpReg.value = locationsDatabase[currentCPRData.city] || '';
+    if (inpRec) inpRec.value = 'CPR';
+    if (inpCity) inpCity.value = currentCPRData.city;
+    if (inpReg) inpReg.value = locationsDatabase[currentCPRData.city] || '';
     
     let cleanStreet = (currentCPRData.street || "").replace(/undefined/gi, "").trim();
-    if(inpStreet) inpStreet.value = cleanStreet;
+    if (inpStreet) inpStreet.value = cleanStreet;
     
     let cleanDesc = (currentCPRData.desc || "").replace(/^(P|MZ|AF|CW|WG|BL|ZPR)\s*-\s*/i, "").trim();
     if (inpDesc) inpDesc.value = cleanDesc;
 
-    // --- KLUCZOWa NAPRAWA: Przypisanie najbliższego JRG ---
     if (currentCPRData.jrg && inpJrg) {
-        inpJrg.value = currentCPRData.jrg; // Wstawia JRG najbliższe wyliczone w CPR (np. JRG 4)
+        inpJrg.value = currentCPRData.jrg;
     } else {
         autoSelectJRGByCity(currentCPRData.city, cleanStreet);
     }
-    // ----------------------------------------------------
 
-    // ... dalsza część Twojej funkcji ...
+    const incidentClassification = inferIncidentClassification(currentCPRData.desc, currentCPRData.type);
+    currentCPRData.type = incidentClassification.type;
+    currentCPRData.subtype = incidentClassification.subtype;
+    const selectedTypeRadio = document.querySelector(`input[name="ev-type"][value="${incidentClassification.type}"]`);
+    if (selectedTypeRadio) selectedTypeRadio.checked = true;
+    updateSubtypes(incidentClassification.type);
+    const subtypeSelect = document.getElementById('inp-ev-subtype');
+    if (subtypeSelect) subtypeSelect.value = incidentClassification.subtype;
 
-function renderEvents() {
-    const tbody = document.getElementById('events-body');
-    if(!tbody) return;
-    tbody.innerHTML = '';
+    const rawCaller = currentCPRData.caller || "";
+    const namePart = rawCaller.split(' (tel.')[0] || "";
+    const phoneMatch = rawCaller.match(/tel\.\s*([0-9\-]+)/);
+    const callerParts = namePart.trim().split(' ');
+    const lastNameVal = callerParts.length > 1 ? callerParts.pop() : '';
+    const firstNameVal = callerParts.join(' ');
+
+    const nameInp = document.getElementById('inp-caller-name');
+    const surInp = document.getElementById('inp-caller-surname');
+    const phoneInp = document.getElementById('inp-caller-phone');
+    if (nameInp) nameInp.value = firstNameVal;
+    if (surInp) surInp.value = lastNameVal;
+    if (phoneInp && phoneMatch) phoneInp.value = phoneMatch[1];
+
+    closeCPR(true);
+    currentCPRData = null;
+    saveSimulationState();
+}
+
+function closeCPR(accepted = false) {
+    if (!accepted && currentCPRData) {
+        shiftStats.cprRefused++;
+        const reason = prompt("Podaj powód odrzucenia/zamknięcia formatki CPR:", "Zgłoszenie niepotwierdzone / fałszywe") || "Inne";
+        shiftStats.refusalReasons[reason] = (shiftStats.refusalReasons[reason] || 0) + 1;
+        saveSimulationState();
+    }
+    const modal = document.getElementById('cpr-modal');
+    if (modal) modal.style.display = 'none';
+}
+
+function formatMMSS(sec) {
+    if (isNaN(sec) || sec < 0) return "Zabezpieczenie rejonu (PZR)";
+    const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return `${m}:${s < 10 ? '0' : ''}${s} min`;
+}
+
+function toggleService(service) {
+    servicesState[service] = !servicesState[service];
+    const btn = document.getElementById(service === 'prm' ? 'btn-service-prm' : 'btn-service-police');
+    if (btn) {
+        if (servicesState[service]) btn.classList.add('active');
+        else btn.classList.remove('active');
+    }
+}
+
+function renderUnits() {
+    const pspGrid = document.getElementById('grid-psp');
+    const ospGrid = document.getElementById('grid-osp');
+    if (pspGrid) pspGrid.innerHTML = unitsPSP.map(u => createUnitHTML(u)).join('');
+    if (ospGrid) ospGrid.innerHTML = unitsOSP.map(u => createUnitHTML(u)).join('');
+}
+
+function createUnitHTML(unit) {
+    const exactAddr = unitExactLocations[unit.name]?.address || "";
+    const unitHasPzr = unit.vehicles.some(v => v.status === 'yellow' || getActivePzrForVehicle(v.id) !== null);
+
+    let vehiclesHTML = unit.vehicles.length === 0 ? `<div style="padding: 4px; color: #888; font-style: italic;">Brak pojazdów</div>` :
+        unit.vehicles.map(v => {
+            const pzrEv = getActivePzrForVehicle(v.id);
+            const isYellowRow = v.status === 'yellow' || pzrEv !== null;
+            const pzrBadge = pzrEv ? ` <span style="background:#f1c40f; color:#000; padding:0 4px; border-radius:2px; font-weight:bold; font-size:9px;">PZR (${pzrEv.city})</span>` : '';
+            return `
+                <div class="vehicle-row ${isYellowRow ? 'pzr-active' : ''}">
+                    <span class="status-dot ${v.status}"></span>
+                    <span style="color:#000000;"><b>${v.id}</b> - ${v.name}${pzrBadge}</span>
+                </div>
+            `;
+        }).join('');
+
+    return `
+        <div class="unit-box ${unitHasPzr ? 'unit-on-pzr' : ''}">
+            <div class="unit-header ${unitHasPzr ? 'header-on-pzr' : ''}" style="color:#000000; font-weight:bold;">
+                ${unit.name} ${unitHasPzr ? '🛡️ [PZR]' : ''}
+            </div>
+            <div>${vehiclesHTML}</div>
+        </div>
+    `;
+}
 
     [...events].reverse().forEach(ev => {
         const tr = document.createElement('tr');
@@ -2182,12 +2255,7 @@ async function openDispatchModal() {
     if(modalDisp) modalDisp.style.display = 'flex';
 
     const allUnits = [...unitsPSP, ...unitsOSP].filter(u => u.vehicles.length > 0);
-    
-    const unitsWithProximity = allUnits.map(u => {
-        const prox = getUnitProximity(u.name, targetCity);
-        return { ...u, ...prox };
-    });
-
+    const unitsWithProximity = allUnits.map(u => ({ ...u, ...getUnitProximity(u.name, targetCity) }));
     unitsWithProximity.sort((a, b) => a.sec - b.sec);
 
     container.innerHTML = '';
@@ -2195,19 +2263,22 @@ async function openDispatchModal() {
     unitsWithProximity.forEach((u, index) => {
         const isClosest = index === 0 && targetCity !== "";
         const exactAddr = unitExactLocations[u.name]?.address || "";
-        const isPSP = u.name.includes("JRG") || u.name.includes("KP PSP") || u.name.includes("KM PSP");
-        const prepRange = isPSP ? "Wyjazd: 1-5s" : "Wyjazd: 1-10s";
+        const cleanUnitName = u.name.replace(/^\.+/, '').trim();
+        const isPSP = cleanUnitName.includes("JRG") || cleanUnitName.includes("KP PSP") || cleanUnitName.includes("KM PSP");
+        const isKSRG = cleanUnitName.toUpperCase().includes("KSRG");
+        const prepRange = isPSP ? "Wyjazd: 1-10s" : (isKSRG ? "Wyjazd: 30-60s" : "Wyjazd: 30-90s");
         const groupDiv = document.createElement('div');
         groupDiv.className = 'dispatch-unit-group';
 
         groupDiv.innerHTML = `
-            <div class="dispatch-unit-header ${isClosest ? 'closest' : ''}" title="${exactAddr}">
+            <div class="dispatch-unit-header ${isClosest ? 'closest' : ''}">
                 <span>${index + 1}. ${u.name} <small style="font-weight:normal; color:#333;">(${exactAddr})</small> ${isClosest ? '⭐' : ''}</span>
                 <span>${u.km} | Szac. dojazd: ~${formatMMSS(u.sec)} (${prepRange})</span>
             </div>
             ${u.vehicles.map(v => {
                 const pzrEv = getActivePzrForVehicle(v.id);
                 const inCombat = isVehicleInCombatAction(v.id);
+                const retState = getReturningVehicleState(v.id);
                 const isAssignedToThisEvent = selectedVehicles.some(sv => sv.id === v.id);
 
                 let isBlocked = false;
@@ -2216,12 +2287,14 @@ async function openDispatchModal() {
                 if (inCombat && !isAssignedToThisEvent) {
                     isBlocked = true;
                     statusBadge = `<span style="margin-left:auto; background:#c0392b; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🚨 W AKCJI</span>`;
+                } else if (retState) {
+                    statusBadge = `<span style="margin-left:auto; background:#2980b9; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🔄 W POWROCIE (Dostępny z trasy)</span>`;
                 } else if (pzrEv) {
                     statusBadge = `<span style="margin-left:auto; background:#f1c40f; color:#000; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🛡️ PZR (${pzrEv.city})</span>`;
                 }
 
                 return `
-                    <label class="dispatch-vehicle-item" style="cursor:${isBlocked ? 'not-allowed' : 'pointer'}; color:${isBlocked ? '#888888' : '#000000'}; ${isBlocked ? 'background:#f2f2f2; opacity:0.75;' : (pzrEv ? 'background:#fff8c4;' : '')}">
+                    <label class="dispatch-vehicle-item" style="cursor:${isBlocked ? 'not-allowed' : 'pointer'}; color:${isBlocked ? '#888888' : '#000000'}; ${isBlocked ? 'background:#f2f2f2; opacity:0.75;' : (retState ? 'background:#ebf5fb;' : (pzrEv ? 'background:#fff8c4;' : ''))}">
                         <input type="checkbox" value="${v.id}" data-unit="${u.name}" ${isAssignedToThisEvent ? 'checked' : ''} ${isBlocked ? 'disabled' : ''}>
                         <span class="status-dot ${v.status}"></span>
                         <span><b>${v.id}</b> - ${v.name}</span>
@@ -2232,6 +2305,86 @@ async function openDispatchModal() {
         `;
         container.appendChild(groupDiv);
     });
+}
+
+async function confirmDispatch() {
+    const checkboxes = document.querySelectorAll('#dispatch-list input:checked');
+    const cityInput = document.getElementById('inp-ev-city');
+    const defTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
+    const targetCity = (cityInput && cityInput.value.trim()) ? cityInput.value.trim() : defTown;
+
+    const streetInput = document.getElementById('inp-ev-street');
+    const targetStreet = streetInput ? streetInput.value.trim() : '';
+    const targetCoords = await resolveExactCoordinates(targetStreet, targetCity);
+    const defaultTarget = gpsCoords[targetCity] || COUNTY_PROFILES[currentCountyId].mapCenter;
+    const destLat = targetCoords ? targetCoords.lat : defaultTarget[0];
+    const destLng = targetCoords ? targetCoords.lng : defaultTarget[1];
+
+    const newSelection = [];
+
+    for (const cb of checkboxes) {
+        const vehId = cb.value;
+        const existing = selectedVehicles.find(sv => sv.id === vehId);
+        if (existing) {
+            newSelection.push(existing);
+        } else {
+            for (const u of [...unitsPSP, ...unitsOSP]) {
+                const v = u.vehicles.find(veh => veh.id === vehId);
+                if (v && !isVehicleInCombatAction(v.id)) {
+                    const retState = getReturningVehicleState(v.id);
+                    const pzrEv = getActivePzrForVehicle(v.id);
+
+                    if (retState) {
+                        // Przedysponowanie z aktualnej pozycji na trasie powrotu
+                        const curCoords = getVehicleCurrentCoords(v.id, u.name) || [destLat, destLng];
+                        const roadRoute = await getRoadRouting(curCoords[0], curCoords[1], destLat, destLng, true);
+                        const routeSec = Math.max(5, Math.round(roadRoute.durationSec));
+                        const baseLoc = unitExactLocations[u.name];
+                        const returnRoute = baseLoc
+                            ? await getRoadRouting(destLat, destLng, baseLoc.lat, baseLoc.lng, true)
+                            : null;
+
+                        // Zakończ powrót w poprzednim zdarzeniu
+                        retState.vehicleEntry.phase = 'DONE';
+                        retState.vehicleEntry.returnTime = 0;
+
+                        newSelection.push({
+                            ...v, unitName: u.name, phase: 'TRAVEL', prepTime: 0,
+                            reassignedFromRoute: true,
+                            travelTime: routeSec, baseRouteSeconds: routeSec,
+                            returnTime: returnRoute ? Math.max(5, Math.round(returnRoute.durationSec)) : routeSec,
+                            travelGeometry: roadRoute.coordinates || [],
+                            returnGeometry: returnRoute?.coordinates || [...(roadRoute.coordinates || [])].reverse()
+                        });
+
+                        logToMainRadio(
+                            `${currentCountyCallsign} ➔ ${v.id}`,
+                            `${v.id}, przerywacie powrót do koszar, przedysponowuję was bezpośrednio do zdarzenia w ${targetCity}${targetStreet ? ', ' + targetStreet : ''}.`,
+                            '#00ffff', true
+                        );
+                    } else {
+                        const prepSec = pzrEv ? (Math.floor(Math.random() * 5) + 1) : generateDeparturePrepSeconds(u.name);
+                        const prox = await getUnitProximityAsync(u.name, targetCity, destLat, destLng);
+                        const routeSec = prox.sec;
+                        const travelCoords = prox.coordinates || [];
+                        const returnCoords = [...travelCoords].reverse();
+
+                        newSelection.push({
+                            ...v, unitName: u.name, phase: 'PREP', prepTime: prepSec,
+                            travelTime: routeSec, baseRouteSeconds: routeSec, returnTime: routeSec,
+                            travelGeometry: travelCoords, returnGeometry: returnCoords
+                        });
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    selectedVehicles = newSelection;
+    const countLbl = document.getElementById('lbl-selected-count');
+    if(countLbl) countLbl.innerText = "Wybrano pojazdów: " + selectedVehicles.length;
+    closeModal('modal-dispatch');
 }
 
 async function confirmDispatch() {
@@ -2595,6 +2748,7 @@ function runSimulationTick() {
         ospGrid.innerHTML = ospGrid.innerHTML = unitsOSP.map(u => createUnitHTML(u)).join('');
     }
 } 
+    renderUnits();
     renderEvents(); 
     updateMapMarkers(); 
     saveSimulationState();
@@ -2607,28 +2761,6 @@ function runSimulationTick() {
         const now = new Date();
         clockEl.innerText = now.toISOString().slice(0, 10) + ' ' + now.toLocaleTimeString();
     }
-}
-
-function autoSelectJRGByCity(cityName, streetName = "") {
-    const profile = COUNTY_PROFILES[currentCountyId];
-    if (!profile || !profile.jrgList || profile.jrgList.length === 0) return "JRG 1 Lublin";
-
-    let nearestJrg = profile.jrgList[0];
-    let minDistance = 999999;
-
-    profile.jrgList.forEach(jName => {
-        const prox = getUnitProximity(jName, cityName, streetName);
-        if (prox.km < minDistance) {
-            minDistance = prox.km;
-            nearestJrg = jName;
-        }
-    });
-
-    const inpJrg = document.getElementById('inp-ev-jrg');
-    if (inpJrg) {
-        inpJrg.value = nearestJrg;
-    }
-    return nearestJrg;
 }
 
 function startSimulationLoop() {
@@ -2656,4 +2788,3 @@ function scheduleNextAutoCPR() {
 startSimulationLoop();
 scheduleNextAutoCPR();
 renderUnits();
-}
