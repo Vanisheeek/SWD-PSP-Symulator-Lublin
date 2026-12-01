@@ -741,6 +741,20 @@ function getActivePzrForVehicle(vehId) {
     return foundPzrEv;
 }
 
+// Zwraca aktywny wpis pojazdu będącego w drodze powrotnej do jednostki.
+// Funkcja jest używana w oknie dysponowania, aby umożliwić przedysponowanie
+// zastępu, który zakończył już działania i wraca do bazy.
+function getReturningVehicleState(vehId) {
+    for (const ev of events) {
+        if (!ev || ev.status !== 'FINISHED' || !Array.isArray(ev.vehicles)) continue;
+        const vehicleEntry = ev.vehicles.find(v =>
+            v && v.id === vehId && v.phase === 'RETURN' && Number(v.returnTime) > 0
+        );
+        if (vehicleEntry) return { event: ev, vehicleEntry };
+    }
+    return null;
+}
+
 function isVehicleInCombatAction(vehId) {
     return events.some(ev => {
         if (ev.type === 'PZR') return false;
