@@ -1794,21 +1794,15 @@ async function simulateIncomingCPR() {
     const newCprId = `WCPR-2026-${cprCounter++}`;
     
     // --- 1. POBRANIE MIEJSCOWOŚCI WYŁĄCZNIE DLA AKTUALNEGO POWIATU ---
-    // Pobieramy profil aktualnego powiatu, aby ograniczyć losowanie tylko do niego
     const currentProfile = COUNTY_PROFILES[currentCountyId] || {};
     let validTowns = [];
 
-    // Jeśli profil ma zdefiniowaną listę gmin/miejscowości lub sprawdzamy bazę pasującą do powiatu
     if (typeof townsList !== 'undefined' && townsList.length > 0) {
-        // Próbujemy dopasować miejscowość do regionu/powiatu (np. Lublin, Świdnik, Łęczna itp.)
         validTowns = townsList.filter(t => {
-            const locInfo = (typeof locationsDatabase !== 'undefined' && locationsDatabase[t]) ? locationsDatabase[t] : "";
-            // Sprawdzamy czy miejscowość pasuje do nazwy powiatu lub jest w tablicy profilu
-            return true; // Jeśli masz osobną tablicę dla powiatu, możesz ją tu podstawić
+            return true; 
         });
     }
     
-    // Awaryjna lista dla Lublina i okolic, jeśli tablica jest pusta
     if (!validTowns || validTowns.length === 0) {
         validTowns = ["Lublin", "Stare Wierzchowiska", "Tomaszowice", "Józefów", "Kalinówka", "Turka", "Płouszowice"];
     }
@@ -1863,14 +1857,15 @@ async function simulateIncomingCPR() {
     }
 
     const finalCaller = generateRandomPolishCaller();
-    
+    const incidentClassification = inferIncidentClassification(generatedDesc, chosenType);
+
     // Zapisujemy dane wraz z poprawnie wyliczonym najbliższym JRG
     currentCPRData = { 
         id: newCprId, 
         city: randomTown, 
         street: verifiedStreetAddress, 
-        type: chosenType, 
-        subtype: generatedDesc, 
+        type: incidentClassification.type, 
+        subtype: incidentClassification.subtype, 
         desc: generatedDesc, 
         caller: finalCaller,
         jrg: nearestJrg 
@@ -1890,43 +1885,6 @@ async function simulateIncomingCPR() {
     safeSetElementText('cpr-desc', currentCPRData.desc);
 }
 
-    safeSetElementText('cpr-id', newCprId);
-    safeSetElementText('cpr-city', randomTown);
-    safeSetElementText('cpr-street', verifiedStreetAddress);
-    safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
-    safeSetElementText('cpr-desc', "📟 Przygotowywanie losowego zgłoszenia CPR...");
-    
-    const cprModal = document.getElementById('cpr-modal');
-    if (cprModal) cprModal.style.display = 'flex';
-
-    const eventPool = cprEventTemplates[chosenType] || cprEventTemplates.P;
-    const selectedEvent = eventPool[Math.floor(Math.random() * eventPool.length)];
-    const generatedDesc = selectedEvent.desc;
-
-    const finalCaller = generateRandomPolishCaller();
-    const incidentClassification = inferIncidentClassification(generatedDesc, chosenType);
-    currentCPRData = { 
-        id: newCprId, 
-        city: randomTown, 
-        street: verifiedStreetAddress, 
-        type: incidentClassification.type, 
-        subtype: incidentClassification.subtype, 
-        desc: generatedDesc, 
-        caller: finalCaller,
-        jrg: nearestJrg // Zapisujemy najbliższe JRG
-    };
-
-    resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
-        if (coords && currentCPRData && currentCPRData.id === newCprId) { currentCPRData.lat = coords.lat; currentCPRData.lng = coords.lng; }
-    });
-
-    safeSetElementText('cpr-id', currentCPRData.id);
-    safeSetElementText('cpr-city', currentCPRData.city);
-    safeSetElementText('cpr-street', verifiedStreetAddress);
-    safeSetElementText('cpr-caller', currentCPRData.caller);
-    safeSetElementText('cpr-desc', currentCPRData.desc);
-
-}
 function minimizeCPR() {
     if (!currentCPRData) return;
     const modal = document.getElementById('cpr-modal');
