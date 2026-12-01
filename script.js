@@ -2639,3 +2639,4 @@ function scheduleNextAutoCPR() {
 startSimulationLoop();
 scheduleNextAutoCPR();
 renderUnits();
+}
