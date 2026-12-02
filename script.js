@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.41 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 0.45 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -767,14 +767,17 @@ const expresswayEventTemplates = [
 // Wspólny przebieg S12/S17 jest oznaczony razem, bez dublowania tego samego odcinka.
 // Współrzędne są punktami symulacyjnymi na korytarzu drogi, nie kilometrażem geodezyjnym.
 const expresswayLocationsLubelski = [
-    { road: "S12/S17", town: "Garbów", area: "rejon Garbowa", direction: "Lublin", lat: 51.3498, lng: 22.3387 },
-    { road: "S12/S17", town: "Bogucin", area: "rejon węzła Garbów", direction: "Lublin", lat: 51.3415, lng: 22.3740 },
-    { road: "S12/S17", town: "Jastków", area: "rejon węzła Jastków", direction: "Warszawa", lat: 51.3058, lng: 22.4580 },
-    { road: "S12/S17", town: "Niemce", area: "rejon Niemiec", direction: "Lublin", lat: 51.3620, lng: 22.6000 },
-    { road: "S12/S17", town: "Wólka", area: "rejon Wólki", direction: "Piaski", lat: 51.2740, lng: 22.6260 },
-    { road: "S19", town: "Konopnica", area: "rejon węzła Lublin Węglin", direction: "Rzeszów", lat: 51.2190, lng: 22.4290 },
-    { road: "S19", town: "Strzeszkowice Duże", area: "rejon węzła Strzeszkowice", direction: "Lublin", lat: 51.1690, lng: 22.4080 },
-    { road: "S19", town: "Niedrzwica Duża", area: "rejon węzła Niedrzwica Duża", direction: "Rzeszów", lat: 51.1250, lng: 22.3970 }
+    // Punkty oparte na opublikowanych współrzędnych punktów pomiarowych GDDKiA/GPR.
+    // S12/S17: Przybysławice -> Bogucin (węzeł Jastków) -> Lublin Sławinek.
+    { road: "S12/S17", town: "Przybysławice", area: "odcinek Nałęczów – węzeł Jastków", direction: "Lublin", lat: 51.380473, lng: 22.290105, coordinateSource: "GPR GDDKiA 2025" },
+    { road: "S12/S17", town: "Bogucin", area: "węzeł Jastków, odcinek do Lublina Sławinka", direction: "Lublin", lat: 51.325199, lng: 22.386500, coordinateSource: "GPR GDDKiA 2025" },
+    { road: "S12/S17", town: "Bogucin", area: "węzeł Jastków, odcinek do Przybysławic", direction: "Warszawa", lat: 51.325199, lng: 22.386500, coordinateSource: "GPR GDDKiA 2025" },
+    // S19: współrzędne punktów na korytarzu Węglin–Sławinek pochodzą z wykazu lokalizacji odcinkowego pomiaru prędkości.
+    { road: "S19", town: "Konopnica", area: "odcinek Lublin Węglin – Lublin Sławinek", direction: "Rzeszów", lat: 51.218125, lng: 22.440703, coordinateSource: "wykaz lokalizacji OPP" },
+    { road: "S19", town: "Konopnica", area: "odcinek Lublin Sławinek – Lublin Węglin", direction: "Lublin", lat: 51.278139, lng: 22.440121, coordinateSource: "wykaz lokalizacji OPP" },
+    // Punkty w rejonie węzłów S19; zachowano lokalizacje symulacyjne z poprzedniej wersji.
+    { road: "S19", town: "Strzeszkowice Duże", area: "rejon węzła Strzeszkowice", direction: "Lublin", lat: 51.1690, lng: 22.4080, coordinateSource: "punkt symulacyjny – do dalszego doprecyzowania" },
+    { road: "S19", town: "Niedrzwica Duża", area: "rejon węzła Niedrzwica Duża", direction: "Rzeszów", lat: 51.1250, lng: 22.3970, coordinateSource: "punkt symulacyjny – do dalszego doprecyzowania" }
 ];
 
 async function generateAIEventTemplate(type) {
@@ -1461,7 +1464,7 @@ function updateMapMarkers() {
         const iconEv = isPZR ? '🛡️ [PZR]' : `🚨 [ID:${ev.id}]`;
         const safePlaceStr = getSafePlace(ev);
         const markerLabel = ev.highway
-            ? `${iconEv} ${ev.highway} – ${ev.city}`
+            ? `${iconEv} ${ev.highway} – ${ev.city}${ev.highwayDirection ? ` → ${ev.highwayDirection}` : ''}`
             : `${iconEv} ${safePlaceStr}`;
 
         const marker = L.marker([evLat, evLng], {
@@ -1484,6 +1487,8 @@ function updateMapMarkers() {
             <div style="min-width:230px; color:#000;">
                 <b style="color:${borderEv};">ZDARZENIE ID: ${ev.id}/2026 (${ev.type})</b><br>
                 <b>${ev.highway ? 'Droga ekspresowa:' : 'Dokładny adres:'}</b> ${ev.highway ? `${ev.highway} – ${safePlaceStr}` : safePlaceStr}<br>
+                ${ev.highwayArea ? `<b>Odcinek:</b> ${ev.highwayArea}<br>` : ''}
+                ${ev.highwayDirection ? `<b>Kierunek:</b> ${ev.highwayDirection}<br>` : ''}
                 <b>Opis:</b> ${ev.desc || 'Zabezpieczenie operacyjne rejonu'}<br>
                 <b>Zadysponowane SiS (${ev.vehicles.length}):</b><br>${sisList || 'Brak'}<br>
                 <div style="margin-top:6px; display:flex; gap:4px;">
@@ -2361,6 +2366,9 @@ async function simulateIncomingCPR() {
         jrg: nearestJrg,
         isExpressway: !!expresswayLocation,
         road: expresswayLocation ? expresswayLocation.road : null,
+        roadArea: expresswayLocation ? expresswayLocation.area : null,
+        roadDirection: expresswayLocation ? expresswayLocation.direction : null,
+        coordinateSource: expresswayLocation ? expresswayLocation.coordinateSource : null,
         lat: expresswayLocation ? expresswayLocation.lat : null,
         lng: expresswayLocation ? expresswayLocation.lng : null
     };
@@ -2404,7 +2412,7 @@ function acceptCPRToEvent() {
     openNewEventModal();
     pendingExpresswayEventLocation = currentCPRData.isExpressway &&
         Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))
-        ? { lat: Number(currentCPRData.lat), lng: Number(currentCPRData.lng), road: currentCPRData.road }
+        ? { lat: Number(currentCPRData.lat), lng: Number(currentCPRData.lng), road: currentCPRData.road, area: currentCPRData.roadArea, direction: currentCPRData.roadDirection, coordinateSource: currentCPRData.coordinateSource }
         : null;
 
     const inpRec = document.getElementById('inp-ev-received');
@@ -3209,6 +3217,9 @@ function saveEvent() {
                 region: regInput ? regInput.value : (locationsDatabase[city] || ''),
                 street: streetVal,
                 highway: expresswayLocationForSave ? expresswayLocationForSave.road : null,
+                highwayArea: expresswayLocationForSave ? expresswayLocationForSave.area : null,
+                highwayDirection: expresswayLocationForSave ? expresswayLocationForSave.direction : null,
+                coordinateSource: expresswayLocationForSave ? expresswayLocationForSave.coordinateSource : null,
                 lat: fallback[0], lng: fallback[1],
                 desc: descVal, type: typeVal, subtype: subtypeVal,
                 remainingSeconds: calcDuration, firstArrived: false, radioReported: false, radioLogs: [],
