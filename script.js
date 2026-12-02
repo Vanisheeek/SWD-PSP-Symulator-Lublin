@@ -1307,9 +1307,28 @@ function focusEventOnMap(evId) {
     if (!ev) return;
     switchMainView('map');
     setTimeout(async () => {
-        if (!ev.geocodedOnce) { ev.geocodedOnce = true; await geocodeEventAddress(ev); }
-        if (leafletMap && ev.lat && ev.lng) leafletMap.setView([ev.lat, ev.lng], 17);
-    }, 250);
+        // Zdarzenia na ekspresówkach mają już własne współrzędne drogi.
+        // Nie wolno ich ponownie geokodować jako adresu miejscowości.
+        if (!ev.highway && !ev.geocodedOnce) {
+            ev.geocodedOnce = true;
+            await geocodeEventAddress(ev);
+        }
+        if (leafletMap && Number.isFinite(Number(ev.lat)) && Number.isFinite(Number(ev.lng))) {
+            leafletMap.setView([Number(ev.lat), Number(ev.lng)], ev.highway ? 16 : 17, { animate: true });
+            updateMapMarkers();
+        }
+    }, 350);
+}
+
+function focusLatestExpresswayEventOnMap() {
+    if (!leafletMap) return;
+    const latestExpresswayEvent = [...events].reverse().find(ev =>
+        ev.status === 'ACTIVE' && ev.highway &&
+        Number.isFinite(Number(ev.lat)) && Number.isFinite(Number(ev.lng))
+    );
+    if (latestExpresswayEvent) {
+        leafletMap.setView([Number(latestExpresswayEvent.lat), Number(latestExpresswayEvent.lng)], 14, { animate: true });
+    }
 }
 
 let leafletMap = null, mapMarkersLayer = null;
@@ -1441,11 +1460,14 @@ function updateMapMarkers() {
         const borderEv = isPZR ? '#d4ac0d' : '#b30000';
         const iconEv = isPZR ? '🛡️ [PZR]' : `🚨 [ID:${ev.id}]`;
         const safePlaceStr = getSafePlace(ev);
+        const markerLabel = ev.highway
+            ? `${iconEv} ${ev.highway} – ${ev.city}`
+            : `${iconEv} ${safePlaceStr}`;
 
         const marker = L.marker([evLat, evLng], {
             icon: L.divIcon({
                 className: '',
-                html: `<div style="transform:translate(-50%, -50%); background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${iconEv} ${safePlaceStr}</div>`,
+                html: `<div style="transform:translate(-50%, -50%); background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${markerLabel}</div>`,
                 iconSize: [0, 0], iconAnchor: [0, 0]
             })
         });
@@ -1461,7 +1483,7 @@ function updateMapMarkers() {
         marker.bindPopup(`
             <div style="min-width:230px; color:#000;">
                 <b style="color:${borderEv};">ZDARZENIE ID: ${ev.id}/2026 (${ev.type})</b><br>
-                <b>Dokładny adres:</b> ${safePlaceStr}<br>
+                <b>${ev.highway ? 'Droga ekspresowa:' : 'Dokładny adres:'}</b> ${ev.highway ? `${ev.highway} – ${safePlaceStr}` : safePlaceStr}<br>
                 <b>Opis:</b> ${ev.desc || 'Zabezpieczenie operacyjne rejonu'}<br>
                 <b>Zadysponowane SiS (${ev.vehicles.length}):</b><br>${sisList || 'Brak'}<br>
                 <div style="margin-top:6px; display:flex; gap:4px;">
@@ -1490,7 +1512,12 @@ function switchMainView(viewType) {
         if (btnPsp) btnPsp.classList.remove('active');
         if (btnOsp) btnOsp.classList.remove('active');
         if (btnMap) btnMap.classList.add('active');
-        setTimeout(() => initLeafletMap(), 100);
+        setTimeout(() => {
+            initLeafletMap();
+            // Po otwarciu mapy pokaż od razu ostatnie aktywne zdarzenie ekspresowe,
+            // zamiast pozostawiać widok na środku powiatu, gdzie marker może być poza ekranem.
+            setTimeout(() => focusLatestExpresswayEventOnMap(), 250);
+        }, 100);
     } else {
         if (mapContainer) mapContainer.style.display = 'none';
         if (btnMap) btnMap.classList.remove('active');
@@ -3239,9 +3266,18 @@ ev.type = typeVal;
             });
         });
 
-        if (targetEventObj) geocodeEventAddress(targetEventObj);
+        if (targetEventObj && !targetEventObj.highway) geocodeEventAddress(targetEventObj);
         if (expresswayLocationForSave) pendingExpresswayEventLocation = null;
         renderUnits(); renderEvents(); saveSimulationState(); closeModal('modal-event');
+        // Od razu odśwież marker zdarzenia ekspresowego. Jeśli mapa jest otwarta,
+        // przesuń widok dokładnie na współrzędne zgłoszenia.
+        if (targetEventObj && targetEventObj.highway) {
+            updateMapMarkers();
+            const mapContainer = document.getElementById('view-map-container');
+            if (leafletMap && mapContainer && mapContainer.style.display !== 'none') {
+                leafletMap.setView([targetEventObj.lat, targetEventObj.lng], 16, { animate: true });
+            }
+        }
     })();
 }
 
