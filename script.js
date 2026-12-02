@@ -750,6 +750,33 @@ const assistantEventTemplates = {
     ]
 };
 
+// Osobna, łatwa do rozbudowy pula zdarzeń na drogach ekspresowych.
+// Nie modyfikuje ani nie miesza opisów z cprEventTemplates / assistantEventTemplates.
+const expresswayEventTemplates = [
+    { desc: "Zderzenie dwóch samochodów osobowych na pasie ruchu.", type: "MZ", subtype: "MZ - Kolizja" },
+    { desc: "Przewrócona naczepa samochodu ciężarowego.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Zderzenie kilku pojazdów, osoby poszkodowane.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Samochód uderzył w bariery energochłonne.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Pożar samochodu ciężarowego.", type: "P", subtype: "P - Środki transportu drogowego" },
+    { desc: "Wypadek samochodu ciężarowego z samochodem osobowym.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Pożar samochodu osobowego na pasie awaryjnym.", type: "P", subtype: "P - Środki transportu drogowego" },
+    { desc: "Pomoc policji, w posprzątaniu miejsca zdarzenia po kolizji.", type: "MZ", subtype: "MZ - Pomoc Policji" }
+];
+
+// Punkty symulacyjne przy czynnych odcinkach ekspresowych w powiecie lubelskim.
+// Wspólny przebieg S12/S17 jest oznaczony razem, bez dublowania tego samego odcinka.
+// Współrzędne są punktami symulacyjnymi na korytarzu drogi, nie kilometrażem geodezyjnym.
+const expresswayLocationsLubelski = [
+    { road: "S12/S17", town: "Garbów", area: "rejon Garbowa", direction: "Lublin", lat: 51.3498, lng: 22.3387 },
+    { road: "S12/S17", town: "Bogucin", area: "rejon węzła Garbów", direction: "Lublin", lat: 51.3415, lng: 22.3740 },
+    { road: "S12/S17", town: "Jastków", area: "rejon węzła Jastków", direction: "Warszawa", lat: 51.3058, lng: 22.4580 },
+    { road: "S12/S17", town: "Niemce", area: "rejon Niemiec", direction: "Lublin", lat: 51.3620, lng: 22.6000 },
+    { road: "S12/S17", town: "Wólka", area: "rejon Wólki", direction: "Piaski", lat: 51.2740, lng: 22.6260 },
+    { road: "S19", town: "Konopnica", area: "rejon węzła Lublin Węglin", direction: "Rzeszów", lat: 51.2190, lng: 22.4290 },
+    { road: "S19", town: "Strzeszkowice Duże", area: "rejon węzła Strzeszkowice", direction: "Lublin", lat: 51.1690, lng: 22.4080 },
+    { road: "S19", town: "Niedrzwica Duża", area: "rejon węzła Niedrzwica Duża", direction: "Rzeszów", lat: 51.1250, lng: 22.3970 }
+];
+
 async function generateAIEventTemplate(type) {
     const allowed = subtypesData[type] || [];
     if (!allowed.length) return null;
@@ -816,6 +843,8 @@ let events = [], activeEditingId = null, selectedEvIdForRadio = null, selectedVe
 // Ręczny wybór JRG w karcie zdarzenia ma pierwszeństwo przed automatycznym wyliczeniem.
 let eventJrgManualOverride = false, eventJrgLocationKey = '';
 let servicesState = { prm: false, police: false }, currentCPRData = null, cprCounter = 101;
+// Współrzędne zgłoszenia ekspresowego przekazywane z CPR do karty zdarzenia.
+let pendingExpresswayEventLocation = null;
 let openRadioWindows = {}, mainRadioLogs = [], mainRadioModalEl = null;
 let simSpeed = 1, simIntervalId = null, autoCprTimeoutId = null, autoCprBurstRemaining = 0;
 let shiftStats = { cprTotalGenerated: 0, cprAccepted: 0, cprRefused: 0, refusalReasons: {} };
@@ -1258,6 +1287,10 @@ async function geocodeAllFireStationsExact() {
 }
 
 async function geocodeEventAddress(ev) {
+    if (ev && ev.highway) {
+        updateMapMarkers();
+        return;
+    }
     const rawStreet = (ev.street || "").trim();
     const coords = await resolveExactCoordinates(rawStreet, ev.city);
     if (coords) { ev.lat = coords.lat; ev.lng = coords.lng; }
@@ -2229,6 +2262,16 @@ async function simulateIncomingCPR() {
     } else {
         randomTown = currentProfile.defaultTown || 'Lublin';
     }
+    // Zdarzenia ekspresowe trafiają do tej samej kolejki CPR co zwykłe,
+    // ale korzystają wyłącznie z osobnej puli opisów i lokalizacji.
+    // Około 12% zgłoszeń CPR będzie dotyczyć dróg ekspresowych.
+    const expresswayLocations = currentCountyId === 'lubelski' ? expresswayLocationsLubelski : [];
+    const isExpresswayEvent = expresswayLocations.length > 0 && Math.random() < 0.12;
+    const expresswayLocation = isExpresswayEvent
+        ? expresswayLocations[Math.floor(Math.random() * expresswayLocations.length)]
+        : null;
+    if (expresswayLocation) randomTown = expresswayLocation.town;
+
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
     // --- 2. POBRANIE ULIC DLA WYLOSOWANEJ MIEJSCOWOŚCI ---
@@ -2245,7 +2288,10 @@ async function simulateIncomingCPR() {
     const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
     // --- 3. WYBÓR REJONU JRG DLA MIEJSCOWOŚCI ---
-    const nearestJrg = autoSelectJRGByCity(randomTown, baseStreet);
+    let nearestJrg = autoSelectJRGByCity(randomTown, baseStreet);
+    if (expresswayLocation) {
+        nearestJrg = autoSelectJRGByCity(randomTown, '', expresswayLocation.lat, expresswayLocation.lng) || nearestJrg;
+    }
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
@@ -2253,21 +2299,26 @@ async function simulateIncomingCPR() {
     safeSetElementText('cpr-caller', "Łączenie z operatorem 112...");
     safeSetElementText('cpr-desc', "");
 
-    const cprTemplates = cprEventTemplates[chosenType] || cprEventTemplates.P;
-    const assistantTemplates = assistantEventTemplates[chosenType] || assistantEventTemplates.P;
-    // Stały podział dla każdego nowego zgłoszenia: 65% dotychczasowej listy
-    // użytkownika i 35% nowej, rozbudowanej puli autorskich zgłoszeń.
-    // Nie zależy to od dostępności zewnętrznego API, więc proporcja jest stabilna.
-    const useUserTemplate = Math.random() < 0.65;
-    const selectedPool = useUserTemplate ? cprTemplates : assistantTemplates;
-    const fallbackPool = useUserTemplate ? assistantTemplates : cprTemplates;
-    const activePool = selectedPool.length ? selectedPool : fallbackPool;
-    const chosenTemplate = activePool[Math.floor(Math.random() * activePool.length)];
+    let chosenTemplate;
+    let incidentClassification;
+    if (isExpresswayEvent) {
+        chosenTemplate = expresswayEventTemplates[Math.floor(Math.random() * expresswayEventTemplates.length)];
+        incidentClassification = { type: chosenTemplate.type, subtype: chosenTemplate.subtype };
+    } else {
+        const cprTemplates = cprEventTemplates[chosenType] || cprEventTemplates.P;
+        const assistantTemplates = assistantEventTemplates[chosenType] || assistantEventTemplates.P;
+        // Dotychczasowy podział 65% opisów użytkownika i 35% opisów dodatkowych pozostaje bez zmian.
+        const useUserTemplate = Math.random() < 0.65;
+        const selectedPool = useUserTemplate ? cprTemplates : assistantTemplates;
+        const fallbackPool = useUserTemplate ? assistantTemplates : cprTemplates;
+        const activePool = selectedPool.length ? selectedPool : fallbackPool;
+        chosenTemplate = activePool[Math.floor(Math.random() * activePool.length)];
+        incidentClassification = { type: chosenType, subtype: chosenTemplate.subtype };
+    }
     const generatedDesc = chosenTemplate.desc;
-    const incidentClassification = {
-        type: chosenType,
-        subtype: chosenTemplate.subtype
-    };
+    const expresswayStreet = expresswayLocation
+        ? `${expresswayLocation.road}, ${expresswayLocation.area}, kierunek ${expresswayLocation.direction}`
+        : verifiedStreetAddress;
 
     const finalCaller = generateRandomPolishCaller();
 
@@ -2275,15 +2326,19 @@ async function simulateIncomingCPR() {
     currentCPRData = { 
         id: newCprId, 
         city: randomTown, 
-        street: verifiedStreetAddress, 
+        street: expresswayStreet, 
         type: incidentClassification.type, 
         subtype: incidentClassification.subtype, 
         desc: generatedDesc, 
         caller: finalCaller,
-        jrg: nearestJrg 
+        jrg: nearestJrg,
+        isExpressway: !!expresswayLocation,
+        road: expresswayLocation ? expresswayLocation.road : null,
+        lat: expresswayLocation ? expresswayLocation.lat : null,
+        lng: expresswayLocation ? expresswayLocation.lng : null
     };
 
-    resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
+    if (!expresswayLocation) resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
         if (coords && currentCPRData && currentCPRData.id === newCprId) {
             currentCPRData.lat = coords.lat;
             currentCPRData.lng = coords.lng;
@@ -2293,7 +2348,7 @@ async function simulateIncomingCPR() {
 
     safeSetElementText('cpr-id', currentCPRData.id);
     safeSetElementText('cpr-city', currentCPRData.city);
-    safeSetElementText('cpr-street', verifiedStreetAddress);
+    safeSetElementText('cpr-street', expresswayStreet);
     safeSetElementText('cpr-caller', currentCPRData.caller);
     safeSetElementText('cpr-desc', currentCPRData.desc);
 
@@ -2320,6 +2375,10 @@ function acceptCPRToEvent() {
     if (!currentCPRData) return;
     shiftStats.cprAccepted++;
     openNewEventModal();
+    pendingExpresswayEventLocation = currentCPRData.isExpressway &&
+        Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))
+        ? { lat: Number(currentCPRData.lat), lng: Number(currentCPRData.lng), road: currentCPRData.road }
+        : null;
 
     const inpRec = document.getElementById('inp-ev-received');
     const inpCity = document.getElementById('inp-ev-city');
@@ -2341,7 +2400,9 @@ function acceptCPRToEvent() {
     const acceptedJrg = autoSelectJRGByCity(currentCPRData.city, cleanStreet);
     if (inpJrg && acceptedJrg) inpJrg.value = acceptedJrg;
 
-    const incidentClassification = inferIncidentClassification(currentCPRData.desc, currentCPRData.type);
+    const incidentClassification = currentCPRData.isExpressway
+        ? { type: currentCPRData.type, subtype: currentCPRData.subtype }
+        : inferIncidentClassification(currentCPRData.desc, currentCPRData.type);
     currentCPRData.type = incidentClassification.type;
     currentCPRData.subtype = incidentClassification.subtype;
     const selectedTypeRadio = document.querySelector(`input[name="ev-type"][value="${incidentClassification.type}"]`);
@@ -2530,6 +2591,7 @@ function handleCityInput(input) {
 }
 
 function openNewEventModal() {
+    pendingExpresswayEventLocation = null;
     activeEditingId = null;
     eventJrgManualOverride = false;
     eventJrgLocationKey = '';
@@ -3057,10 +3119,21 @@ function saveEvent() {
 
     const streetInput = document.getElementById('inp-ev-street');
     const streetVal = (streetInput && streetInput.value && !streetInput.value.includes('undefined')) ? streetInput.value.trim() : '';
+    const editingEventForSave = activeEditingId !== null
+        ? events.find(e => e.id === activeEditingId)
+        : null;
+    const expresswayLocationForSave = pendingExpresswayEventLocation
+        ? { ...pendingExpresswayEventLocation }
+        : (editingEventForSave && editingEventForSave.highway &&
+            Number.isFinite(Number(editingEventForSave.lat)) && Number.isFinite(Number(editingEventForSave.lng))
+            ? { lat: Number(editingEventForSave.lat), lng: Number(editingEventForSave.lng), road: editingEventForSave.highway }
+            : null);
 
     (async () => {
-        // Pobierz dokładne współrzędne adresu przed obliczaniem tras zastępów.
-        const eventCoords = await resolveExactCoordinates(streetVal, city);
+        // Zdarzenie ekspresowe ma własne współrzędne drogi; nie geokodujemy go jako adresu miejscowości.
+        const eventCoords = expresswayLocationForSave
+            ? { lat: expresswayLocationForSave.lat, lng: expresswayLocationForSave.lng }
+            : await resolveExactCoordinates(streetVal, city);
         const finalAssignedJrg = (eventJrgManualOverride && selectedJrgNow)
             ? selectedJrgNow
             : (eventCoords
@@ -3108,6 +3181,7 @@ function saveEvent() {
                 city: city,
                 region: regInput ? regInput.value : (locationsDatabase[city] || ''),
                 street: streetVal,
+                highway: expresswayLocationForSave ? expresswayLocationForSave.road : null,
                 lat: fallback[0], lng: fallback[1],
                 desc: descVal, type: typeVal, subtype: subtypeVal,
                 remainingSeconds: calcDuration, firstArrived: false, radioReported: false, radioLogs: [],
@@ -3166,6 +3240,7 @@ ev.type = typeVal;
         });
 
         if (targetEventObj) geocodeEventAddress(targetEventObj);
+        if (expresswayLocationForSave) pendingExpresswayEventLocation = null;
         renderUnits(); renderEvents(); saveSimulationState(); closeModal('modal-event');
     })();
 }
