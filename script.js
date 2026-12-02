@@ -2359,6 +2359,17 @@ function openEditEventModal(id) {
     selectedVehicles = [...ev.vehicles];
     updateJrgSelectOptions();
 
+    // Przy edycji odtwórz zapisany rejon zdarzenia w każdym polu JRG.
+    // Bez tego select pozostawał na pierwszej pozycji listy (JRG 1),
+    // mimo że samo zdarzenie miało już przypisane np. JRG 3 lub JRG Bełżyce.
+    const savedJrg = ev.jrg || '';
+    ['inp-ev-jrg', 'inp-ev-lead', 'inp-ev-area'].forEach(selId => {
+        const select = document.getElementById(selId);
+        if (select && savedJrg && [...select.options].some(option => option.value === savedJrg)) {
+            select.value = savedJrg;
+        }
+    });
+
     const titleEl = document.getElementById('modal-event-title');
     const timeEl = document.getElementById('inp-ev-time');
     const cityEl = document.getElementById('inp-ev-city');
@@ -2847,7 +2858,9 @@ function saveEvent() {
             const ev = events.find(e => e.id === activeEditingId);
             if (ev) {
                ev.city = city;
-ev.street = streetVal;
+               ev.region = locationsDatabase[city] || ev.region || '';
+               ev.jrg = assignedJrg || (jrgInput ? jrgInput.value : ev.jrg);
+               ev.street = streetVal;
 
 if (eventCoords) {
     ev.lat = eventCoords.lat;
