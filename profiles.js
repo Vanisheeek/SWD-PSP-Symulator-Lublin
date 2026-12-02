@@ -10,7 +10,7 @@ var RAW_PROFILES = [
         51.2465,
         22.5684
     ],
-    "bbox": "22.30,51.10,22.85,51.40",
+    "bbox": "22.08,51.02,22.80,51.47",
     "jrgList": [
         "JRG 1 Lublin",
         "JRG 2 Lublin",
