@@ -131,18 +131,20 @@ if (typeof RAW_PROFILES !== 'undefined') {
     console.error("Błąd: Plik profiles.js nie został załadowany przed script.js!");
 }
 
-let currentCountyId = "lublin";
-let currentCountyCallsign = "Lublin 998";
+// Profil domyślny pochodzi z profiles.js (np. ID "lubelski").
+const DEFAULT_COUNTY_ID = Object.keys(COUNTY_PROFILES)[0] || "lublin";
+let currentCountyId = DEFAULT_COUNTY_ID;
+let currentCountyCallsign = (COUNTY_PROFILES[currentCountyId] && COUNTY_PROFILES[currentCountyId].radioCallsign) || "Lublin 998";
 let currentUserRank = "asp.";
 let currentUserName = "";
 
-let locationsDatabase = COUNTY_PROFILES.lublin ? { ...COUNTY_PROFILES.lublin.locationsDatabase } : {};
+let locationsDatabase = COUNTY_PROFILES[currentCountyId] ? { ...COUNTY_PROFILES[currentCountyId].locationsDatabase } : {};
 let townsList = Object.keys(locationsDatabase);
-let realStreetsByTown = COUNTY_PROFILES.lublin ? { ...COUNTY_PROFILES.lublin.realStreetsByTown } : {};
-let gpsCoords = COUNTY_PROFILES.lublin ? { ...COUNTY_PROFILES.lublin.gpsCoords } : {};
-let unitExactLocations = COUNTY_PROFILES.lublin ? JSON.parse(JSON.stringify(COUNTY_PROFILES.lublin.unitExactLocations)) : {};
-let unitsPSP = COUNTY_PROFILES.lublin ? JSON.parse(JSON.stringify(COUNTY_PROFILES.lublin.unitsPSP)) : [];
-let unitsOSP = COUNTY_PROFILES.lublin ? JSON.parse(JSON.stringify(COUNTY_PROFILES.lublin.unitsOSP)) : [];
+let realStreetsByTown = COUNTY_PROFILES[currentCountyId] ? { ...COUNTY_PROFILES[currentCountyId].realStreetsByTown } : {};
+let gpsCoords = COUNTY_PROFILES[currentCountyId] ? { ...COUNTY_PROFILES[currentCountyId].gpsCoords } : {};
+let unitExactLocations = COUNTY_PROFILES[currentCountyId] ? JSON.parse(JSON.stringify(COUNTY_PROFILES[currentCountyId].unitExactLocations)) : {};
+let unitsPSP = COUNTY_PROFILES[currentCountyId] ? JSON.parse(JSON.stringify(COUNTY_PROFILES[currentCountyId].unitsPSP)) : [];
+let unitsOSP = COUNTY_PROFILES[currentCountyId] ? JSON.parse(JSON.stringify(COUNTY_PROFILES[currentCountyId].unitsOSP)) : [];
 
 function getStorageKeyForCounty(countyId) { return `SWDST_SAVED_SHIFT_STATE_${countyId}_V2`; }
 
@@ -248,7 +250,7 @@ function confirmLauncherLogin() {
 
     currentUserRank = selRank ? selRank.value : "asp.";
     currentUserName = inpUser ? inpUser.value.trim() : "";
-    const newCountyId = chosenCountyRadio ? chosenCountyRadio.value : "lublin";
+    const newCountyId = chosenCountyRadio ? chosenCountyRadio.value : currentCountyId;
 
     localStorage.setItem('SWDST_USER_SESSION', JSON.stringify({
         rank: currentUserRank, username: currentUserName, countyId: newCountyId
@@ -262,7 +264,7 @@ function confirmLauncherLogin() {
 }
 
 function applyCountyProfile(countyId) {
-    const profile = COUNTY_PROFILES[countyId] || COUNTY_PROFILES.lublin;
+    const profile = COUNTY_PROFILES[countyId] || COUNTY_PROFILES[DEFAULT_COUNTY_ID];
     if (!profile) return;
     
     currentCountyId = profile.id;
@@ -384,7 +386,10 @@ async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng
     const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
-    const tCoords = (targetLat && targetLng) ? [targetLat, targetLng] : (gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter);
+    const hasTargetCoords = targetLat !== null && targetLat !== undefined &&
+        targetLng !== null && targetLng !== undefined &&
+        Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLng));
+    const tCoords = hasTargetCoords ? [Number(targetLat), Number(targetLng)] : (gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter);
 
     let kmRounded = 1.5;
     let travelSec = 10;
@@ -444,9 +449,10 @@ function autoSelectJRGByCity(cityName, streetName = "") {
 
     // Przeliczamy odległość do każdego JRG zdefiniowanego w profilu powiatu
     profile.jrgList.forEach(jName => {
-        const prox = getUnitProximity(jName, cityName, streetName);
-        if (prox.km < minDistance) {
-            minDistance = prox.km;
+        const prox = getUnitProximity(jName, cityName);
+        const distanceKm = Number(prox.kmNum);
+        if (Number.isFinite(distanceKm) && distanceKm < minDistance) {
+            minDistance = distanceKm;
             nearestJrg = jName;
         }
     });
@@ -1226,16 +1232,20 @@ function ensureSubtypeDOMIntegration() {
 window.addEventListener('DOMContentLoaded', () => {
     injectPzrStyles();
 
+    let startupCountyId = DEFAULT_COUNTY_ID;
     try {
         const savedSession = localStorage.getItem('SWDST_USER_SESSION');
         if (savedSession) {
             const parsed = JSON.parse(savedSession);
             if (parsed.rank) currentUserRank = parsed.rank;
             if (typeof parsed.username === 'string') currentUserName = parsed.username;
+            if (parsed.countyId && COUNTY_PROFILES[parsed.countyId]) {
+                startupCountyId = parsed.countyId;
+            }
         }
     } catch (e) {}
 
-    applyCountyProfile("lublin");
+    applyCountyProfile(startupCountyId);
     updateStatusBarUserDisplay();
     ensureMainRadioWindow();
     ensureVersionBadgeInStatusBar();
@@ -2054,44 +2064,6 @@ function createUnitHTML(unit) {
     `;
 }
 
-    [...events].reverse().forEach(ev => {
-        const tr = document.createElement('tr');
-        tr.className = (ev.status === 'ACTIVE' ? 'active-ev' : 'finished-ev') + (selectedEvIdForRadio === ev.id ? ' selected-ev' : '');
-        if (ev.status === 'ACTIVE' && ev.type === 'PZR' && selectedEvIdForRadio !== ev.id) tr.style.color = '#ffff00';
-        tr.ondblclick = () => openEditEventModal(ev.id);
-        tr.onclick = () => selectEvent(ev.id);
-
-        let timeDisplay = "";
-        if (ev.status === 'FINISHED') {
-            const anyReturning = ev.vehicles.some(v => v.phase === 'RETURN' && v.returnTime > 0);
-            timeDisplay = anyReturning ? "Powrót SiS..." : "0:00 min (Zakończono)";
-        } else if (ev.type === 'PZR') {
-            timeDisplay = !ev.firstArrived ? "Dojazd na PZR..." : "Zabezpieczenie rejonu (Aktywne)";
-        } else if (!allDispatchedUnitsArrived(ev)) {
-            timeDisplay = `Oczekiwanie na dojazd wszystkich jednostek...`;
-        } else {
-            timeDisplay = `Działania: ${formatMMSS(ev.remainingSeconds)}`;
-        }
-
-        const fullPlace = getSafePlace(ev);
-        const rowColorStyle = (ev.status === 'ACTIVE' && ev.type === 'PZR' && selectedEvIdForRadio !== ev.id) ? 'style="color:#ffd700;"' : '';
-
-        tr.innerHTML = `
-            <td ${rowColorStyle}>${ev.id}/???/2026</td>
-            <td ${rowColorStyle}>${ev.time}</td>
-            <td ${rowColorStyle}>${ev.jrg}</td>
-            <td ${rowColorStyle}>${ev.jrg}</td>
-            <td ${rowColorStyle} title="Kliknij pinezkę, aby przybliżyć adres na mapie">${fullPlace} <span style="cursor:pointer;" onclick="event.stopPropagation(); focusEventOnMap(${ev.id});" title="Pokaż dokładny adres na mapie">📍</span></td>
-            <td ${rowColorStyle}>${ev.vehicles.length}</td>
-            <td ${rowColorStyle}>${ev.type}</td>
-            <td ${rowColorStyle}>${ev.desc || (ev.type === 'PZR' ? 'Przekazanie na zabezpieczenie rejonu' : '')}</td>
-            <td ${rowColorStyle}><b>${timeDisplay}</b></td>
-            <td ${rowColorStyle}>???-0000${ev.id}</td>
-        `;
-        tbody.appendChild(tr);
-    });
-    updateMapMarkers();
-
 function renderSelectedEventDetails() {
     if (selectedEvIdForRadio === null) return;
     const ev = events.find(e => e.id === selectedEvIdForRadio);
@@ -2380,13 +2352,12 @@ async function confirmDispatch() {
                             ? await getRoadRouting(destLat, destLng, baseLoc.lat, baseLoc.lng, true)
                             : null;
 
-                        // Zakończ powrót w poprzednim zdarzeniu
-                        retState.vehicleEntry.phase = 'DONE';
-                        retState.vehicleEntry.returnTime = 0;
-
+                        // Nie kończ starego powrotu podczas samego zaznaczania jednostki.
+                        // Zrobimy to dopiero po zapisaniu nowego zdarzenia.
                         newSelection.push({
                             ...v, unitName: u.name, phase: 'TRAVEL', prepTime: 0,
                             reassignedFromRoute: true,
+                            reassignedFromEventId: retState.event.id,
                             travelTime: routeSec, baseRouteSeconds: routeSec,
                             returnTime: returnRoute ? Math.max(5, Math.round(returnRoute.durationSec)) : routeSec,
                             returnRouteSeconds: returnRoute ? Math.max(5, Math.round(returnRoute.durationSec)) : routeSec,
@@ -2716,6 +2687,22 @@ ev.type = typeVal;
             }
         }
 
+        // Zatwierdź przedysponowanie dopiero po zapisaniu nowego zdarzenia.
+        // Jeśli operator zamknął formatkę bez zapisu, poprzedni powrót pozostaje aktywny.
+        selectedVehicles.forEach(sv => {
+            if (!sv.reassignedFromRoute || sv.reassignedFromEventId == null) return;
+            const previousEvent = events.find(e => e.id === sv.reassignedFromEventId);
+            const previousVehicle = previousEvent && (previousEvent.vehicles || []).find(v =>
+                v.id === sv.id && v.phase === 'RETURN'
+            );
+            if (previousVehicle) {
+                previousVehicle.phase = 'DONE';
+                previousVehicle.returnTime = 0;
+            }
+            delete sv.reassignedFromRoute;
+            delete sv.reassignedFromEventId;
+        });
+
         selectedVehicles.forEach(sv => {
             [...unitsPSP, ...unitsOSP].forEach(u => {
                 const v = u.vehicles.find(veh => veh.id === sv.id);
@@ -2809,4 +2796,3 @@ function closeModal(id) {
     const modal = document.getElementById(id);
     if(modal) modal.style.display = 'none'; 
 }
-
