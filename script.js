@@ -1891,19 +1891,30 @@ async function simulateIncomingCPR() {
     
     // --- 1. POBRANIE MIEJSCOWOŚCI WYŁĄCZNIE DLA AKTUALNEGO POWIATU ---
     const currentProfile = COUNTY_PROFILES[currentCountyId] || {};
-    let validTowns = [];
+    const validTowns = (typeof townsList !== 'undefined' && Array.isArray(townsList))
+        ? townsList.filter(t => locationsDatabase[t])
+        : [];
 
-    if (typeof townsList !== 'undefined' && townsList.length > 0) {
-        validTowns = townsList.filter(t => {
-            return true; 
-        });
-    }
-    
-    if (!validTowns || validTowns.length === 0) {
-        validTowns = ["Lublin", "Stare Wierzchowiska", "Tomaszowice", "Józefów", "Kalinówka", "Turka", "Płouszowice"];
-    }
+    // Rozkład zgłoszeń CPR: 55% miasto Lublin, 45% miejscowości wiejskie.
+    // Podział jest oparty na danych profilu, a nie na losowaniu z całej listy,
+    // ponieważ wtedy Lublin (jedna pozycja) pojawiałby się bardzo rzadko.
+    const lublinCityTowns = validTowns.filter(t =>
+        t.toLocaleLowerCase('pl-PL') === 'lublin' ||
+        String(locationsDatabase[t] || '').toLocaleLowerCase('pl-PL').includes('miasto na prawach powiatu lublin')
+    );
+    const ruralTowns = validTowns.filter(t => !lublinCityTowns.includes(t));
 
-    const randomTown = validTowns[Math.floor(Math.random() * validTowns.length)];
+    let randomTown;
+    const chooseCity = Math.random() < 0.55;
+    if (chooseCity && lublinCityTowns.length > 0) {
+        randomTown = lublinCityTowns[Math.floor(Math.random() * lublinCityTowns.length)];
+    } else if (ruralTowns.length > 0) {
+        randomTown = ruralTowns[Math.floor(Math.random() * ruralTowns.length)];
+    } else if (lublinCityTowns.length > 0) {
+        randomTown = lublinCityTowns[Math.floor(Math.random() * lublinCityTowns.length)];
+    } else {
+        randomTown = currentProfile.defaultTown || 'Lublin';
+    }
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
     // --- 2. POBRANIE ULIC DLA WYLOSOWANEJ MIEJSCOWOŚCI ---
@@ -1925,8 +1936,9 @@ async function simulateIncomingCPR() {
         let minDistanceKm = 999999;
         currentProfile.jrgList.forEach(jName => {
             const prox = getUnitProximity(jName, randomTown, baseStreet);
-            if (prox.km < minDistanceKm) {
-                minDistanceKm = prox.km;
+            const distanceKm = Number(prox.kmNum);
+            if (Number.isFinite(distanceKm) && distanceKm < minDistanceKm) {
+                minDistanceKm = distanceKm;
                 nearestJrg = jName;
             }
         });
