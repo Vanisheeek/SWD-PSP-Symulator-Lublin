@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 1.1 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 1.2 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -2288,29 +2288,71 @@ function generateRandomPolishCaller() {
     return `${first} ${last} (tel. ${numStr.slice(0, 3)}-${numStr.slice(3, 6)}-${numStr.slice(6, 9)})`;
 }
 
-// Dopasowuje punkt zgłoszenia do najbliższego przejezdnego odcinka drogi.
-// Dzięki temu znacznik zdarzenia ekspresowego trafia na jezdnię, a nie obok niej.
-async function snapExpresswayPointToRoad(lat, lng) {
-    try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4500);
-        try {
-            const url = `https://router.project-osrm.org/nearest/v1/driving/${Number(lng)},${Number(lat)}?number=1`;
-            const response = await fetch(url, { signal: controller.signal });
-            if (!response.ok) return { lat: Number(lat), lng: Number(lng) };
-            const data = await response.json();
-            const point = data && data.waypoints && data.waypoints[0] && data.waypoints[0].location;
-            if (data.code === 'Ok' && Array.isArray(point) && point.length === 2) {
-                return { lat: Number(point[1]), lng: Number(point[0]) };
-            }
-        } finally {
-            clearTimeout(timeoutId);
-        }
-    } catch (e) {}
-    // Jeśli usługa dopasowania jest niedostępna, zachowujemy zapisany punkt.
-    return { lat: Number(lat), lng: Number(lng) };
+// Dopasowuje zgłoszenie wyłącznie do geometrii właściwej drogi S12/S17/S19.
+// Nie używamy OSRM /nearest, bo potrafi wskazać pobliską drogę lokalną.
+const expresswayRoadGeometryCache = new Map();
+
+function distanceToSegmentPoint(lat, lng, a, b) {
+    const latScale = 111320;
+    const lngScale = 111320 * Math.cos(lat * Math.PI / 180);
+    const ax = (Number(a[0]) - lng) * lngScale;
+    const ay = (Number(a[1]) - lat) * latScale;
+    const bx = (Number(b[0]) - lng) * lngScale;
+    const by = (Number(b[1]) - lat) * latScale;
+    const dx = bx - ax, dy = by - ay;
+    const denom = dx * dx + dy * dy;
+    const t = denom ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / denom)) : 0;
+    const x = ax + t * dx, y = ay + t * dy;
+    return { distance: Math.hypot(x, y), lat: lat + y / latScale, lng: lng + x / lngScale };
 }
 
+async function snapExpresswayPointToRoad(lat, lng, roadName = 'S17') {
+    const targetLat = Number(lat), targetLng = Number(lng);
+    if (!Number.isFinite(targetLat) || !Number.isFinite(targetLng)) return { lat: targetLat, lng: targetLng };
+    const roadNumbers = [...String(roadName).matchAll(/S(?:12|17|19)/g)].map(m => m[0]);
+    if (!roadNumbers.length) return { lat: targetLat, lng: targetLng };
+
+    const cacheKey = `${roadNumbers.join('/')}:${targetLat.toFixed(3)}:${targetLng.toFixed(3)}`;
+    try {
+        let geometryPromise = expresswayRoadGeometryCache.get(cacheKey);
+        if (!geometryPromise) {
+            const query = `[out:json][timeout:8];way(around:5000,${targetLat},${targetLng})["highway"~"^(motorway|trunk)$"]["ref"~"(${roadNumbers.join('|')})"];out geom;`;
+            geometryPromise = (async () => {
+                for (const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']) {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 8500);
+                    try {
+                        const response = await fetch(`${endpoint}?data=${encodeURIComponent(query)}`, { signal: controller.signal, cache: 'force-cache' });
+                        if (!response.ok) continue;
+                        const data = await response.json();
+                        const ways = (data.elements || []).filter(el => {
+                            if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2) return false;
+                            const refs = String(el.tags?.ref || '').match(/S(?:12|17|19)/g) || [];
+                            return refs.some(ref => roadNumbers.includes(ref));
+                        });
+                        if (ways.length) return ways.flatMap(way => {
+                            const pts = way.geometry.map(p => [Number(p.lon), Number(p.lat)]);
+                            return pts.slice(1).map((point, i) => [pts[i], point]);
+                        });
+                    } catch (e) {
+                    } finally {
+                        clearTimeout(timeoutId);
+                    }
+                }
+                return [];
+            })();
+            expresswayRoadGeometryCache.set(cacheKey, geometryPromise);
+        }
+        const segments = await geometryPromise;
+        let best = null;
+        for (const segment of segments) {
+            const candidate = distanceToSegmentPoint(targetLat, targetLng, segment[0], segment[1]);
+            if (!best || candidate.distance < best.distance) best = candidate;
+        }
+        if (best && best.distance <= 1500) return { lat: best.lat, lng: best.lng };
+    } catch (e) {}
+    return { lat: targetLat, lng: targetLng };
+}
 async function simulateIncomingCPR() {
     audioCpr.currentTime = 0; audioCpr.play().catch(() => {});
     shiftStats.cprTotalGenerated++;
@@ -2357,7 +2399,7 @@ async function simulateIncomingCPR() {
     // Przesuń punkt na najbliższą jezdnię w danych mapowych (OSRM).
     // Miejscowość pozostaje osobnym polem do obsługi rejonów i dysponowania.
     if (expresswayLocation) {
-        const snappedPoint = await snapExpresswayPointToRoad(expresswayLocation.lat, expresswayLocation.lng);
+        const snappedPoint = await snapExpresswayPointToRoad(expresswayLocation.lat, expresswayLocation.lng, expresswayLocation.road);
         expresswayLocation.lat = snappedPoint.lat;
         expresswayLocation.lng = snappedPoint.lng;
     }
@@ -2947,45 +2989,54 @@ async function confirmDispatch() {
                     const pzrEv = getActivePzrForVehicle(v.id);
 
                     if (retState) {
-                        // Przedysponowanie z aktualnej pozycji na trasie powrotu
+                        // Przedysponowanie z aktualnej pozycji. Jeśli zastęp ma aktywne PZR,
+                        // po zdarzeniu wróci do punktu zabezpieczenia, a nie do remizy.
                         const curCoords = getVehicleCurrentCoords(v.id, u.name) || [destLat, destLng];
                         const roadRoute = await getRoadRouting(curCoords[0], curCoords[1], destLat, destLng, true);
                         const routeSec = Math.max(5, Math.round(roadRoute.durationSec));
                         const baseLoc = unitExactLocations[u.name];
-                        const returnRoute = baseLoc
-                            ? await getRoadRouting(destLat, destLng, baseLoc.lat, baseLoc.lng, true)
-                            : null;
+                        const returnTarget = pzrEv && Number.isFinite(Number(pzrEv.lat)) && Number.isFinite(Number(pzrEv.lng))
+                            ? { lat: Number(pzrEv.lat), lng: Number(pzrEv.lng) } : baseLoc;
+                        const returnRoute = returnTarget
+                            ? await getRoadRouting(destLat, destLng, returnTarget.lat, returnTarget.lng, true) : null;
 
-                        // Nie kończ starego powrotu podczas samego zaznaczania jednostki.
-                        // Zrobimy to dopiero po zapisaniu nowego zdarzenia.
                         newSelection.push({
                             ...v, unitName: u.name, phase: 'TRAVEL', prepTime: 0,
-                            reassignedFromRoute: true,
-                            reassignedFromEventId: retState.event.id,
+                            reassignedFromRoute: true, reassignedFromEventId: retState.event.id,
+                            pzrEventId: pzrEv ? pzrEv.id : null,
                             travelTime: routeSec, baseRouteSeconds: routeSec,
                             returnTime: returnRoute ? Math.max(5, Math.round(returnRoute.durationSec)) : routeSec,
                             returnRouteSeconds: returnRoute ? Math.max(5, Math.round(returnRoute.durationSec)) : routeSec,
                             travelGeometry: roadRoute.coordinates || [],
                             returnGeometry: returnRoute?.coordinates || [...(roadRoute.coordinates || [])].reverse()
                         });
-
-                        logToMainRadio(
-                            `${currentCountyCallsign} ➔ ${v.id}`,
-                            `${v.id}, przerywacie powrót do koszar, przedysponowuję was bezpośrednio do zdarzenia w ${targetCity}${targetStreet ? ', ' + targetStreet : ''}.`,
-                            '#00ffff', true
-                        );
+                        logToMainRadio(`${currentCountyCallsign} ➔ ${v.id}`,
+                            `${v.id}, przerywacie powrót, przedysponowuję was bezpośrednio do zdarzenia w ${targetCity}${targetStreet ? ', ' + targetStreet : ''}.`,
+                            '#00ffff', true);
                     } else {
                         const prepSec = pzrEv ? (Math.floor(Math.random() * 5) + 1) : generateDeparturePrepSeconds(u.name);
-                        const prox = await getUnitProximityAsync(u.name, targetCity, destLat, destLng);
-                        const routeSec = prox.sec;
-                        const travelCoords = prox.coordinates || [];
-                        const returnCoords = [...travelCoords].reverse();
-
-                        newSelection.push({
-                            ...v, unitName: u.name, phase: 'PREP', prepTime: prepSec,
-                            travelTime: routeSec, baseRouteSeconds: routeSec, returnTime: routeSec, returnRouteSeconds: routeSec,
-                            travelGeometry: travelCoords, returnGeometry: returnCoords
-                        });
+                        if (pzrEv && Number.isFinite(Number(pzrEv.lat)) && Number.isFinite(Number(pzrEv.lng))) {
+                            // Zastęp startuje z faktycznego punktu PZR, nie ze swojej remizy.
+                            const outbound = await getRoadRouting(Number(pzrEv.lat), Number(pzrEv.lng), destLat, destLng, true);
+                            const inbound = await getRoadRouting(destLat, destLng, Number(pzrEv.lat), Number(pzrEv.lng), true);
+                            const routeSec = Math.max(5, Math.round(outbound.durationSec));
+                            const returnSec = Math.max(5, Math.round(inbound.durationSec));
+                            newSelection.push({
+                                ...v, unitName: u.name, phase: 'PREP', prepTime: prepSec, pzrEventId: pzrEv.id,
+                                travelTime: routeSec, baseRouteSeconds: routeSec, returnTime: returnSec, returnRouteSeconds: returnSec,
+                                travelGeometry: outbound.coordinates || [],
+                                returnGeometry: inbound.coordinates || [...(outbound.coordinates || [])].reverse()
+                            });
+                        } else {
+                            const prox = await getUnitProximityAsync(u.name, targetCity, destLat, destLng);
+                            const routeSec = prox.sec;
+                            const travelCoords = prox.coordinates || [];
+                            newSelection.push({
+                                ...v, unitName: u.name, phase: 'PREP', prepTime: prepSec,
+                                travelTime: routeSec, baseRouteSeconds: routeSec, returnTime: routeSec, returnRouteSeconds: routeSec,
+                                travelGeometry: travelCoords, returnGeometry: [...travelCoords].reverse()
+                            });
+                        }
                     }
                     break;
                 }
@@ -3403,7 +3454,7 @@ function triggerEventFinishAndReturn(ev) {
 
         if (sv.phase === 'ONSITE' || sv.phase === 'TRAVEL') {
             sv.phase = 'RETURN';
-            sv.returnTime = sv.baseRouteSeconds || getUnitProximity(sv.unitName, ev.city).sec;
+            sv.returnTime = sv.returnRouteSeconds || sv.baseRouteSeconds || getUnitProximity(sv.unitName, ev.city).sec;
             const approxMin = Math.max(1, Math.round(sv.returnTime / 60));
 
             [...unitsPSP, ...unitsOSP].forEach(u => {
