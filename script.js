@@ -1426,8 +1426,10 @@ function updateMapMarkers() {
         const hasReturningVehicle = (ev.vehicles || []).some(v => v.phase === 'RETURN' && v.returnTime > 0);
         if (!isActiveEvent && !hasReturningVehicle) return;
         const fallback = gpsCoords[ev.city] || COUNTY_PROFILES[currentCountyId].mapCenter;
-        const evLat = Number.isFinite(Number(ev.lat)) ? Number(ev.lat) : fallback[0];
-        const evLng = Number.isFinite(Number(ev.lng)) ? Number(ev.lng) : fallback[1];
+        const hasSavedCoordinates = ev.lat !== null && ev.lat !== undefined && ev.lng !== null && ev.lng !== undefined
+            && Number.isFinite(Number(ev.lat)) && Number.isFinite(Number(ev.lng));
+        const evLat = hasSavedCoordinates ? Number(ev.lat) : fallback[0];
+        const evLng = hasSavedCoordinates ? Number(ev.lng) : fallback[1];
 
         ev.vehicles.forEach(v => {
             if ((v.phase === 'TRAVEL' || v.phase === 'RETURN') && v.baseRouteSeconds > 0) {
@@ -2286,6 +2288,29 @@ function generateRandomPolishCaller() {
     return `${first} ${last} (tel. ${numStr.slice(0, 3)}-${numStr.slice(3, 6)}-${numStr.slice(6, 9)})`;
 }
 
+// Dopasowuje punkt zgłoszenia do najbliższego przejezdnego odcinka drogi.
+// Dzięki temu znacznik zdarzenia ekspresowego trafia na jezdnię, a nie obok niej.
+async function snapExpresswayPointToRoad(lat, lng) {
+    try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4500);
+        try {
+            const url = `https://router.project-osrm.org/nearest/v1/driving/${Number(lng)},${Number(lat)}?number=1`;
+            const response = await fetch(url, { signal: controller.signal });
+            if (!response.ok) return { lat: Number(lat), lng: Number(lng) };
+            const data = await response.json();
+            const point = data && data.waypoints && data.waypoints[0] && data.waypoints[0].location;
+            if (data.code === 'Ok' && Array.isArray(point) && point.length === 2) {
+                return { lat: Number(point[1]), lng: Number(point[0]) };
+            }
+        } finally {
+            clearTimeout(timeoutId);
+        }
+    } catch (e) {}
+    // Jeśli usługa dopasowania jest niedostępna, zachowujemy zapisany punkt.
+    return { lat: Number(lat), lng: Number(lng) };
+}
+
 async function simulateIncomingCPR() {
     audioCpr.currentTime = 0; audioCpr.play().catch(() => {});
     shiftStats.cprTotalGenerated++;
@@ -2322,16 +2347,20 @@ async function simulateIncomingCPR() {
     // Zdarzenia ekspresowe trafiają do tej samej kolejki CPR co zwykłe,
     // ale korzystają wyłącznie z osobnej puli opisów i lokalizacji.
     // Około 12% zgłoszeń CPR będzie dotyczyć dróg ekspresowych.
-    // Nie filtrujemy punktow przez resolveTownKey: lokalizacje miejskie i wezly
-    // moga nie byc nazwami miejscowosci zapisanymi w bazie.
-    // Wspolrzedne punktu ekspresowego sa niezalezne od klucza miejscowosci.
     const expresswayLocations = currentCountyId === 'lubelski'
         ? expresswayLocationsLubelski
         : [];
     const isExpresswayEvent = expresswayLocations.length > 0 && Math.random() < 0.12;
     const expresswayLocation = isExpresswayEvent
-        ? expresswayLocations[Math.floor(Math.random() * expresswayLocations.length)]
+        ? { ...expresswayLocations[Math.floor(Math.random() * expresswayLocations.length)] }
         : null;
+    // Przesuń punkt na najbliższą jezdnię w danych mapowych (OSRM).
+    // Miejscowość pozostaje osobnym polem do obsługi rejonów i dysponowania.
+    if (expresswayLocation) {
+        const snappedPoint = await snapExpresswayPointToRoad(expresswayLocation.lat, expresswayLocation.lng);
+        expresswayLocation.lat = snappedPoint.lat;
+        expresswayLocation.lng = snappedPoint.lng;
+    }
     if (expresswayLocation) randomTown = resolveTownKey(expresswayLocation.town) || expresswayLocation.town;
 
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
