@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.41 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 1.69 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -170,7 +170,11 @@ function updateStatusBarUserDisplay() {
 function updateJrgSelectOptions() {
     if (!COUNTY_PROFILES[currentCountyId]) return;
     const jrgList = COUNTY_PROFILES[currentCountyId].jrgList || [];
-    ['inp-ev-jrg', 'inp-ev-lead', 'inp-ev-area'].forEach(selId => {
+    const eventJrg = document.getElementById('inp-ev-jrg');
+    // Pole rejonu zdarzenia nie może domyślnie wskazywać JRG 1.
+    // Pusta wartość pozostaje do czasu ustalenia lokalizacji zdarzenia.
+    if (eventJrg) eventJrg.innerHTML = `<option value="">-- ustalany z lokalizacji zdarzenia --</option>` + jrgList.map(j => `<option value="${j}">${j}</option>`).join('');
+    ['inp-ev-lead', 'inp-ev-area'].forEach(selId => {
         const el = document.getElementById(selId);
         if (el) el.innerHTML = jrgList.map(j => `<option value="${j}">${j}</option>`).join('');
     });
@@ -399,9 +403,17 @@ function resolveTownKey(cityName) {
     return matches.length === 1 ? matches[0] : null;
 }
 
+function getEventJrgLocationKey(city, street = '') {
+    return `${String(resolveTownKey(city) || city || '').trim().toLocaleLowerCase('pl-PL')}|${String(street || '').trim().toLocaleLowerCase('pl-PL')}`;
+}
+
 function syncTownFields(cityName) {
     const townKey = resolveTownKey(cityName);
     if (!townKey) return false;
+    const streetNow = document.getElementById('inp-ev-street')?.value || '';
+    const newLocationKey = getEventJrgLocationKey(townKey, streetNow);
+    if (eventJrgLocationKey && eventJrgLocationKey.split('|')[0] !== newLocationKey.split('|')[0]) eventJrgManualOverride = false;
+    eventJrgLocationKey = newLocationKey;
     const cityInput = document.getElementById('inp-ev-city');
     const regionInput = document.getElementById('inp-ev-region');
     if (cityInput) cityInput.value = townKey;
@@ -436,16 +448,25 @@ async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng
     return { sec: travelSec, kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km`, coordinates: routeCoords };
 }
 
-function getUnitProximity(unitName, city) {
-    const firstUnitKey = Object.keys(unitExactLocations)[0];
-    const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
-    const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
-    const targetTown = resolveTownKey(city) || defaultTown;
-    const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter;
+function getUnitProximity(unitName, city, targetLat = null, targetLng = null) {
+    const unitLoc = unitExactLocations[unitName];
+    const townKey = resolveTownKey(city) || String(city || '').trim();
+    const hasExactTarget = targetLat !== null && targetLat !== undefined && targetLng !== null && targetLng !== undefined &&
+        Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLng));
+    const townCoords = gpsCoords[townKey] || null;
+    const tLat = hasExactTarget ? Number(targetLat) : (townCoords ? Number(townCoords[0]) : NaN);
+    const tLng = hasExactTarget ? Number(targetLng) : (townCoords ? Number(townCoords[1]) : NaN);
 
-    const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.15 : 2.5;
-    const kmRounded = Math.max(1.0, Math.round(dist * 10) / 10);
-    return { sec: Math.max(5, Math.round(kmRounded * 20)), kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km` };
+    // Nie podstawiaj lokalizacji pierwszej jednostki ani fikcyjnego dystansu.
+    // Brak współrzędnych oznacza brak danych i jednostka trafia na koniec listy.
+    if (!unitLoc || !Number.isFinite(Number(unitLoc.lat)) || !Number.isFinite(Number(unitLoc.lng)) ||
+        !Number.isFinite(tLat) || !Number.isFinite(tLng)) {
+        return { sec: Number.MAX_SAFE_INTEGER, kmNum: Number.POSITIVE_INFINITY, km: 'brak danych', hasLocation: false };
+    }
+
+    const dist = haversineKm(Number(unitLoc.lat), Number(unitLoc.lng), tLat, tLng);
+    const kmRounded = Math.max(0.1, Math.round(dist * 10) / 10);
+    return { sec: Math.max(1, Math.round(kmRounded * 20)), kmNum: kmRounded, km: `${kmRounded.toFixed(1)} km`, hasLocation: true };
 }
 
 function generateDeparturePrepSeconds(unitName) {
@@ -475,17 +496,20 @@ function autoSelectJRGByCity(cityName, streetName = '', targetLat = null, target
     if (!profile || !Array.isArray(profile.jrgList) || profile.jrgList.length === 0) return '';
 
     const townKey = resolveTownKey(cityName) || String(cityName || '').trim();
-    const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pl-PL');
-
-    // Najpierw użyj dokładnych współrzędnych adresu zdarzenia, jeśli zostały już ustalone.
-    // W przeciwnym razie użyj środka miejscowości z bazy profilu.
-    let targetLatNum = Number(targetLat);
-    let targetLngNum = Number(targetLng);
-    if (!Number.isFinite(targetLatNum) || !Number.isFinite(targetLngNum)) {
-        const target = profile.gpsCoords?.[townKey] || gpsCoords[townKey];
-        if (target && Number.isFinite(Number(target[0])) && Number.isFinite(Number(target[1]))) {
-            targetLatNum = Number(target[0]);
-            targetLngNum = Number(target[1]);
+    let targetLatNum = NaN;
+    let targetLngNum = NaN;
+    // Number(null) zwraca 0 — dlatego najpierw sprawdzamy, czy współrzędne
+    // rzeczywiście przekazano. To był błąd powodujący błędne przypisania.
+    const hasTargetCoords = targetLat !== null && targetLat !== undefined && targetLng !== null && targetLng !== undefined &&
+        targetLat !== '' && targetLng !== '' && Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLng));
+    if (hasTargetCoords) {
+        targetLatNum = Number(targetLat);
+        targetLngNum = Number(targetLng);
+    } else {
+        const townCoords = profile.gpsCoords?.[townKey] || gpsCoords[townKey];
+        if (townCoords && Number.isFinite(Number(townCoords[0])) && Number.isFinite(Number(townCoords[1]))) {
+            targetLatNum = Number(townCoords[0]);
+            targetLngNum = Number(townCoords[1]);
         }
     }
 
@@ -495,10 +519,8 @@ function autoSelectJRGByCity(cityName, streetName = '', targetLat = null, target
         for (const jrgName of profile.jrgList) {
             const station = profile.unitExactLocations?.[jrgName] || unitExactLocations[jrgName];
             if (!station) continue;
-            const stationLat = Number(station.lat);
-            const stationLng = Number(station.lng);
+            const stationLat = Number(station.lat), stationLng = Number(station.lng);
             if (!Number.isFinite(stationLat) || !Number.isFinite(stationLng)) continue;
-
             const distance = haversineKm(targetLatNum, targetLngNum, stationLat, stationLng);
             if (Number.isFinite(distance) && distance < bestDistance) {
                 bestDistance = distance;
@@ -507,31 +529,42 @@ function autoSelectJRGByCity(cityName, streetName = '', targetLat = null, target
         }
     }
 
-    // Gdy brak współrzędnych miejscowości, nie przypisuj automatycznie JRG 1.
-    // Wykorzystaj środek profilu i nadal wybierz najbliższą stację.
-    if (!selected && Array.isArray(profile.mapCenter)) {
-        const [centerLat, centerLng] = profile.mapCenter.map(Number);
-        if (Number.isFinite(centerLat) && Number.isFinite(centerLng)) {
-            for (const jrgName of profile.jrgList) {
-                const station = profile.unitExactLocations?.[jrgName] || unitExactLocations[jrgName];
-                if (!station) continue;
-                const stationLat = Number(station.lat), stationLng = Number(station.lng);
-                if (!Number.isFinite(stationLat) || !Number.isFinite(stationLng)) continue;
-                const distance = haversineKm(centerLat, centerLng, stationLat, stationLng);
-                if (Number.isFinite(distance) && distance < bestDistance) {
-                    bestDistance = distance;
-                    selected = jrgName;
-                }
-            }
-        }
-    }
-
     const select = document.getElementById('inp-ev-jrg');
-    if (select && selected) {
-        if (![...select.options].some(option => option.value === selected)) updateJrgSelectOptions();
-        select.value = selected;
+    if (select) {
+        if (selected && ![...select.options].some(option => option.value === selected)) updateJrgSelectOptions();
+        select.value = selected || '';
     }
     return selected;
+}
+
+async function refreshEventJrgForAddress() {
+    const cityInput = document.getElementById('inp-ev-city');
+    const streetInput = document.getElementById('inp-ev-street');
+    const city = cityInput ? cityInput.value.trim() : '';
+    const street = streetInput ? streetInput.value.trim() : '';
+    if (!resolveTownKey(city)) return '';
+    const locationKey = getEventJrgLocationKey(city, street);
+    if (eventJrgLocationKey && eventJrgLocationKey !== locationKey) eventJrgManualOverride = false;
+    eventJrgLocationKey = locationKey;
+    if (eventJrgManualOverride) {
+        const manuallySelected = document.getElementById('inp-ev-jrg')?.value || '';
+        updateEventJrgRegionDisplay(manuallySelected);
+        return manuallySelected;
+    }
+    const coords = await resolveExactCoordinates(street, city);
+    // Użytkownik mógł zmienić adres w trakcie geokodowania — nie stosuj starego wyniku.
+    if (getEventJrgLocationKey(document.getElementById('inp-ev-city')?.value, document.getElementById('inp-ev-street')?.value) !== locationKey) return '';
+    if (eventJrgManualOverride) {
+        const manuallySelected = document.getElementById('inp-ev-jrg')?.value || '';
+        updateEventJrgRegionDisplay(manuallySelected);
+        return manuallySelected;
+    }
+    const assigned = coords
+        ? autoSelectJRGByCity(city, street, coords.lat, coords.lng)
+        : autoSelectJRGByCity(city, street);
+    eventJrgLocationKey = locationKey;
+    updateEventJrgRegionDisplay(assigned);
+    return assigned;
 }
 
 // Widoczna informacja o JRG przypisanej do lokalizacji zdarzenia.
@@ -542,8 +575,8 @@ function updateEventJrgRegionDisplay(jrgName = null) {
     const select = document.getElementById('inp-ev-jrg');
     const name = jrgName !== null ? jrgName : (select ? select.value : '');
     if (output) output.textContent = name
-        ? `Rejon przypisany do zdarzenia: ${name}`
-        : 'Rejon JRG zostanie ustalony po wybraniu miejscowości.';
+        ? `Rejon / jednostka prowadząca: ${name}${eventJrgManualOverride ? ' (wybór ręczny)' : ' (dobór automatyczny)'}`
+        : 'Rejon JRG zostanie ustalony po wskazaniu miejscowości i adresu. Możesz go później zmienić.';
 }
 
 const subtypesData = {
@@ -701,6 +734,8 @@ function updateSubtypes(type) {
 }
 
 let events = [], activeEditingId = null, selectedEvIdForRadio = null, selectedVehicles = [];
+// Ręczny wybór JRG w karcie zdarzenia ma pierwszeństwo przed automatycznym wyliczeniem.
+let eventJrgManualOverride = false, eventJrgLocationKey = '';
 let servicesState = { prm: false, police: false }, currentCPRData = null, cprCounter = 101;
 let openRadioWindows = {}, mainRadioLogs = [], mainRadioModalEl = null;
 let simSpeed = 1, simIntervalId = null, autoCprTimeoutId = null, autoCprBurstRemaining = 0;
@@ -1043,7 +1078,10 @@ async function resolveExactCoordinates(streetAddress, townName) {
     // Korzystamy z przypisanej gminy/powiatu z profilu. Dzięki temu
     // geokoder nie przenosi miejscowości do sąsiedniego powiatu.
     const administrativeLabel = locationsDatabase[townKey] || profile.countyName;
-    const geocodeTown = `${baseTown}, ${administrativeLabel}`;
+    // Dla Lublina nie powielaj nazwy miasta w zapytaniu geokodera.
+    const geocodeTown = townKey === 'Lublin'
+        ? 'Lublin, województwo lubelskie'
+        : `${baseTown}, ${administrativeLabel}`;
     let cleanedStreet = (streetAddress || "")
         .replace(/^(Przystanek Autobusowy|Kamienica|Blok mieszkalny|Hala Magazynowa|Tartak \/ Skład Drzewny)[,\s-]*/i, '')
         .split('/')[0].trim();
@@ -1432,13 +1470,24 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     });
     document.addEventListener('change', (event) => {
+        if (event.target && event.target.id === 'inp-ev-jrg') {
+            eventJrgManualOverride = !!event.target.value;
+            updateEventJrgRegionDisplay(event.target.value);
+        }
         if (event.target && event.target.id === 'inp-ev-city') {
+            const nextTown = resolveTownKey(event.target.value);
+            if (nextTown && eventJrgLocationKey.split('|')[0] !== getEventJrgLocationKey(nextTown, '').split('|')[0]) eventJrgManualOverride = false;
             if (!syncTownFields(event.target.value)) {
                 const regionField = document.getElementById('inp-ev-region');
                 if (regionField) regionField.value = '';
             }
         }
     });
+    document.addEventListener('blur', (event) => {
+        if (event.target && event.target.id === 'inp-ev-street') {
+            refreshEventJrgForAddress();
+        }
+    }, true);
 
     updateStatusBarUserDisplay();
     ensureMainRadioWindow();
@@ -2384,7 +2433,9 @@ function handleCityInput(input) {
                 const regInp = document.getElementById('inp-ev-region');
                 if(cityInp) cityInp.value = c;
                 if(regInp) regInp.value = locationsDatabase[c];
-                autoSelectJRGByCity(c);
+                eventJrgManualOverride = false;
+                eventJrgLocationKey = '';
+                syncTownFields(c);
                 suggestionsBox.style.display = 'none';
             };
             suggestionsBox.appendChild(div);
@@ -2397,9 +2448,13 @@ function handleCityInput(input) {
 
 function openNewEventModal() {
     activeEditingId = null;
+    eventJrgManualOverride = false;
+    eventJrgLocationKey = '';
     selectedVehicles = [];
     servicesState = { prm: false, police: false };
     updateJrgSelectOptions();
+    const eventJrgSelect = document.getElementById('inp-ev-jrg');
+    if (eventJrgSelect) eventJrgSelect.value = '';
     
     const btnPrm = document.getElementById('btn-service-prm');
     const btnPol = document.getElementById('btn-service-police');
@@ -2474,8 +2529,17 @@ function openEditEventModal(id) {
     if(cityEl) cityEl.value = ev.city;
     if(regEl) regEl.value = ev.region;
     if(streetEl) streetEl.value = ev.street && !ev.street.includes('undefined') ? ev.street : '';
+    // Przy otwarciu istniejącej karty ponownie wylicz rejon z lokalizacji,
+    // zamiast bezkrytycznie ufać staremu zapisowi (np. błędnemu JRG 1).
+    eventJrgManualOverride = false;
+    eventJrgLocationKey = getEventJrgLocationKey(ev.city, ev.street || '');
+    const estimatedJrg = autoSelectJRGByCity(ev.city, ev.street || '');
+    updateEventJrgRegionDisplay(estimatedJrg);
     if(descEl) descEl.value = ev.desc;
     if(countEl) countEl.innerText = "Wybrano pojazdów: " + selectedVehicles.length;
+    // Po pokazaniu karty dociągnij dokładne współrzędne ulicy i skoryguj rejon,
+    // o ile użytkownik nie zdążył ręcznie zmienić JRG.
+    refreshEventJrgForAddress();
 
     const radio = document.querySelector(`input[name="ev-type"][value="${ev.type}"]`);
     if (radio) radio.checked = true;
@@ -2500,25 +2564,48 @@ async function openDispatchModal() {
     const modalDisp = document.getElementById('modal-dispatch');
     
     if(!container) return;
-    const targetCity = cityInput ? cityInput.value.trim() : "";
-    
+    const targetCity = cityInput ? cityInput.value.trim() : '';
+    const streetInput = document.getElementById('inp-ev-street');
+    const targetStreet = streetInput ? streetInput.value.trim() : '';
+    const exactCoords = targetCity ? await resolveExactCoordinates(targetStreet, targetCity) : null;
+    const townKey = resolveTownKey(targetCity);
+    const townCoords = townKey ? gpsCoords[townKey] : null;
+    const targetLat = exactCoords ? exactCoords.lat : (townCoords ? townCoords[0] : null);
+    const targetLng = exactCoords ? exactCoords.lng : (townCoords ? townCoords[1] : null);
+    const assignedJrg = targetCity
+        ? (eventJrgManualOverride && document.getElementById('inp-ev-jrg')?.value
+            ? document.getElementById('inp-ev-jrg').value
+            : autoSelectJRGByCity(targetCity, targetStreet, exactCoords?.lat ?? null, exactCoords?.lng ?? null))
+        : '';
+    updateEventJrgRegionDisplay(assignedJrg);
+
     if(infoBar) {
-        infoBar.innerHTML = targetCity ? `📍 Najbliższe SiS (wg odległości geograficznej) dla: <span style="color:#b30000;">${targetCity}</span>` : `⚠️ Brak miejscowości`;
+        infoBar.innerHTML = targetCity
+            ? `📍 Najbliższe zastępy PSP i OSP dla: <span style="color:#b30000;">${targetCity}${targetStreet ? ', ' + targetStreet : ''}</span>${assignedJrg ? `<br>🏢 Rejon zdarzenia: <b>${assignedJrg}</b>` : '<br>⚠️ Nie ustalono rejonu JRG — sprawdź adres.'}`
+            : `⚠️ Wpisz miejscowość zdarzenia, aby ustalić najbliższe zastępy PSP i OSP.`;
     }
 
     if(modalDisp) modalDisp.style.display = 'flex';
 
     const allUnits = [...unitsPSP, ...unitsOSP].filter(u => u.vehicles.length > 0);
-    const unitsWithProximity = allUnits.map(u => ({ ...u, ...getUnitProximity(u.name, targetCity) }));
+    const unitsWithProximity = allUnits.map(u => ({ ...u, ...getUnitProximity(u.name, targetCity, targetLat, targetLng) }));
     unitsWithProximity.sort((a, b) => a.sec - b.sec);
+    const closestAvailableByType = { PSP: null, OSP: null };
+    for (const unit of unitsWithProximity) {
+        const isPSPUnit = /JRG|KP PSP|KM PSP/i.test(unit.name);
+        const type = isPSPUnit ? 'PSP' : 'OSP';
+        const hasFreeVehicle = unit.vehicles.some(v => !isVehicleInCombatAction(v.id) || selectedVehicles.some(sv => sv.id === v.id));
+        if (!closestAvailableByType[type] && hasFreeVehicle && unit.hasLocation) closestAvailableByType[type] = unit.name;
+    }
 
     container.innerHTML = '';
 
     unitsWithProximity.forEach((u, index) => {
-        const isClosest = index === 0 && targetCity !== "";
-        const exactAddr = unitExactLocations[u.name]?.address || "";
+        const exactAddr = unitExactLocations[u.name]?.address || '';
         const cleanUnitName = u.name.replace(/^\.+/, '').trim();
-        const isPSP = cleanUnitName.includes("JRG") || cleanUnitName.includes("KP PSP") || cleanUnitName.includes("KM PSP");
+        const isPSP = /JRG|KP PSP|KM PSP/i.test(cleanUnitName);
+        const isClosest = targetCity !== '' && closestAvailableByType[isPSP ? 'PSP' : 'OSP'] === u.name;
+        const closestLabel = isClosest ? (isPSP ? '⭐ NAJBLIŻSZA JRG' : '⭐ NAJBLIŻSZA OSP') : '';
         const isKSRG = cleanUnitName.toUpperCase().includes("KSRG");
         const prepRange = isPSP ? "Wyjazd: 1-10s" : (isKSRG ? "Wyjazd: 30-60s" : "Wyjazd: 30-90s");
         const groupDiv = document.createElement('div');
@@ -2526,8 +2613,8 @@ async function openDispatchModal() {
 
         groupDiv.innerHTML = `
             <div class="dispatch-unit-header ${isClosest ? 'closest' : ''}">
-                <span>${index + 1}. ${u.name} <small style="font-weight:normal; color:#333;">(${exactAddr})</small> ${isClosest ? '⭐' : ''}</span>
-                <span>${u.km} | Szac. dojazd: ~${formatMMSS(u.sec)} (${prepRange})</span>
+                <span>${index + 1}. ${u.name} <small style="font-weight:normal; color:#333;">${exactAddr ? '(' + exactAddr + ')' : ''}</small> ${closestLabel}</span>
+                <span>${u.km}${u.hasLocation ? ' | odległość geograficzna' : ''} (${prepRange})</span>
             </div>
             ${u.vehicles.map(v => {
                 const pzrEv = getActivePzrForVehicle(v.id);
@@ -2870,7 +2957,8 @@ function saveEvent() {
     if (cityInput) cityInput.value = city;
     // Ustal rejon ponownie w chwili zapisu, aby ręczne wpisanie miejscowości
     // bez kliknięcia podpowiedzi nie zostawiało domyślnej JRG 1 Lublin.
-    const assignedJrg = autoSelectJRGByCity(city);
+    const selectedJrgNow = document.getElementById('inp-ev-jrg')?.value || '';
+    const assignedJrg = (eventJrgManualOverride && selectedJrgNow) ? selectedJrgNow : autoSelectJRGByCity(city);
     const regionField = document.getElementById('inp-ev-region');
     if (regionField) regionField.value = locationsDatabase[city] || '';
 
@@ -2890,9 +2978,11 @@ function saveEvent() {
     (async () => {
         // Pobierz dokładne współrzędne adresu przed obliczaniem tras zastępów.
         const eventCoords = await resolveExactCoordinates(streetVal, city);
-        const finalAssignedJrg = eventCoords
-            ? (autoSelectJRGByCity(city, streetVal, eventCoords.lat, eventCoords.lng) || assignedJrg)
-            : assignedJrg;
+        const finalAssignedJrg = (eventJrgManualOverride && selectedJrgNow)
+            ? selectedJrgNow
+            : (eventCoords
+                ? (autoSelectJRGByCity(city, streetVal, eventCoords.lat, eventCoords.lng) || assignedJrg)
+                : assignedJrg);
         updateEventJrgRegionDisplay(finalAssignedJrg);
 
         for (const sv of selectedVehicles) {
@@ -2929,8 +3019,6 @@ function saveEvent() {
     ? [eventCoords.lat, eventCoords.lng]
     : (gpsCoords[city] || COUNTY_PROFILES[currentCountyId].mapCenter);
             const calcDuration = calculateActionDurationSeconds(descVal, subtypeVal, typeVal);
-            const defJrg = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].jrgList[0] : "JRG Nr 1 w Lublinie";
-
             const newEv = {
                 id: events.length + 1,
                 time: timeInput && timeInput.value ? timeInput.value : new Date().toLocaleTimeString(),
@@ -2940,7 +3028,7 @@ function saveEvent() {
                 lat: fallback[0], lng: fallback[1],
                 desc: descVal, type: typeVal, subtype: subtypeVal,
                 remainingSeconds: calcDuration, firstArrived: false, radioReported: false, radioLogs: [],
-                jrg: finalAssignedJrg || (jrgInput ? jrgInput.value : defJrg),
+                jrg: finalAssignedJrg || (jrgInput ? jrgInput.value : ''),
                 services: { ...servicesState },
                 vehicles: [...selectedVehicles],
                 status: 'ACTIVE'
