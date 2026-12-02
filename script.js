@@ -381,11 +381,36 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
     };
 }
 
+function getTownBaseName(townKey) {
+    return String(townKey || '').replace(/\s+\(gm\. [^)]+\)$/i, '').trim();
+}
+
+function resolveTownKey(cityName) {
+    const value = String(cityName || '').trim();
+    if (!value) return null;
+    const keys = Object.keys(locationsDatabase || {});
+    const exact = keys.find(k => k.toLocaleLowerCase('pl-PL') === value.toLocaleLowerCase('pl-PL'));
+    if (exact) return exact;
+    const matches = keys.filter(k => getTownBaseName(k).toLocaleLowerCase('pl-PL') === value.toLocaleLowerCase('pl-PL'));
+    return matches.length === 1 ? matches[0] : null;
+}
+
+function syncTownFields(cityName) {
+    const townKey = resolveTownKey(cityName);
+    if (!townKey) return false;
+    const cityInput = document.getElementById('inp-ev-city');
+    const regionInput = document.getElementById('inp-ev-region');
+    if (cityInput) cityInput.value = townKey;
+    if (regionInput) regionInput.value = locationsDatabase[townKey] || '';
+    autoSelectJRGByCity(townKey);
+    return true;
+}
+
 async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng = null) {
     const firstUnitKey = Object.keys(unitExactLocations)[0];
     const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
-    const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
+    const targetTown = resolveTownKey(city) || defaultTown;
     const hasTargetCoords = targetLat !== null && targetLat !== undefined &&
         targetLng !== null && targetLng !== undefined &&
         Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLng));
@@ -410,7 +435,7 @@ function getUnitProximity(unitName, city) {
     const firstUnitKey = Object.keys(unitExactLocations)[0];
     const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
-    const targetTown = Object.keys(gpsCoords).find(c => c.toLowerCase() === (city || "").trim().toLowerCase()) || defaultTown;
+    const targetTown = resolveTownKey(city) || defaultTown;
     const tCoords = gpsCoords[targetTown] || COUNTY_PROFILES[currentCountyId].mapCenter;
 
     const dist = unitLoc ? haversineKm(unitLoc.lat, unitLoc.lng, tCoords[0], tCoords[1]) * 1.15 : 2.5;
@@ -1246,6 +1271,25 @@ window.addEventListener('DOMContentLoaded', () => {
     } catch (e) {}
 
     applyCountyProfile(startupCountyId);
+
+    // Obsługa podpowiedzi miejscowości była zdefiniowana, ale nie była
+    // podłączona do pola formularza. Delegacja działa także po odtworzeniu modala.
+    document.addEventListener('input', (event) => {
+        if (event.target && event.target.id === 'inp-ev-city') {
+            handleCityInput(event.target);
+            const resolved = resolveTownKey(event.target.value);
+            if (resolved) syncTownFields(resolved);
+        }
+    });
+    document.addEventListener('change', (event) => {
+        if (event.target && event.target.id === 'inp-ev-city') {
+            if (!syncTownFields(event.target.value)) {
+                const regionField = document.getElementById('inp-ev-region');
+                if (regionField) regionField.value = '';
+            }
+        }
+    });
+
     updateStatusBarUserDisplay();
     ensureMainRadioWindow();
     ensureVersionBadgeInStatusBar();
@@ -2583,21 +2627,25 @@ function saveEvent() {
     let city = cityInput ? cityInput.value.trim() : "";
     if (!city) { alert('Proszę podać miejscowość!'); return; }
 
-    // Normalizuj wielkość liter i blokuj niejednoznaczną nazwę bez wskazania gminy.
-    const townKeys = Object.keys(locationsDatabase);
-    const exactTownKey = townKeys.find(t => t.toLocaleLowerCase('pl-PL') === city.toLocaleLowerCase('pl-PL'));
-    if (exactTownKey) {
-        city = exactTownKey;
-        if (cityInput) cityInput.value = city;
-    } else {
+    // Miejscowość musi pochodzić z aktywnego profilu. Nie pozwalamy użyć
+    // przypadkowej nazwy ani podstawiać współrzędnych miejscowości domyślnej.
+    const exactTownKey = resolveTownKey(city);
+    if (!exactTownKey) {
+        const townKeys = Object.keys(locationsDatabase);
         const sameNameOptions = townKeys.filter(t =>
-            t.replace(/\s+\(gm\..+\)$/i, '').toLocaleLowerCase('pl-PL') === city.toLocaleLowerCase('pl-PL')
+            getTownBaseName(t).toLocaleLowerCase('pl-PL') === city.toLocaleLowerCase('pl-PL')
         );
         if (sameNameOptions.length > 1) {
             alert(`Miejscowość „${city}” występuje w kilku gminach. Wybierz właściwą pozycję z podpowiedzi: ${sameNameOptions.join(' / ')}.`);
-            return;
+        } else {
+            alert(`Nie znaleziono miejscowości „${city}” w aktywnym profilu. Wybierz miejscowość z podpowiedzi.`);
         }
+        return;
     }
+    city = exactTownKey;
+    if (cityInput) cityInput.value = city;
+    const regionField = document.getElementById('inp-ev-region');
+    if (regionField) regionField.value = locationsDatabase[city] || '';
 
     const typeChecked = document.querySelector('input[name="ev-type"]:checked');
     const typeVal = typeChecked ? typeChecked.value : 'P';
