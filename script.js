@@ -469,36 +469,54 @@ function calculateActionDurationSeconds(desc, subtype, type) {
     return Math.floor(Math.random() * 121) + 150;
 }
 
-function autoSelectJRGByCity(cityName, streetName = '') {
+function autoSelectJRGByCity(cityName, streetName = '', targetLat = null, targetLng = null) {
     const profile = COUNTY_PROFILES[currentCountyId];
     if (!profile || !Array.isArray(profile.jrgList) || profile.jrgList.length === 0) return '';
 
     const townKey = resolveTownKey(cityName) || String(cityName || '').trim();
-    const admin = String(locationsDatabase[townKey] || '').toLocaleLowerCase('pl-PL');
-    const town = String(townKey).toLocaleLowerCase('pl-PL');
     const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pl-PL');
-    const adminN = normalize(admin);
-    const townN = normalize(town);
-    let selected = '';
 
-    // Rejony wskazane w profilu powiatu – nie zależą od kolejności listy JRG.
-    if (adminN.includes('gm. belzyce') || townN === 'belzyce') {
-        selected = profile.jrgList.find(name => normalize(name).includes('belzyce')) || '';
-    } else if (adminN.includes('gm. bychawa') || townN === 'bychawa') {
-        selected = profile.jrgList.find(name => normalize(name).includes('bychawa')) || '';
+    // Najpierw użyj dokładnych współrzędnych adresu zdarzenia, jeśli zostały już ustalone.
+    // W przeciwnym razie użyj środka miejscowości z bazy profilu.
+    let targetLatNum = Number(targetLat);
+    let targetLngNum = Number(targetLng);
+    if (!Number.isFinite(targetLatNum) || !Number.isFinite(targetLngNum)) {
+        const target = profile.gpsCoords?.[townKey] || gpsCoords[townKey];
+        if (target && Number.isFinite(Number(target[0])) && Number.isFinite(Number(target[1]))) {
+            targetLatNum = Number(target[0]);
+            targetLngNum = Number(target[1]);
+        }
     }
 
-    // Pozostałe miejscowości: najbliższa JRG według współrzędnych stacji i miejscowości.
-    if (!selected) {
-        const target = profile.gpsCoords?.[townKey] || gpsCoords[townKey];
-        let bestDistance = Infinity;
-        if (target && Number.isFinite(Number(target[0])) && Number.isFinite(Number(target[1]))) {
+    let selected = '';
+    let bestDistance = Infinity;
+    if (Number.isFinite(targetLatNum) && Number.isFinite(targetLngNum)) {
+        for (const jrgName of profile.jrgList) {
+            const station = profile.unitExactLocations?.[jrgName] || unitExactLocations[jrgName];
+            if (!station) continue;
+            const stationLat = Number(station.lat);
+            const stationLng = Number(station.lng);
+            if (!Number.isFinite(stationLat) || !Number.isFinite(stationLng)) continue;
+
+            const distance = haversineKm(targetLatNum, targetLngNum, stationLat, stationLng);
+            if (Number.isFinite(distance) && distance < bestDistance) {
+                bestDistance = distance;
+                selected = jrgName;
+            }
+        }
+    }
+
+    // Gdy brak współrzędnych miejscowości, nie przypisuj automatycznie JRG 1.
+    // Wykorzystaj środek profilu i nadal wybierz najbliższą stację.
+    if (!selected && Array.isArray(profile.mapCenter)) {
+        const [centerLat, centerLng] = profile.mapCenter.map(Number);
+        if (Number.isFinite(centerLat) && Number.isFinite(centerLng)) {
             for (const jrgName of profile.jrgList) {
                 const station = profile.unitExactLocations?.[jrgName] || unitExactLocations[jrgName];
                 if (!station) continue;
-                const lat = Number(station.lat), lng = Number(station.lng);
-                if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-                const distance = haversineKm(lat, lng, Number(target[0]), Number(target[1]));
+                const stationLat = Number(station.lat), stationLng = Number(station.lng);
+                if (!Number.isFinite(stationLat) || !Number.isFinite(stationLng)) continue;
+                const distance = haversineKm(centerLat, centerLng, stationLat, stationLng);
                 if (Number.isFinite(distance) && distance < bestDistance) {
                     bestDistance = distance;
                     selected = jrgName;
@@ -507,10 +525,8 @@ function autoSelectJRGByCity(cityName, streetName = '') {
         }
     }
 
-    // Ostatnia deska ratunku: nie wpisuj domyślnej JRG 1, jeśli brak danych.
-    if (!selected) selected = profile.jrgList.find(name => /bełżyce/i.test(name)) || profile.jrgList[0];
     const select = document.getElementById('inp-ev-jrg');
-    if (select) {
+    if (select && selected) {
         if (![...select.options].some(option => option.value === selected)) updateJrgSelectOptions();
         select.value = selected;
     }
@@ -936,9 +952,65 @@ function updateMainRadioChat() {
     }
 }
 
+function normalizeRadioText(value) {
+    return String(value || '').toLocaleLowerCase('pl-PL')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function findExplicitlyCalledOspUnit(message) {
+    const q = normalizeRadioText(message);
+    if (!q || !Array.isArray(unitsOSP)) return null;
+    // Dopasowanie po pełnej nazwie jednostki oraz po nazwie miejscowości,
+    // np. "OSP Krasienin" do profilu ".OSP KSRG Krasienin".
+    const candidates = unitsOSP.map(unit => {
+        const full = normalizeRadioText(unit.name);
+        const shortName = normalizeRadioText(unit.name.replace(/^\.\s*OSP\s*(KSRG\s*)?/i, ''));
+        const tokens = shortName.split(' ').filter(t => t.length >= 4);
+        const matched = (full && q.includes(full)) || (shortName && q.includes(shortName)) ||
+            (tokens.length && tokens.every(t => q.includes(t)) && /\bosp\b/i.test(message));
+        return matched ? { unit, score: Math.max(full.length, shortName.length) } : null;
+    }).filter(Boolean).sort((a,b) => b.score-a.score);
+    return candidates[0]?.unit || null;
+}
+
+async function answerMainRadioOspCall(message, unit) {
+    if (!unit) return;
+    const vehicles = Array.isArray(unit.vehicles) ? unit.vehicles : [];
+    if (!vehicles.length) return;
+    const normalizedMessage = normalizeRadioText(message);
+    const calledVehicle = vehicles.find(v => v.id && normalizedMessage.includes(normalizeRadioText(v.id)));
+    const vehicle = calledVehicle || vehicles[0];
+    const activeAssignments = (Array.isArray(events) ? events : []).flatMap(ev =>
+        (Array.isArray(ev.vehicles) ? ev.vehicles : [])
+            .filter(v => normalizeRadioText(v.unitName) === normalizeRadioText(unit.name))
+            .map(v => `Zdarzenie ${ev.id}, ${getSafePlace(ev)}, status ${v.phase || 'nieustalony'}, pojazd ${v.id}`)
+    );
+    const isDispatch = /zadyspon|dysponuj|wyjazd|udac sie|uda[cć] sie|alarmowac|alarmujcie|do zdarzenia|wyjezdzaj/.test(normalizedMessage);
+    const context = `Wywołana jednostka: ${unit.name}. Wywołany zastęp: ${vehicle.id} – ${vehicle.name}. Obsada nominalna: ${vehicle.obsada ?? 'nieznana'}.
+Aktualne przypisania: ${activeAssignments.join('; ') || 'Brak aktywnego przypisania w zdarzeniach.'}
+Komunikat dyspozytora: ${message}`;
+    const system = `Jesteś radiotelefonistą/dowódcą zastępu OSP w realistycznym symulatorze SKKM PSP. Odpowiadasz WYŁĄCZNIE jako jednostka ${unit.name}, zastęp ${vehicle.id}. Prowadź krótką, naturalną polską korespondencję radiową. Rozpoznaj, czy dyspozytor tylko wywołuje jednostkę, pyta o gotowość, czy ją dysponuje. Na samo wywołanie odpowiedz zgłoszeniem się: "${currentCountyCallsign}, tu ${vehicle.id}, zgłaszam się, odbiór". Na polecenie dysponowania potwierdź przyjęcie i alarmowanie/przygotowanie zastępu; nie twierdź, że wyjechał ani dojechał, jeśli stan symulatora tego nie potwierdza. Jeśli pytanie dotyczy stanu, liczby ratowników lub dostępności, korzystaj wyłącznie z podanych danych; gdy brak danych, powiedz to wprost. Nie wymyślaj wyjazdu, czasu, obsady ani statusu. Odpowiedź zacznij od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru." Nie dodawaj narracji ani didaskaliów.`;
+    let reply = '';
+    try {
+        reply = String(await callUniversalAI(system, context, false) || '').replace(/^['"“”]+|['"“”]+$/g, '').trim();
+    } catch (e) {}
+    if (!reply) {
+        reply = isDispatch
+            ? `${currentCountyCallsign}, tu ${vehicle.id}. Przyjąłem dysponowanie, alarmujemy obsadę i przygotowujemy zastęp do wyjazdu. O gotowości i wyjeździe zameldujemy. Bez odbioru.`
+            : `${currentCountyCallsign}, tu ${vehicle.id}. Zgłaszam się, OSP ${unit.name.replace(/^\.\s*OSP\s*(KSRG\s*)?/i, '')} na nasłuchu. Proszę nadawać. Bez odbioru.`;
+    }
+    if (!reply.toLocaleLowerCase('pl-PL').includes(normalizeRadioText(vehicle.id))) reply = `${currentCountyCallsign}, tu ${vehicle.id}. ${reply}`;
+    if (!/bez odbioru\.?$/i.test(reply)) reply += ' Bez odbioru.';
+    reply = reply.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    logToMainRadio(`${vehicle.id} (${unit.name}) ➔ ${currentCountyCallsign}`, reply, '#ffcc00', true);
+}
+
 function sendMainRadioDispatchMsg(text) {
     if (!text) return;
     logToMainRadio(`${currentCountyCallsign} ➔ WSZYSCY`, text, '#00ffff', true);
+    const calledUnit = findExplicitlyCalledOspUnit(text);
+    if (calledUnit) answerMainRadioOspCall(text, calledUnit);
 }
 
 function sendMainRadioCustom() {
@@ -2065,9 +2137,10 @@ async function simulateIncomingCPR() {
     };
 
     resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
-        if (coords && currentCPRData && currentCPRData.id === newCprId) { 
-            currentCPRData.lat = coords.lat; 
-            currentCPRData.lng = coords.lng; 
+        if (coords && currentCPRData && currentCPRData.id === newCprId) {
+            currentCPRData.lat = coords.lat;
+            currentCPRData.lng = coords.lng;
+            currentCPRData.jrg = autoSelectJRGByCity(randomTown, verifiedStreetAddress, coords.lat, coords.lng) || currentCPRData.jrg;
         }
     });
 
@@ -2800,6 +2873,9 @@ function saveEvent() {
     (async () => {
         // Pobierz dokładne współrzędne adresu przed obliczaniem tras zastępów.
         const eventCoords = await resolveExactCoordinates(streetVal, city);
+        const finalAssignedJrg = eventCoords
+            ? (autoSelectJRGByCity(city, streetVal, eventCoords.lat, eventCoords.lng) || assignedJrg)
+            : assignedJrg;
 
         for (const sv of selectedVehicles) {
             if (!sv.phase) {
@@ -2846,7 +2922,7 @@ function saveEvent() {
                 lat: fallback[0], lng: fallback[1],
                 desc: descVal, type: typeVal, subtype: subtypeVal,
                 remainingSeconds: calcDuration, firstArrived: false, radioReported: false, radioLogs: [],
-                jrg: assignedJrg || (jrgInput ? jrgInput.value : defJrg),
+                jrg: finalAssignedJrg || (jrgInput ? jrgInput.value : defJrg),
                 services: { ...servicesState },
                 vehicles: [...selectedVehicles],
                 status: 'ACTIVE'
@@ -2859,7 +2935,7 @@ function saveEvent() {
             if (ev) {
                ev.city = city;
                ev.region = locationsDatabase[city] || ev.region || '';
-               ev.jrg = assignedJrg || (jrgInput ? jrgInput.value : ev.jrg);
+               ev.jrg = finalAssignedJrg || (jrgInput ? jrgInput.value : ev.jrg);
                ev.street = streetVal;
 
 if (eventCoords) {
