@@ -628,7 +628,7 @@ function updateSubtypes(type) {
 let events = [], activeEditingId = null, selectedEvIdForRadio = null, selectedVehicles = [];
 let servicesState = { prm: false, police: false }, currentCPRData = null, cprCounter = 101;
 let openRadioWindows = {}, mainRadioLogs = [], mainRadioModalEl = null;
-let simSpeed = 1, simIntervalId = null, autoCprTimeoutId = null;
+let simSpeed = 1, simIntervalId = null, autoCprTimeoutId = null, autoCprBurstRemaining = 0;
 let shiftStats = { cprTotalGenerated: 0, cprAccepted: 0, cprRefused: 0, refusalReasons: {} };
 
 function saveSimulationState() {
@@ -906,19 +906,19 @@ async function resolveExactCoordinates(streetAddress, townName) {
     const profile = COUNTY_PROFILES[currentCountyId];
     if (!profile) return null;
     const cleanTown = (townName || profile.defaultTown).trim();
-    // Dla nazw powtórzonych szukamy z dopiskiem gminy, aby geokoder
-    // nie wskazał miejscowości o tej samej nazwie w sąsiedniej gminie.
-    const disambiguatedTown = cleanTown.match(/^(.*?)\s+\((gm\..+)\)$/i);
-    const geocodeTown = disambiguatedTown
-        ? `${disambiguatedTown[1]}, ${disambiguatedTown[2]}, ${profile.countyName}`
-        : cleanTown;
+    const townKey = resolveTownKey(cleanTown) || cleanTown;
+    const baseTown = getTownBaseName(townKey);
+    // Korzystamy z przypisanej gminy/powiatu z profilu. Dzięki temu
+    // geokoder nie przenosi miejscowości do sąsiedniego powiatu.
+    const administrativeLabel = locationsDatabase[townKey] || profile.countyName;
+    const geocodeTown = `${baseTown}, ${administrativeLabel}`;
     let cleanedStreet = (streetAddress || "")
         .replace(/^(Przystanek Autobusowy|Kamienica|Blok mieszkalny|Hala Magazynowa|Tartak \/ Skład Drzewny)[,\s-]*/i, '')
         .split('/')[0].trim();
 
     const fullQuery = cleanedStreet
-        ? `${cleanedStreet}, ${geocodeTown}, ${profile.voivodeship}, Polska`
-        : `${geocodeTown}, ${profile.voivodeship}, Polska`;
+        ? `${cleanedStreet}, ${geocodeTown}, Polska`
+        : `${geocodeTown}, Polska`;
 
     try {
         const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine=${encodeURIComponent(fullQuery)}&countryCode=POL&searchExtent=${profile.bbox}&maxLocations=1`;
@@ -927,21 +927,39 @@ async function resolveExactCoordinates(streetAddress, townName) {
             const data = await res.json();
             if (data.candidates && data.candidates.length > 0) {
                 const loc = data.candidates[0].location;
-                if (loc && loc.y && loc.x) return { lat: parseFloat(loc.y), lng: parseFloat(loc.x) };
+                if (loc && Number.isFinite(Number(loc.y)) && Number.isFinite(Number(loc.x))) {
+                    const lat = Number(loc.y), lng = Number(loc.x);
+                    // Odrzucamy wynik spoza obszaru profilu; fallback użyje
+                    // współrzędnych konkretnej miejscowości z profiles.js.
+                    const [west, south, east, north] = profile.bbox.split(',').map(Number);
+                    if (lng >= west && lng <= east && lat >= south && lat <= north) {
+                        return { lat, lng };
+                    }
+                }
             }
         }
     } catch (e) {}
 
     try {
         const streetNoPrefix = cleanedStreet.replace(/\b(ul\.|ulica|al\.|aleja|pl\.|plac)\s*/gi, '').trim();
-        const center = profile.mapCenter;
-        const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(streetNoPrefix + ' ' + geocodeTown)}&lat=${center[0]}&lon=${center[1]}&limit=1`;
+        const center = gpsCoords[townKey] || profile.mapCenter;
+        const photonQuery = streetNoPrefix
+            ? `${streetNoPrefix}, ${geocodeTown}, Polska`
+            : `${geocodeTown}, Polska`;
+        const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(photonQuery)}&lat=${center[0]}&lon=${center[1]}&limit=1`;
         const res = await fetch(photonUrl);
         if (res.ok) {
             const data = await res.json();
             if (data.features && data.features.length > 0) {
                 const coords = data.features[0].geometry?.coordinates;
-                if (coords && coords.length === 2) return { lat: parseFloat(coords[1]), lng: parseFloat(coords[0]) };
+                if (coords && coords.length === 2) {
+                    const lng = Number(coords[0]), lat = Number(coords[1]);
+                    const [west, south, east, north] = profile.bbox.split(',').map(Number);
+                    if (Number.isFinite(lat) && Number.isFinite(lng) &&
+                        lng >= west && lng <= east && lat >= south && lat <= north) {
+                        return { lat, lng };
+                    }
+                }
             }
         }
     } catch (e) {}
@@ -2614,20 +2632,42 @@ function startSimulationLoop() {
     simIntervalId = setInterval(runSimulationTick, intervalMs);
 }
 
-function scheduleNextAutoCPR() {
+function scheduleNextAutoCPR(isBurstEvent = false) {
     if (autoCprTimeoutId) clearTimeout(autoCprTimeoutId);
-    const baseRandomTime = Math.floor(Math.random() * (90000 - 45000 + 1)) + 45000;
-    const scaledTime = Math.max(8000, Math.round(baseRandomTime / simSpeed));
+
+    // Normalnie zgłoszenie co 4–7 minut. Sporadycznie po zgłoszeniu
+    // może wejść krótka seria: łącznie maksymalnie 2–3 zgłoszenia.
+    const normalDelay = Math.floor(Math.random() * (7 * 60 * 1000 - 4 * 60 * 1000 + 1)) + 4 * 60 * 1000;
+    const burstDelay = Math.floor(Math.random() * (30 - 15 + 1)) + 15;
+    const delayMs = isBurstEvent
+        ? Math.max(8000, Math.round(burstDelay * 1000 / simSpeed))
+        : Math.max(8000, Math.round(normalDelay / simSpeed));
 
     autoCprTimeoutId = setTimeout(() => {
         const cprModal = document.getElementById('cpr-modal');
         const launcherModal = document.getElementById('modal-launcher');
         const isLauncherOpen = launcherModal && launcherModal.style.display === 'flex';
-        if (!isLauncherOpen && (!cprModal || cprModal.style.display !== 'flex')) {
-            simulateIncomingCPR();
+        const isCprOpen = cprModal && cprModal.style.display === 'flex';
+
+        // Nie nadpisujemy aktywnej formatki CPR. Czekamy krótko i próbujemy ponownie.
+        if (isLauncherOpen || isCprOpen) {
+            scheduleNextAutoCPR(autoCprBurstRemaining > 0);
+            return;
         }
-        scheduleNextAutoCPR();
-    }, scaledTime);
+
+        simulateIncomingCPR();
+
+        if (autoCprBurstRemaining > 0) {
+            autoCprBurstRemaining--;
+            scheduleNextAutoCPR(true);
+        } else {
+            // Około 1 na 6 zwykłych zgłoszeń rozpoczyna serię z 1–2 dodatkowymi.
+            autoCprBurstRemaining = Math.random() < 0.16
+                ? (Math.random() < 0.5 ? 1 : 2)
+                : 0;
+            scheduleNextAutoCPR(autoCprBurstRemaining > 0);
+        }
+    }, delayMs);
 }
 
 startSimulationLoop();
