@@ -46,8 +46,8 @@ async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
                         { role: 'system', content: systemPrompt },
                         { role: 'user', content: userPrompt }
                     ],
-                    temperature: 0.65,
-                    max_tokens: jsonMode ? 220 : 260,
+                    temperature: 0.45,
+                    max_tokens: jsonMode ? 260 : 360,
                     jsonMode: jsonMode
                 })
             });
@@ -66,7 +66,7 @@ async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            const url = `https://text.pollinations.ai/${encodeURIComponent(combinedPrompt)}?model=openai&temperature=0.65`;
+            const url = `https://text.pollinations.ai/${encodeURIComponent(combinedPrompt)}?model=openai&temperature=0.45`;
             const response = await fetch(url, { method: 'GET', signal: controller.signal, cache: 'no-store' });
             if (response.ok) {
                 const content = (await response.text()).trim();
@@ -406,7 +406,8 @@ function syncTownFields(cityName) {
     const regionInput = document.getElementById('inp-ev-region');
     if (cityInput) cityInput.value = townKey;
     if (regionInput) regionInput.value = locationsDatabase[townKey] || '';
-    autoSelectJRGByCity(townKey);
+    const assigned = autoSelectJRGByCity(townKey);
+    updateEventJrgRegionDisplay(assigned);
     return true;
 }
 
@@ -531,6 +532,18 @@ function autoSelectJRGByCity(cityName, streetName = '', targetLat = null, target
         select.value = selected;
     }
     return selected;
+}
+
+// Widoczna informacja o JRG przypisanej do lokalizacji zdarzenia.
+// To wskazanie najbliższej stacji według współrzędnych, a nie deklaracja
+// oficjalnych granic rejonów operacyjnych.
+function updateEventJrgRegionDisplay(jrgName = null) {
+    const output = document.getElementById('lbl-event-jrg-region');
+    const select = document.getElementById('inp-ev-jrg');
+    const name = jrgName !== null ? jrgName : (select ? select.value : '');
+    if (output) output.textContent = name
+        ? `Rejon przypisany do zdarzenia: ${name}`
+        : 'Rejon JRG zostanie ustalony po wybraniu miejscowości.';
 }
 
 const subtypesData = {
@@ -987,13 +1000,14 @@ async function answerMainRadioOspCall(message, unit) {
             .map(v => `Zdarzenie ${ev.id}, ${getSafePlace(ev)}, status ${v.phase || 'nieustalony'}, pojazd ${v.id}`)
     );
     const isDispatch = /zadyspon|dysponuj|wyjazd|udac sie|uda[cć] sie|alarmowac|alarmujcie|do zdarzenia|wyjezdzaj/.test(normalizedMessage);
-    const context = `Wywołana jednostka: ${unit.name}. Wywołany zastęp: ${vehicle.id} – ${vehicle.name}. Obsada nominalna: ${vehicle.obsada ?? 'nieznana'}.
-Aktualne przypisania: ${activeAssignments.join('; ') || 'Brak aktywnego przypisania w zdarzeniach.'}
-Komunikat dyspozytora: ${message}`;
-    const system = `Jesteś radiotelefonistą/dowódcą zastępu OSP w realistycznym symulatorze SKKM PSP. Odpowiadasz WYŁĄCZNIE jako jednostka ${unit.name}, zastęp ${vehicle.id}. Prowadź krótką, naturalną polską korespondencję radiową. Rozpoznaj, czy dyspozytor tylko wywołuje jednostkę, pyta o gotowość, czy ją dysponuje. Na samo wywołanie odpowiedz zgłoszeniem się: "${currentCountyCallsign}, tu ${vehicle.id}, zgłaszam się, odbiór". Na polecenie dysponowania potwierdź przyjęcie i alarmowanie/przygotowanie zastępu; nie twierdź, że wyjechał ani dojechał, jeśli stan symulatora tego nie potwierdza. Jeśli pytanie dotyczy stanu, liczby ratowników lub dostępności, korzystaj wyłącznie z podanych danych; gdy brak danych, powiedz to wprost. Nie wymyślaj wyjazdu, czasu, obsady ani statusu. Odpowiedź zacznij od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru." Nie dodawaj narracji ani didaskaliów.`;
+    const recentMainHistory = mainRadioLogs.slice(-8).map(line => String(line).replace(/<br\s*\/?\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).join('\n').slice(-1400);
+    const vehicleStatus = activeAssignments.filter(x => x.includes(vehicle.id)).join('; ') || 'Brak aktywnego przypisania dla tego pojazdu.';
+    const context = `Jednostka wywołana: ${unit.name}. Zastęp: ${vehicle.id} – ${vehicle.name}. Nominalna obsada: ${vehicle.obsada ?? 'nieznana'}. Status/przypisanie tego pojazdu: ${vehicleStatus}.\nPozostałe aktywne przypisania jednostki: ${activeAssignments.join('; ') || 'Brak.'}\nOstatnia korespondencja kanału: ${recentMainHistory || 'Brak wcześniejszej korespondencji.'}\nNowy komunikat dyspozytora: ${message}`;
+    const system = `Jesteś dowódcą/radiotelefonistą jednostki OSP ${unit.name}, obsługujesz zastęp ${vehicle.id} w realistycznym symulatorze SKKM PSP. Odpowiadasz wyłącznie w imieniu tej jednostki. Rozpoznaj intencję: samo wywołanie (zgłoś się), pytanie o gotowość, dysponowanie, pytanie o status lub polecenie. Na samo wywołanie zgłoś się krótko. Na dysponowanie potwierdź odbiór i rozpoczęcie alarmowania/przygotowania; nie meldować wyjazdu, dopóki symulator nie potwierdzi statusu TRAVEL. Nie meldować dojazdu bez statusu ONSITE. Jeśli pojazd ma aktywne przypisanie, nie udawaj, że jest wolny. O obsadzie, dostępności i statusie mów tylko na podstawie podanych danych; brak danych oznacza brak potwierdzenia. Odpowiadaj naturalnie po polsku, maksymalnie 1-3 zdania, bez narracji i didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru."`;
     let reply = '';
     try {
-        reply = String(await callUniversalAI(system, context, false) || '').replace(/^['"“”]+|['"“”]+$/g, '').trim();
+        reply = String(await callUniversalAI(system, context, false) || '').replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').replace(/\s+/g, ' ').trim();
+        if (reply.length > 420) reply = reply.slice(0, 417).trim() + '...';
     } catch (e) {}
     if (!reply) {
         reply = isDispatch
@@ -2003,23 +2017,24 @@ async function sendRadioReplyDynamic(evId, text) {
     const vehiclesContext = vehicles.map(v => `${v.id} – ${v.unitName || 'jednostka'} – ${v.name || 'pojazd'} – ${v.phase || 'status nieustalony'}`).join('\n') || 'Brak zadysponowanych zastępów.';
     const history = (ev.radioLogs || []).slice(-8).map(line => String(line).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).join('\n').slice(-1800);
     const tactical = evaluateTacticalForces(ev);
-    const systemPrompt = `Jesteś dyspozytorem radiowym symulatora PSP/OSP. Odpowiadasz jako dowódca konkretnego zastępu.
-Jednostka odpowiadająca: ${unitName}, pojazd ${kdrName}. Rodzaj jednostki: ${isOSP ? 'OSP' : 'PSP'}. Status tego zastępu: ${vehicleState}.
-Miejscowość i adres: ${getSafePlace(ev)}. Zdarzenie: ${ev.desc || 'brak opisu'}. Typ: ${ev.type || ''}, podtyp: ${ev.subtype || ''}.
-Zadysponowane SiS:
+    const systemPrompt = `Jesteś realistycznym dowódcą zastępu ${isOSP ? 'OSP' : 'PSP'} prowadzącym korespondencję radiową ze stanowiskiem kierowania. Mów wyłącznie w imieniu wskazanego zastępu.
+Zastęp: ${kdrName}, jednostka: ${unitName}. Aktualny status w symulatorze: ${vehicleState}.
+Miejsce: ${getSafePlace(ev)}. Treść zgłoszenia: ${ev.desc || 'brak opisu'}. Kategoria: ${ev.type || ''}; podtyp: ${ev.subtype || ''}.
+Zadysponowane siły i środki (statusy są wiążące):
 ${vehiclesContext}
-Usługi dodatkowe: ZRM ${ev.services?.prm ? 'zaznaczony jako zadysponowany' : 'niezaznaczony'}, Policja ${ev.services?.police ? 'zaznaczona jako zadysponowana' : 'niezaznaczona'}.
-Ocena sił i środków: ${tactical.reason}
-Dotychczasowa korespondencja:
+ZRM: ${ev.services?.prm ? 'zadysponowany' : 'nie jest oznaczony jako zadysponowany'}. Policja: ${ev.services?.police ? 'zadysponowana' : 'nie jest oznaczona jako zadysponowana'}.
+Ocena obsady sił i środków: ${tactical.reason}
+Ostatnia korespondencja:
 ${history}
-Zasady: odpowiadaj po polsku, krótko i naturalnie jak przez radio. Nie wymyślaj rannych, pożaru, rozmiaru zdarzenia, sprzętu ani wykonanych czynności, jeśli nie wynikają z danych. Jeśli nie ma rozpoznania, powiedz, że jest w toku. Jeśli zastęp jest w drodze lub w alarmowaniu, nie udawaj, że jest na miejscu. Uwzględnij pytanie dyspozytora i wcześniejszą korespondencję. Odpowiedź ma zaczynać się od "${currentCountyCallsign}, tu ${kdrName}." i kończyć "Bez odbioru."`;
+ŚCISŁE ZASADY: 1) Odpowiadaj po polsku, zwięźle (1-3 zdania), naturalnym językiem radiowym. 2) Odpowiedz dokładnie na pytanie dyspozytora, uwzględniając historię rozmowy. 3) Nie dopowiadaj faktów: nie wymyślaj liczby poszkodowanych, pożaru, jego rozmiaru, zagrożeń, zużytego sprzętu, stanu hydrantów, wykonanych czynności ani przyjazdu służb. 4) Status symulatora jest nadrzędny: PREP = przygotowanie/alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono/odwołano. Nie wolno meldować czynności ani rozpoznania na miejscu, jeśli zastęp nie ma statusu ONSITE. 5) Jeśli czegoś nie wiadomo, powiedz wprost, że sprawdzacie albo brak potwierdzenia. 6) Nie twierdź, że ZRM lub Policja dojechały tylko dlatego, że zostały zadysponowane. 7) Nie dodawaj narracji, gwiazdek, nagłówków ani cudzysłowów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." i zakończ "Bez odbioru."`;
 
     let aiReply = '';
     try {
         aiReply = await callUniversalAI(systemPrompt, question, false);
-        aiReply = String(aiReply || '').replace(/^['"]|['"]$/g, '').trim();
-        if (aiReply.length > 650) aiReply = aiReply.slice(0, 647).trim() + '...';
-        if (aiReply && !aiReply.toLocaleLowerCase('pl-PL').includes('tu ' + normalize(kdrName))) {
+        aiReply = String(aiReply || '').replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').trim();
+        aiReply = aiReply.replace(/^(odpowiedź|meldunek)\s*:\s*/i, '').replace(/\s+/g, ' ');
+        if (aiReply.length > 420) aiReply = aiReply.slice(0, 417).trim() + '...';
+        if (aiReply && !normalizeRadioText(aiReply).includes(normalizeRadioText(`${currentCountyCallsign} tu ${kdrName}`))) {
             aiReply = `${currentCountyCallsign}, tu ${kdrName}. ${aiReply}`;
         }
         if (aiReply && !/bez odbioru\.?$/i.test(aiReply)) aiReply += ' Bez odbioru.';
@@ -2410,6 +2425,7 @@ function openNewEventModal() {
     if(cityEl) { cityEl.value = ''; cityEl.placeholder = `Wpisz np. ${defTown}...`; }
     if(regEl) regEl.value = '';
     if(streetEl) streetEl.value = '';
+    updateEventJrgRegionDisplay('');
     if(descEl) descEl.value = '';
     if(nameEl) nameEl.value = '';
     if(surEl) surEl.value = '';
@@ -2442,6 +2458,7 @@ function openEditEventModal(id) {
             select.value = savedJrg;
         }
     });
+    updateEventJrgRegionDisplay(savedJrg);
 
     const titleEl = document.getElementById('modal-event-title');
     const timeEl = document.getElementById('inp-ev-time');
@@ -2876,6 +2893,7 @@ function saveEvent() {
         const finalAssignedJrg = eventCoords
             ? (autoSelectJRGByCity(city, streetVal, eventCoords.lat, eventCoords.lng) || assignedJrg)
             : assignedJrg;
+        updateEventJrgRegionDisplay(finalAssignedJrg);
 
         for (const sv of selectedVehicles) {
             if (!sv.phase) {
