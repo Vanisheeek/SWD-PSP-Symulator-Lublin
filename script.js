@@ -26,54 +26,58 @@ function playOspAlarmRepeated(ospCount) {
     playNext();
 }
 
-// --- KLUCZE API ---
-const _k = {
-    g: "Z3NrX2dEQkRQMWhzenZtVjBQc010OWlXR2d5YjNGWUhzYW5FZ2twUEg2anNIWnY2WGFyY2o0QzM=",
-    m: "QVEuQWI4Uk46SlNrZnU5ODBDQnBJUUZ0cnAtTEUxYkJYdU94ZzI0NmZmZUJXTmFSZUZkZ1E=",
-    o: "c2stcHJvai1wRHZBV05wbDRnUzRzWlpFUkVSeWMtcGdqVGdXZEp1d3E5Y3pCMnhsc0JQZWd3Z3prbi16OEtidFVlQ2NxMHVlV2lnb0dhWDNpS1QzMmxia0ZKNk55MjJtWjMwTm41NnhjTlpZTYUzM3FUM3BtcUF6aGRfb3E4S2N1MTdCenRLVHQ="
-};
-function decodeKey(b64) { try { return atob(b64); } catch(e) { return ""; } }
-
-// --- BEZPIECZNY SILNIK AI ---
+// --- SILNIK AI (bez kluczy API zapisanych w publicznym kodzie strony) ---
 async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    const combinedPrompt = `${systemPrompt}\n\nPolecenie:\n${userPrompt}`;
+    const timeoutMs = 9000;
+
+    // Główny endpoint zgodny z formatem OpenAI.
     try {
-        const response = await fetch('https://text.pollinations.ai/openai', {
-            method: 'POST',
-            signal: controller.signal,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                model: 'openai',
-                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
-                temperature: 0.8,
-                jsonMode: jsonMode
-            })
-        });
-        clearTimeout(timeoutId);
-        if (response.ok) {
-            const data = await response.json();
-            if (data.choices && data.choices[0]?.message?.content) return data.choices[0].message.content.trim();
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const response = await fetch('https://text.pollinations.ai/openai', {
+                method: 'POST',
+                signal: controller.signal,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: 'openai',
+                    messages: [
+                        { role: 'system', content: systemPrompt },
+                        { role: 'user', content: userPrompt }
+                    ],
+                    temperature: 0.65,
+                    max_tokens: jsonMode ? 220 : 260,
+                    jsonMode: jsonMode
+                })
+            });
+            if (response.ok) {
+                const data = await response.json();
+                const content = data?.choices?.[0]?.message?.content;
+                if (typeof content === 'string' && content.trim()) return content.trim();
+            }
+        } finally {
+            clearTimeout(timeoutId);
         }
     } catch (err) {}
 
+    // Drugi wariant tego samego dostawcy – przydaje się, gdy API POST jest chwilowo niedostępne.
     try {
-        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${decodeKey(_k.g)}` },
-            body: JSON.stringify({
-                model: 'llama-3.1-8b-instant',
-                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
-                temperature: 0.8,
-                max_tokens: 180,
-                ...(jsonMode ? { response_format: { type: "json_object" } } : {})
-            })
-        });
-        const data = await res.json();
-        if (data.choices && data.choices[0]?.message?.content) return data.choices[0].message.content.trim();
-    } catch (e) {}
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const url = `https://text.pollinations.ai/${encodeURIComponent(combinedPrompt)}?model=openai&temperature=0.65`;
+            const response = await fetch(url, { method: 'GET', signal: controller.signal, cache: 'no-store' });
+            if (response.ok) {
+                const content = (await response.text()).trim();
+                if (content) return content.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+            }
+        } finally {
+            clearTimeout(timeoutId);
+        }
+    } catch (err) {}
 
-    throw new Error("AI Offline");
+    throw new Error('AI Offline');
 }
 
 // --- BEZPIECZNE FORMATOWANIE ADRESU (BEZ UNDEFINED) ---
@@ -465,43 +469,52 @@ function calculateActionDurationSeconds(desc, subtype, type) {
     return Math.floor(Math.random() * 121) + 150;
 }
 
-function autoSelectJRGByCity(cityName, streetName = "") {
+function autoSelectJRGByCity(cityName, streetName = '') {
     const profile = COUNTY_PROFILES[currentCountyId];
-    if (!profile || !profile.jrgList || profile.jrgList.length === 0) return "JRG 1 Lublin";
+    if (!profile || !Array.isArray(profile.jrgList) || profile.jrgList.length === 0) return '';
 
-    const townKey = resolveTownKey(cityName) || cityName;
-    const administrativeArea = String(locationsDatabase[townKey] || "").toLocaleLowerCase('pl-PL');
-    let nearestJrg = null;
+    const townKey = resolveTownKey(cityName) || String(cityName || '').trim();
+    const admin = String(locationsDatabase[townKey] || '').toLocaleLowerCase('pl-PL');
+    const town = String(townKey).toLocaleLowerCase('pl-PL');
+    const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pl-PL');
+    const adminN = normalize(admin);
+    const townN = normalize(town);
+    let selected = '';
 
-    // Rejony gminne przypisujemy wprost do właściwej JRG, zamiast
-    // uzależniać je od kolejności pozycji na liście jednostek.
-    if (/gm\.\s*bełżyce|\bbełżyce\b/.test(administrativeArea) || /\bbełżyce\b/i.test(townKey)) {
-        nearestJrg = profile.jrgList.find(name => /bełżyce/i.test(name)) || null;
-    } else if (/gm\.\s*bychawa|\bbychawa\b/.test(administrativeArea) || /\bbychawa\b/i.test(townKey)) {
-        nearestJrg = profile.jrgList.find(name => /bychawa/i.test(name)) || null;
+    // Rejony wskazane w profilu powiatu – nie zależą od kolejności listy JRG.
+    if (adminN.includes('gm. belzyce') || townN === 'belzyce') {
+        selected = profile.jrgList.find(name => normalize(name).includes('belzyce')) || '';
+    } else if (adminN.includes('gm. bychawa') || townN === 'bychawa') {
+        selected = profile.jrgList.find(name => normalize(name).includes('bychawa')) || '';
     }
 
-    // Pozostałe miejscowości: wybór najbliższej JRG z rzeczywistych
-    // współrzędnych zapisanych w aktywnym profilu. Nie używamy pierwszej
-    // jednostki jako zastępczej lokalizacji, bo dawałoby to stale JRG 1.
-    if (!nearestJrg) {
-        const targetCoords = profile.gpsCoords?.[townKey] || gpsCoords[townKey];
-        let minDistance = Infinity;
-        for (const jName of profile.jrgList) {
-            const station = profile.unitExactLocations?.[jName] || unitExactLocations[jName];
-            if (!station || !Number.isFinite(Number(station.lat)) || !Number.isFinite(Number(station.lng)) || !targetCoords) continue;
-            const distanceKm = haversineKm(Number(station.lat), Number(station.lng), Number(targetCoords[0]), Number(targetCoords[1]));
-            if (Number.isFinite(distanceKm) && distanceKm < minDistance) {
-                minDistance = distanceKm;
-                nearestJrg = jName;
+    // Pozostałe miejscowości: najbliższa JRG według współrzędnych stacji i miejscowości.
+    if (!selected) {
+        const target = profile.gpsCoords?.[townKey] || gpsCoords[townKey];
+        let bestDistance = Infinity;
+        if (target && Number.isFinite(Number(target[0])) && Number.isFinite(Number(target[1]))) {
+            for (const jrgName of profile.jrgList) {
+                const station = profile.unitExactLocations?.[jrgName] || unitExactLocations[jrgName];
+                if (!station) continue;
+                const lat = Number(station.lat), lng = Number(station.lng);
+                if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+                const distance = haversineKm(lat, lng, Number(target[0]), Number(target[1]));
+                if (Number.isFinite(distance) && distance < bestDistance) {
+                    bestDistance = distance;
+                    selected = jrgName;
+                }
             }
         }
     }
 
-    if (!nearestJrg) nearestJrg = profile.jrgList[0];
-    const inpJrg = document.getElementById('inp-ev-jrg');
-    if (inpJrg) inpJrg.value = nearestJrg;
-    return nearestJrg;
+    // Ostatnia deska ratunku: nie wpisuj domyślnej JRG 1, jeśli brak danych.
+    if (!selected) selected = profile.jrgList.find(name => /bełżyce/i.test(name)) || profile.jrgList[0];
+    const select = document.getElementById('inp-ev-jrg');
+    if (select) {
+        if (![...select.options].some(option => option.value === selected)) updateJrgSelectOptions();
+        select.value = selected;
+    }
+    return selected;
 }
 
 const subtypesData = {
@@ -1703,22 +1716,30 @@ function evaluateTacticalForces(ev) {
     return { sufficient: true, reason: `Siły i środki zadysponowane na miejsce (${totalCount} zast.) są w tej chwili wystarczające do opanowania sytuacji.` };
 }
 
-function generateSmartKdrResponse(kdrCallsign, userQuestion, ev) {
-    const q = userQuestion.toLowerCase();
-    const desc = (ev.desc || "").toLowerCase();
+function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null) {
+    const q = String(userQuestion || '').toLocaleLowerCase('pl-PL');
+    const desc = String(ev.desc || '').toLocaleLowerCase('pl-PL');
     const tactical = evaluateTacticalForces(ev);
-    const isSmall = /śmietnik|os|szerszeni|konar/.test(desc);
-    const hasPrm = /pogotow|zrm|karetk|medyczn/.test(q);
-    const hasPol = /policj|patrol/.test(q);
-    const hasSis = /dodatkow|siły|środki|srodki|zastęp|podnośnik|drabin|wystarcz/.test(q);
-
-    if (hasSis) return `${currentCountyCallsign}, tu ${kdrCallsign}. ${tactical.reason} Bez odbioru.`;
-    if (hasPrm && hasPol) return `${currentCountyCallsign}, tu ${kdrCallsign}. Przyda się u nas zarówno ZRM, jak i patrol Policji do zabezpieczenia miejsca. Bez odbioru.`;
-    if (hasPrm) return isSmall ? `${currentCountyCallsign}, tu ${kdrCallsign}. Nie ma osób poszkodowanych, ZRM nie jest potrzebny. Bez odbioru.` : `${currentCountyCallsign}, tu ${kdrCallsign}. Tak, mamy osobę wymagającą przebadania, poproszę ZRM na miejsce. Bez odbioru.`;
-    if (hasPol) return `${currentCountyCallsign}, tu ${kdrCallsign}. Tak, przyda się patrol Policji na miejscu. Bez odbioru.`;
-    if (/przyjąłem|zrozumiałem/.test(q)) return `${currentCountyCallsign}, tu ${kdrCallsign}. Zrozumiałem, działamy dalej na miejscu. Bez odbioru.`;
-    if (!tactical.sufficient) return `${currentCountyCallsign}, tu ${kdrCallsign}. Prowadzimy działania pod adresem ${getSafePlace(ev)}, ale ${tactical.reason.charAt(0).toLowerCase() + tactical.reason.slice(1)} Bez odbioru.`;
-    return `${currentCountyCallsign}, tu ${kdrCallsign}. Sytuacja na miejscu pod kontrolą, prowadzimy działania pod adresem ${getSafePlace(ev)}. Bez odbioru.`;
+    const isSmall = /śmietnik|kosz|szerszeni|konar|mały pożar trawy/.test(desc);
+    const isOnScene = !vehicle || vehicle.phase === 'ONSITE';
+    const prefix = `${currentCountyCallsign}, tu ${kdrCallsign}. `;
+    if (!isOnScene) return `${prefix}Nasz zastęp jest jeszcze w drodze na miejsce zdarzenia, po dojeździe przekażemy rozpoznanie. Bez odbioru.`;
+    if (/siły|środki|srodki|dodatkow|zastęp|wystarcz|wsparci/.test(q)) return `${prefix}${tactical.reason} Bez odbioru.`;
+    if (/poszkod|rann|osób|osoby|ofi(ar|er)/.test(q)) return `${prefix}Na tę chwilę nie potwierdzamy liczby osób poszkodowanych. Prowadzimy rozpoznanie i przekażemy informację po sprawdzeniu miejsca zdarzenia. Bez odbioru.`;
+    if (/zrm|pogotow|karet|medyczn/.test(q)) {
+        if (ev.services?.prm) return `${prefix}ZRM został zadysponowany do zdarzenia. Po rozpoznaniu przekażemy informacje o osobach poszkodowanych. Bez odbioru.`;
+        return isSmall
+            ? `${prefix}Na tę chwilę nie stwierdziliśmy potrzeby zadysponowania ZRM. Jeśli sytuacja się zmieni, niezwłocznie zgłosimy. Bez odbioru.`
+            : `${prefix}Prowadzimy rozpoznanie pod kątem osób poszkodowanych. Na tę chwilę nie potwierdzamy potrzeby ZRM. Bez odbioru.`;
+    }
+    if (/policj|patrol/.test(q)) return ev.services?.police
+        ? `${prefix}Policja została zadysponowana. Prosimy o potwierdzenie dojazdu patrolu. Bez odbioru.`
+        : `${prefix}Prosimy o zadysponowanie patrolu Policji do zabezpieczenia miejsca zdarzenia. Bez odbioru.`;
+    if (/woda|zasilan|hydrant/.test(q)) return `${prefix}Sprawdzamy możliwość zasilania wodnego na miejscu. Przekażemy meldunek po rozpoznaniu dostępnego źródła wody. Bez odbioru.`;
+    if (/sytuacj|rozpoznan|co się dzieje|co sie dzieje|jak wygląda|jak wyglada|status/.test(q)) return `${prefix}Prowadzimy rozpoznanie zdarzenia: ${ev.desc || 'zgłoszone zagrożenie'}. Potwierdzimy zakres zagrożenia i potrzebne siły po sprawdzeniu miejsca. Bez odbioru.`;
+    if (/przyjąłem|przyjalem|zrozumiałem|zrozumialem|odbiór|odbior/.test(q)) return `${prefix}Potwierdzam odbiór, zrozumiałem polecenie. Działamy dalej. Bez odbioru.`;
+    if (/zakończ|zakoncz|opanowan|ugaszon/.test(q)) return `${prefix}Działania są w toku. Nie zgłaszamy jeszcze zakończenia; przekażemy meldunek po opanowaniu zagrożenia. Bez odbioru.`;
+    return `${prefix}Odebraliśmy polecenie. Wykonujemy rozpoznanie i działania adekwatne do zgłoszenia: ${ev.desc || 'zdarzenie'}; o istotnych zmianach będziemy meldować na bieżąco. Bez odbioru.`;
 }
 
 function createRadioWindow(evId) {
@@ -1871,15 +1892,32 @@ Rozpocznij od: "${currentCountyCallsign}, tu ${vehicle.id}." Zakończ: "Bez odbi
 }
 
 async function sendRadioReplyDynamic(evId, text) {
-    if (!text) return;
+    if (!text || !String(text).trim()) return;
     const ev = events.find(e => e.id === evId);
     if (!ev) return;
 
-    audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
-    const kdrName = ev.kdrVehicleId || (ev.vehicles[0] ? ev.vehicles[0].id : 'KDR');
+    const question = String(text).trim();
+    const vehicles = Array.isArray(ev.vehicles) ? ev.vehicles : [];
+    const normalize = value => String(value || '').toLocaleLowerCase('pl-PL');
+    // Jeśli dyspozytor wywoła konkretny zastęp, odpowiada właśnie ten zastęp.
+    const mentionedVehicle = vehicles.find(v => {
+        const q = normalize(question);
+        return (v.id && q.includes(normalize(v.id))) || (v.unitName && q.includes(normalize(v.unitName)));
+    });
+    const explicitlyCallsOSP = /\bosp\b/i.test(question);
+    const ospVehicle = vehicles.find(v => !/JRG|KP PSP|KM PSP/i.test(v.unitName || '') && v.phase === 'ONSITE')
+        || vehicles.find(v => !/JRG|KP PSP|KM PSP/i.test(v.unitName || ''));
+    const kdrVehicle = vehicles.find(v => v.id === ev.kdrVehicleId);
+    const respondingVehicle = mentionedVehicle || (explicitlyCallsOSP && ospVehicle) || kdrVehicle || vehicles.find(v => v.phase === 'ONSITE') || vehicles[0] || null;
+    const kdrName = respondingVehicle?.id || ev.kdrVehicleId || 'KDR';
+    const unitName = respondingVehicle?.unitName || ev.kdrUnitName || 'zastęp';
+    const isOSP = !/JRG|KP PSP|KM PSP/i.test(unitName);
     const timeStr = new Date().toLocaleTimeString();
     if (!ev.radioLogs) ev.radioLogs = [];
-    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #00ff00;">[${timeStr}] ${currentCountyCallsign} ➔ ${kdrName}:<br>"${text}"</div>`);
+
+    audioMotorola.currentTime = 0;
+    audioMotorola.play().catch(() => {});
+    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #00ff00;">[${timeStr}] ${currentCountyCallsign} ➔ ${kdrName}:<br>"${question.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}"</div>`);
 
     const chatBox = document.getElementById(`radio-chat-${evId}`);
     if (chatBox) {
@@ -1887,29 +1925,39 @@ async function sendRadioReplyDynamic(evId, text) {
         chatBox.scrollTop = chatBox.scrollHeight;
     }
 
-    const qLower = text.toLowerCase();
+    const vehicleState = respondingVehicle
+        ? (respondingVehicle.phase === 'ONSITE' ? 'na miejscu' : respondingVehicle.phase === 'TRAVEL' ? 'w drodze' : respondingVehicle.phase === 'PREP' ? 'alarmowanie / przygotowanie do wyjazdu' : respondingVehicle.phase === 'RETURN' ? 'w drodze powrotnej' : 'status nieustalony')
+        : 'brak zadysponowanego zastępu';
+    const vehiclesContext = vehicles.map(v => `${v.id} – ${v.unitName || 'jednostka'} – ${v.name || 'pojazd'} – ${v.phase || 'status nieustalony'}`).join('\n') || 'Brak zadysponowanych zastępów.';
+    const history = (ev.radioLogs || []).slice(-8).map(line => String(line).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).join('\n').slice(-1800);
     const tactical = evaluateTacticalForces(ev);
-    const asksForSis = /siły|środki|srodki|dodatkow|zastęp|potrzeb|wystarcz/.test(qLower);
+    const systemPrompt = `Jesteś dyspozytorem radiowym symulatora PSP/OSP. Odpowiadasz jako dowódca konkretnego zastępu.
+Jednostka odpowiadająca: ${unitName}, pojazd ${kdrName}. Rodzaj jednostki: ${isOSP ? 'OSP' : 'PSP'}. Status tego zastępu: ${vehicleState}.
+Miejscowość i adres: ${getSafePlace(ev)}. Zdarzenie: ${ev.desc || 'brak opisu'}. Typ: ${ev.type || ''}, podtyp: ${ev.subtype || ''}.
+Zadysponowane SiS:
+${vehiclesContext}
+Usługi dodatkowe: ZRM ${ev.services?.prm ? 'zaznaczony jako zadysponowany' : 'niezaznaczony'}, Policja ${ev.services?.police ? 'zaznaczona jako zadysponowana' : 'niezaznaczona'}.
+Ocena sił i środków: ${tactical.reason}
+Dotychczasowa korespondencja:
+${history}
+Zasady: odpowiadaj po polsku, krótko i naturalnie jak przez radio. Nie wymyślaj rannych, pożaru, rozmiaru zdarzenia, sprzętu ani wykonanych czynności, jeśli nie wynikają z danych. Jeśli nie ma rozpoznania, powiedz, że jest w toku. Jeśli zastęp jest w drodze lub w alarmowaniu, nie udawaj, że jest na miejscu. Uwzględnij pytanie dyspozytora i wcześniejszą korespondencję. Odpowiedź ma zaczynać się od "${currentCountyCallsign}, tu ${kdrName}." i kończyć "Bez odbioru."`;
 
-    let aiReply = "";
-    if (asksForSis && !tactical.sufficient) {
-        aiReply = `${currentCountyCallsign}, tu ${kdrName}. ${tactical.reason} Bez odbioru.`;
-    } else {
-        const vehiclesListStr = ev.vehicles.map(v => `${v.id} (${v.unitName} - ${v.name})`).join(', ');
-        const systemPrompt = `Jesteś dowódcą akcji straży pożarnej (${kdrName}) na miejscu w miejscowości ${ev.city}, adres: ${ev.street || ''}.
-Opis zdarzenia: "${ev.desc}". Zadysponowane wozy: ${vehiclesListStr}.
-OCENA TAKTYCZNA SIŁ I ŚRODKÓW: ${tactical.reason}
-Dyspozytor (${currentCountyCallsign}) mówi do Ciebie przez radio: "${text}".
-Format: "${currentCountyCallsign}, tu ${kdrName}. [Krótka, konkretna odpowiedź]. Bez odbioru."`;
-        try {
-            aiReply = await callUniversalAI(systemPrompt, text, false);
-            aiReply = aiReply.replace(/^["']|["']$/g, '');
-        } catch (err) {}
-        if (!aiReply) aiReply = generateSmartKdrResponse(kdrName, text, ev);
-    }
+    let aiReply = '';
+    try {
+        aiReply = await callUniversalAI(systemPrompt, question, false);
+        aiReply = String(aiReply || '').replace(/^['"]|['"]$/g, '').trim();
+        if (aiReply.length > 650) aiReply = aiReply.slice(0, 647).trim() + '...';
+        if (aiReply && !aiReply.toLocaleLowerCase('pl-PL').includes('tu ' + normalize(kdrName))) {
+            aiReply = `${currentCountyCallsign}, tu ${kdrName}. ${aiReply}`;
+        }
+        if (aiReply && !/bez odbioru\.?$/i.test(aiReply)) aiReply += ' Bez odbioru.';
+    } catch (err) {}
 
-    audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
-    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${new Date().toLocaleTimeString()}] ${kdrName} ➔ ${currentCountyCallsign}:<br>"${aiReply}"</div>`);
+    if (!aiReply) aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
+    const safeReply = aiReply.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    audioMotorola.currentTime = 0;
+    audioMotorola.play().catch(() => {});
+    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${new Date().toLocaleTimeString()}] ${kdrName} ➔ ${currentCountyCallsign}:<br>"${safeReply}"</div>`);
     updateRadioChatDynamic(evId);
     saveSimulationState();
 }
@@ -2070,11 +2118,8 @@ function acceptCPRToEvent() {
     let cleanDesc = (currentCPRData.desc || "").replace(/^(P|MZ|AF|CW|WG|BL|ZPR)\s*-\s*/i, "").trim();
     if (inpDesc) inpDesc.value = cleanDesc;
 
-    if (currentCPRData.jrg && inpJrg) {
-        inpJrg.value = currentCPRData.jrg;
-    } else {
-        autoSelectJRGByCity(currentCPRData.city, cleanStreet);
-    }
+    const acceptedJrg = autoSelectJRGByCity(currentCPRData.city, cleanStreet);
+    if (inpJrg && acceptedJrg) inpJrg.value = acceptedJrg;
 
     const incidentClassification = inferIncidentClassification(currentCPRData.desc, currentCPRData.type);
     currentCPRData.type = incidentClassification.type;
@@ -2722,6 +2767,9 @@ function saveEvent() {
     }
     city = exactTownKey;
     if (cityInput) cityInput.value = city;
+    // Ustal rejon ponownie w chwili zapisu, aby ręczne wpisanie miejscowości
+    // bez kliknięcia podpowiedzi nie zostawiało domyślnej JRG 1 Lublin.
+    const assignedJrg = autoSelectJRGByCity(city);
     const regionField = document.getElementById('inp-ev-region');
     if (regionField) regionField.value = locationsDatabase[city] || '';
 
@@ -2787,7 +2835,7 @@ function saveEvent() {
                 lat: fallback[0], lng: fallback[1],
                 desc: descVal, type: typeVal, subtype: subtypeVal,
                 remainingSeconds: calcDuration, firstArrived: false, radioReported: false, radioLogs: [],
-                jrg: jrgInput ? jrgInput.value : defJrg,
+                jrg: assignedJrg || (jrgInput ? jrgInput.value : defJrg),
                 services: { ...servicesState },
                 vehicles: [...selectedVehicles],
                 status: 'ACTIVE'
