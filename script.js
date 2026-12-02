@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 1.69 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 0.41 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -668,6 +668,85 @@ const cprEventTemplates = {
         { desc: "Pomoc ZRM w zniesieniu ciężkiego pacjenta z 4. piętra", subtype: "MZ - Pomoc PRM" },
         { desc: "Usuwanie gniazda szerszeni przy wejściu do przedszkola", subtype: "MZ - Zwierzęta" },
         { desc: "Zabezpieczenie miejsca znalezienia niewybuchu z czasów II wojny światowej", subtype: "MZ - Pomoc Policji" }
+    ]
+};
+
+
+// Dodatkowa pula nowych, autorskich zgłoszeń. Nie zmieniamy ani jednego
+// wpisu w cprEventTemplates — to pozostaje dotychczasowa lista użytkownika.
+const assistantEventTemplates = {
+    P: [
+        { desc: "Zgłaszający widzi płomienie w garażu przy domu jednorodzinnym, w środku może znajdować się samochód", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
+        { desc: "Pożar sadzy w przewodzie kominowym, iskry wydostają się ponad dach budynku", subtype: "P - Obiekty mieszkalne" },
+        { desc: "Dym i ogień w pomieszczeniu kotłowni budynku mieszkalnego", subtype: "P - Obiekty mieszkalne" },
+        { desc: "Pali się stodoła, ogień obejmuje już część drewnianej konstrukcji dachu", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
+        { desc: "Zgłoszenie pożaru prasy rolniczej na polu podczas prac żniwnych", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
+        { desc: "Płonie sucha trawa przy zabudowaniach, wiatr przesuwa ogień w stronę posesji", subtype: "P - Trawy, torfowiska, lasy, pola, stogi" },
+        { desc: "Dym zauważony w lesie, zgłaszający widzi niewielkie ognisko ognia przy ściółce", subtype: "P - Trawy, torfowiska, lasy, pola, stogi" },
+        { desc: "Pożar sterty słomy na polu, płomienie widoczne z drogi powiatowej", subtype: "P - Trawy, torfowiska, lasy, pola, stogi" },
+        { desc: "Samochód osobowy pali się na parkingu przed blokiem, ogień wydobywa się spod maski", subtype: "P - Środki transportu drogowego" },
+        { desc: "Pożar samochodu dostawczego na poboczu, kierowca opuścił pojazd", subtype: "P - Środki transportu drogowego" },
+        { desc: "Autobus stoi na przystanku, z komory silnika wydobywa się gęsty dym", subtype: "P - Środki transportu drogowego" },
+        { desc: "Pożar kontenera na odpady przy budynku wielorodzinnym, zagrożone są zaparkowane auta", subtype: "P - Śmietniska, wysypiska" },
+        { desc: "Pali się wiata śmietnikowa na osiedlu, ogień zajął jeden z pojemników", subtype: "P - Śmietniska, wysypiska" },
+        { desc: "Zgłoszenie pożaru w lokalu gastronomicznym, dym wydobywa się z zaplecza kuchennego", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" },
+        { desc: "Pożar urządzenia elektrycznego w hali produkcyjnej, pracownicy opuścili obiekt", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" },
+        { desc: "Pali się instalacja odpylania w zakładzie stolarskim, widoczny dym na dachu hali", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" },
+        { desc: "Zadymienie w piwnicy bloku mieszkalnego, mieszkańcy zgłaszają zapach spalenizny", subtype: "P - Obiekty mieszkalne" },
+        { desc: "Płomienie widoczne w jednym z mieszkań na pierwszym piętrze, na klatce jest dym", subtype: "P - Obiekty mieszkalne" },
+        { desc: "Pożar drewnianej altany na terenie ogródków działkowych", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
+        { desc: "Pali się garaż blaszany, w pobliżu znajdują się butle gazowe", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
+        { desc: "Zgłoszenie pożaru rozdzielni elektrycznej w budynku użyteczności publicznej", subtype: "P - Instytucje, obiekty użyteczności publicznej" },
+        { desc: "Dym wydobywa się z pomieszczenia technicznego szkoły, uruchomił się alarm pożarowy", subtype: "P - Instytucje, obiekty użyteczności publicznej" },
+        { desc: "Pożar wyposażenia w magazynie sklepu, pracownicy ewakuowali się na zewnątrz", subtype: "P - Obiekty magazynowe, place składowe" },
+        { desc: "Pali się składowana makulatura na placu magazynowym", subtype: "P - Obiekty magazynowe, place składowe" },
+        { desc: "Pożar lokomotywy manewrowej na bocznicy kolejowej, widoczny dym z przedziału silnika", subtype: "P - Środki transportu kolejowego" },
+        { desc: "Ogień zauważony w wagonie stojącym na bocznicy, teren nie jest dostępny dla osób postronnych", subtype: "P - Środki transportu kolejowego" },
+        { desc: "Zgłoszenie pożaru łodzi zacumowanej przy pomoście, płomienie obejmują rufę", subtype: "P - Środki transportu wodnego" },
+        { desc: "Dym wydobywa się z niewielkiego samolotu stojącego na płycie lotniska", subtype: "P - Środki transportu lotniczego" },
+        { desc: "Pali się sterta gałęzi po wycince, ogień zbliża się do pobliskiego zagajnika", subtype: "P - Trawy, torfowiska, lasy, pola, stogi" },
+        { desc: "Pożar sadzy i elementów drewnianych przy kominie w domu jednorodzinnym", subtype: "P - Obiekty mieszkalne" },
+        { desc: "Zgłoszenie pożaru transformatora na terenie ogrodzonej stacji energetycznej", subtype: "P - Obiekty produkcyjne, instalacje technologiczne" },
+        { desc: "Płonie nieużytkowany budynek gospodarczy, ogień widoczny przez otwory okienne", subtype: "P - Obiekty gospodarcze i inne rolnicze" }
+    ],
+    MZ: [
+        { desc: "Dwa samochody zderzyły się na skrzyżowaniu, jeden z pojazdów blokuje pas ruchu", subtype: "MZ - Kolizja" },
+        { desc: "Samochód osobowy wypadł z jezdni do rowu, kierowca jest poza pojazdem", subtype: "MZ - Wypadek" },
+        { desc: "Po zderzeniu dwóch aut na jezdni znajduje się rozlany olej i odłamki karoserii", subtype: "MZ - Kolizja" },
+        { desc: "Ciężarówka przewróciła się na bok na drodze, rozsypał się przewożony ładunek", subtype: "MZ - Wypadek" },
+        { desc: "Samochód uderzył w ogrodzenie posesji i uszkodził przyłącze gazowe", subtype: "MZ - Wypadek" },
+        { desc: "Motocyklista przewrócił się na łuku drogi, wymaga zabezpieczenia miejsca zdarzenia", subtype: "MZ - Wypadek" },
+        { desc: "Drzewo przewróciło się na drogę gminną i całkowicie blokuje przejazd", subtype: "MZ - Atmosferyczne" },
+        { desc: "Silny wiatr zerwał fragment poszycia dachowego, elementy leżą na chodniku", subtype: "MZ - Atmosferyczne" },
+        { desc: "Konar zawisł nad chodnikiem przy szkole i stwarza zagrożenie dla przechodniów", subtype: "MZ - Atmosferyczne" },
+        { desc: "Po intensywnych opadach woda zalewa posesję i wlewa się do piwnicy", subtype: "MZ - Atmosferyczne" },
+        { desc: "Uszkodzona rynna i fragment elewacji zwisają nad wejściem do budynku", subtype: "MZ - Budowlane" },
+        { desc: "Pęknięcie ściany budynku gospodarczego, właściciel obawia się zawalenia", subtype: "MZ - Budowlane" },
+        { desc: "Samochód dostawczy uderzył w słup energetyczny, przewody zwisają nad jezdnią", subtype: "MZ - Drogowe" },
+        { desc: "Na jezdni znajduje się rozlana substancja ropopochodna na odcinku kilkudziesięciu metrów", subtype: "MZ - Chemiczne" },
+        { desc: "Z uszkodzonego zbiornika maszyny rolniczej wycieka olej hydrauliczny", subtype: "MZ - Chemiczne" },
+        { desc: "W garażu wyczuwalny jest zapach gazu z butli, mieszkańcy opuścili pomieszczenie", subtype: "MZ - Chemiczne" },
+        { desc: "Nieznana substancja wyciekła z pojemnika na terenie magazynu, pracownicy zgłaszają drażniący zapach", subtype: "MZ - Chemiczne" },
+        { desc: "Pociąg potrącił zwierzę na torach, konieczne sprawdzenie i zabezpieczenie miejsca", subtype: "MZ - Kolejowe" },
+        { desc: "Samochód utknął na przejeździe kolejowym, rogatki nie mogą się zamknąć", subtype: "MZ - Kolejowe" },
+        { desc: "Łódź z dwoma osobami dryfuje po jeziorze, silnik przestał pracować", subtype: "MZ - Wodne" },
+        { desc: "Osoba wpadła do wody przy brzegu stawu, świadkowie wskazują miejsce", subtype: "MZ - Topienie się" },
+        { desc: "Kajakarz nie wrócił na przystań o ustalonej porze, rozpoczęto poszukiwania", subtype: "MZ - Poszukiwanie osób zaginionych" },
+        { desc: "Starsza osoba nie otwiera drzwi mieszkania, sąsiedzi od dłuższego czasu nie mają z nią kontaktu", subtype: "MZ - Pomoc w otwarciu mieszkania, podejrzenie zgonu" },
+        { desc: "Dziecko zatrzasnęło się w mieszkaniu, opiekun nie może dostać się do środka", subtype: "MZ - Pomoc w otwarciu mieszkania, podejrzenie zgonu" },
+        { desc: "Policja prosi o oświetlenie i zabezpieczenie miejsca prowadzonych czynności", subtype: "MZ - Pomoc Policji" },
+        { desc: "Policja prosi o pomoc w przeszukaniu zadymionego pustostanu po zgłoszeniu zaginięcia", subtype: "MZ - Pomoc Policji" },
+        { desc: "Zespół ratownictwa medycznego prosi o pomoc w zniesieniu pacjenta z wysokiego piętra", subtype: "MZ - Pomoc PRM" },
+        { desc: "ZRM prosi o zabezpieczenie lądowiska dla śmigłowca LPR na boisku", subtype: "MZ - Pomoc PRM" },
+        { desc: "Na drzewie przy ruchliwej drodze znajduje się kot, nie może samodzielnie zejść", subtype: "MZ - Zwierzęta" },
+        { desc: "Koń uciekł z ogrodzonej posesji i znajduje się na jezdni", subtype: "MZ - Zwierzęta" },
+        { desc: "Bóbr uszkodził przepust, woda podmywa pobocze drogi", subtype: "MZ - Zwierzęta" },
+        { desc: "Na drodze rozsypał się przewożony ładunek, elementy stwarzają zagrożenie dla ruchu", subtype: "MZ - Zabezpieczenie ładunku" },
+        { desc: "Z samochodu ciężarowego zsunął się niezabezpieczony ładunek, konieczne zabezpieczenie miejsca", subtype: "MZ - Zabezpieczenie ładunku" },
+        { desc: "Na przystanku znaleziono pozostawiony pakunek, Policja prosi o zabezpieczenie terenu", subtype: "MZ - Podejrzenie podłożenia ładunku" },
+        { desc: "Mieszkańcy zgłaszają silny zapach z przepompowni ścieków, konieczne sprawdzenie zagrożenia", subtype: "MZ - Sanitarno-epidemiologiczne" },
+        { desc: "Na chodniku znajduje się duża plama nieznanej cieczy, przechodnie zgłaszają drażniący zapach", subtype: "MZ - Chemiczne" },
+        { desc: "Zgłoszenie osoby leżącej na zamarzniętym stawie, świadkowie nie widzą oznak ruchu", subtype: "MZ - Topienie się" }
     ]
 };
 
@@ -2175,11 +2254,15 @@ async function simulateIncomingCPR() {
     safeSetElementText('cpr-desc', "");
 
     const cprTemplates = cprEventTemplates[chosenType] || cprEventTemplates.P;
-    // Większość zgłoszeń pochodzi z Twojej listy w skrypcie; część jest
-    // dodatkowo tworzona przez AI. Gdy AI nie odpowie, używamy Twoich szablonów.
-    let chosenTemplate = null;
-    if (Math.random() < 0.35) chosenTemplate = await generateAIEventTemplate(chosenType);
-    if (!chosenTemplate) chosenTemplate = cprTemplates[Math.floor(Math.random() * cprTemplates.length)];
+    const assistantTemplates = assistantEventTemplates[chosenType] || assistantEventTemplates.P;
+    // Stały podział dla każdego nowego zgłoszenia: 65% dotychczasowej listy
+    // użytkownika i 35% nowej, rozbudowanej puli autorskich zgłoszeń.
+    // Nie zależy to od dostępności zewnętrznego API, więc proporcja jest stabilna.
+    const useUserTemplate = Math.random() < 0.65;
+    const selectedPool = useUserTemplate ? cprTemplates : assistantTemplates;
+    const fallbackPool = useUserTemplate ? assistantTemplates : cprTemplates;
+    const activePool = selectedPool.length ? selectedPool : fallbackPool;
+    const chosenTemplate = activePool[Math.floor(Math.random() * activePool.length)];
     const generatedDesc = chosenTemplate.desc;
     const incidentClassification = {
         type: chosenType,
