@@ -2322,8 +2322,11 @@ async function simulateIncomingCPR() {
     // Zdarzenia ekspresowe trafiają do tej samej kolejki CPR co zwykłe,
     // ale korzystają wyłącznie z osobnej puli opisów i lokalizacji.
     // Około 12% zgłoszeń CPR będzie dotyczyć dróg ekspresowych.
+    // Nie filtrujemy punktow przez resolveTownKey: lokalizacje miejskie i wezly
+    // moga nie byc nazwami miejscowosci zapisanymi w bazie.
+    // Wspolrzedne punktu ekspresowego sa niezalezne od klucza miejscowosci.
     const expresswayLocations = currentCountyId === 'lubelski'
-        ? expresswayLocationsLubelski.filter(location => !!resolveTownKey(location.town))
+        ? expresswayLocationsLubelski
         : [];
     const isExpresswayEvent = expresswayLocations.length > 0 && Math.random() < 0.12;
     const expresswayLocation = isExpresswayEvent
