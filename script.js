@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 0.45 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 1.0 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -341,30 +341,43 @@ async function getRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
 
     try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2500); 
-        const geomParam = withGeometry ? '?overview=full&geometries=geojson' : '?overview=false';
-        const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
-        const res = await fetch(url, { signal: controller.signal });
-        clearTimeout(timeoutId);
-        if (res.ok) {
-            const data = await res.json();
-            if (data.routes && data.routes.length > 0) {
-                const route = data.routes[0];
-                if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
-                    const distKm = route.distance / 1000;
-                    if (distKm > straightLineKm * 5) throw new Error("Abnormal OSRM route");
+        // OSRM czasem odpowiada wolniej dla długich tras do ekspresówek.
+        // Krótki timeout powodował prostą linię zamiast rzeczywistej trasy.
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
+        try {
+            const geomParam = withGeometry ? '?overview=full&geometries=geojson' : '?overview=false';
+            const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
+            const res = await fetch(url, { signal: controller.signal });
+            if (res.ok) {
+                const data = await res.json();
+                if (data.routes && data.routes.length > 0) {
+                    const route = data.routes[0];
+                    if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
+                        const distKm = route.distance / 1000;
+                        if (distKm > straightLineKm * 5) throw new Error("Abnormal OSRM route");
 
-                    let coordinates = null;
-                    if (withGeometry && route.geometry && route.geometry.coordinates) {
-                        coordinates = route.geometry.coordinates.map(c => [c[1], c[0]]);
+                        let coordinates = null;
+                        if (withGeometry && route.geometry && Array.isArray(route.geometry.coordinates)) {
+                            coordinates = route.geometry.coordinates
+                                .filter(c => Array.isArray(c) && Number.isFinite(Number(c[0])) && Number.isFinite(Number(c[1])))
+                                .map(c => [Number(c[1]), Number(c[0])]);
+                            // Jeśli router zakończył trasę daleko od zgłoszenia, nie pokazuj
+                            // błędnej geometrii prowadzącej do innej drogi/miejscowości.
+                            if (coordinates.length > 1) {
+                                const end = coordinates[coordinates.length - 1];
+                                if (haversineKm(end[0], end[1], lat2, lon2) > 1.5) throw new Error("OSRM destination snap too far");
+                            } else coordinates = null;
+                        }
+                        return {
+                            distanceKm: distKm,
+                            durationSec: Math.max(5, route.duration * 0.4),
+                            coordinates: coordinates
+                        };
                     }
-                    return {
-                        distanceKm: distKm,
-                        durationSec: Math.max(5, route.duration * 0.4),
-                        coordinates: coordinates
-                    };
                 }
             }
+        } finally {
+            clearTimeout(timeoutId);
         }
     } catch (e) {}
 
@@ -551,7 +564,12 @@ async function refreshEventJrgForAddress() {
         updateEventJrgRegionDisplay(manuallySelected);
         return manuallySelected;
     }
-    const coords = await resolveExactCoordinates(street, city);
+    const editingEvent = activeEditingId !== null ? events.find(ev => ev.id === activeEditingId) : null;
+    const expresswayCoords = editingEvent && editingEvent.highway &&
+        Number.isFinite(Number(editingEvent.lat)) && Number.isFinite(Number(editingEvent.lng))
+        ? { lat: Number(editingEvent.lat), lng: Number(editingEvent.lng) }
+        : null;
+    const coords = expresswayCoords || await resolveExactCoordinates(street, city);
     // Użytkownik mógł zmienić adres w trakcie geokodowania — nie stosuj starego wyniku.
     if (getEventJrgLocationKey(document.getElementById('inp-ev-city')?.value, document.getElementById('inp-ev-street')?.value) !== locationKey) return '';
     if (eventJrgManualOverride) {
@@ -767,17 +785,25 @@ const expresswayEventTemplates = [
 // Wspólny przebieg S12/S17 jest oznaczony razem, bez dublowania tego samego odcinka.
 // Współrzędne są punktami symulacyjnymi na korytarzu drogi, nie kilometrażem geodezyjnym.
 const expresswayLocationsLubelski = [
-    // Punkty oparte na opublikowanych współrzędnych punktów pomiarowych GDDKiA/GPR.
-    // S12/S17: Przybysławice -> Bogucin (węzeł Jastków) -> Lublin Sławinek.
-    { road: "S12/S17", town: "Przybysławice", area: "odcinek Nałęczów – węzeł Jastków", direction: "Lublin", lat: 51.380473, lng: 22.290105, coordinateSource: "GPR GDDKiA 2025" },
-    { road: "S12/S17", town: "Bogucin", area: "węzeł Jastków, odcinek do Lublina Sławinka", direction: "Lublin", lat: 51.325199, lng: 22.386500, coordinateSource: "GPR GDDKiA 2025" },
-    { road: "S12/S17", town: "Bogucin", area: "węzeł Jastków, odcinek do Przybysławic", direction: "Warszawa", lat: 51.325199, lng: 22.386500, coordinateSource: "GPR GDDKiA 2025" },
-    // S19: współrzędne punktów na korytarzu Węglin–Sławinek pochodzą z wykazu lokalizacji odcinkowego pomiaru prędkości.
-    { road: "S19", town: "Konopnica", area: "odcinek Lublin Węglin – Lublin Sławinek", direction: "Rzeszów", lat: 51.218125, lng: 22.440703, coordinateSource: "wykaz lokalizacji OPP" },
-    { road: "S19", town: "Konopnica", area: "odcinek Lublin Sławinek – Lublin Węglin", direction: "Lublin", lat: 51.278139, lng: 22.440121, coordinateSource: "wykaz lokalizacji OPP" },
-    // Punkty w rejonie węzłów S19; zachowano lokalizacje symulacyjne z poprzedniej wersji.
-    { road: "S19", town: "Strzeszkowice Duże", area: "rejon węzła Strzeszkowice", direction: "Lublin", lat: 51.1690, lng: 22.4080, coordinateSource: "punkt symulacyjny – do dalszego doprecyzowania" },
-    { road: "S19", town: "Niedrzwica Duża", area: "rejon węzła Niedrzwica Duża", direction: "Rzeszów", lat: 51.1250, lng: 22.3970, coordinateSource: "punkt symulacyjny – do dalszego doprecyzowania" }
+    // S12/S17: odcinek podmiejski i północna obwodnica Lublina.
+    { road: "S12/S17", town: "Garbów", area: "odcinek Garbów – Bogucin", direction: "Lublin", lat: 51.3498, lng: 22.3387 },
+    { road: "S12/S17", town: "Bogucin", area: "rejon węzła Garbów", direction: "Lublin", lat: 51.3415, lng: 22.3740 },
+    { road: "S12/S17", town: "Jastków", area: "rejon węzła Jastków", direction: "Warszawa", lat: 51.3058, lng: 22.4580 },
+    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Sławinek", direction: "Jastków / Lublin", lat: 51.27814, lng: 22.44012 },
+    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Czechów", direction: "Sławinek / Rudnik", lat: 51.29060, lng: 22.54800 },
+    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Rudnik", direction: "Czechów / Tatary", lat: 51.30222, lng: 22.58694 },
+    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Tatary", direction: "Rudnik / Zadębie", lat: 51.27583, lng: 22.65250 },
+    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Zadębie", direction: "Tatary / Felin", lat: 51.25793, lng: 22.61000 },
+    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Felin", direction: "Zadębie / Świdnik", lat: 51.22605, lng: 22.64296 },
+    { road: "S12/S17", town: "Niemce", area: "rejon Niemiec", direction: "Lublin", lat: 51.3620, lng: 22.6000 },
+    { road: "S12/S17", town: "Wólka", area: "rejon Wólki", direction: "Piaski", lat: 51.2740, lng: 22.6260 },
+
+    // S19: zachodnia obwodnica Lublina i odcinek w stronę Niedrzwicy.
+    { road: "S19", town: "Lublin", area: "rejon węzła Lublin Sławinek", direction: "Rzeszów / Białystok", lat: 51.27814, lng: 22.44012 },
+    { road: "S19", town: "Lublin", area: "rejon węzła Lublin Szerokie", direction: "Sławinek / Węglin", lat: 51.24680, lng: 22.43990 },
+    { road: "S19", town: "Konopnica", area: "rejon węzła Lublin Węglin", direction: "Rzeszów", lat: 51.21812, lng: 22.44070 },
+    { road: "S19", town: "Strzeszkowice Duże", area: "rejon węzła Strzeszkowice", direction: "Lublin", lat: 51.1690, lng: 22.4080 },
+    { road: "S19", town: "Niedrzwica Duża", area: "rejon węzła Niedrzwica Duża", direction: "Rzeszów", lat: 51.1250, lng: 22.3970 }
 ];
 
 async function generateAIEventTemplate(type) {
@@ -1400,7 +1426,8 @@ function updateMapMarkers() {
         const hasReturningVehicle = (ev.vehicles || []).some(v => v.phase === 'RETURN' && v.returnTime > 0);
         if (!isActiveEvent && !hasReturningVehicle) return;
         const fallback = gpsCoords[ev.city] || COUNTY_PROFILES[currentCountyId].mapCenter;
-        const evLat = ev.lat || fallback[0], evLng = ev.lng || fallback[1];
+        const evLat = Number.isFinite(Number(ev.lat)) ? Number(ev.lat) : fallback[0];
+        const evLng = Number.isFinite(Number(ev.lng)) ? Number(ev.lng) : fallback[1];
 
         ev.vehicles.forEach(v => {
             if ((v.phase === 'TRAVEL' || v.phase === 'RETURN') && v.baseRouteSeconds > 0) {
@@ -1464,7 +1491,7 @@ function updateMapMarkers() {
         const iconEv = isPZR ? '🛡️ [PZR]' : `🚨 [ID:${ev.id}]`;
         const safePlaceStr = getSafePlace(ev);
         const markerLabel = ev.highway
-            ? `${iconEv} ${ev.highway} – ${ev.city}${ev.highwayDirection ? ` → ${ev.highwayDirection}` : ''}`
+            ? `${iconEv} ${ev.highway} – ${ev.city}`
             : `${iconEv} ${safePlaceStr}`;
 
         const marker = L.marker([evLat, evLng], {
@@ -1486,9 +1513,7 @@ function updateMapMarkers() {
         marker.bindPopup(`
             <div style="min-width:230px; color:#000;">
                 <b style="color:${borderEv};">ZDARZENIE ID: ${ev.id}/2026 (${ev.type})</b><br>
-                <b>${ev.highway ? 'Droga ekspresowa:' : 'Dokładny adres:'}</b> ${ev.highway ? `${ev.highway} – ${safePlaceStr}` : safePlaceStr}<br>
-                ${ev.highwayArea ? `<b>Odcinek:</b> ${ev.highwayArea}<br>` : ''}
-                ${ev.highwayDirection ? `<b>Kierunek:</b> ${ev.highwayDirection}<br>` : ''}
+                <b>${ev.highway ? 'Droga ekspresowa:' : 'Dokładny adres:'}</b> ${ev.highway ? `${ev.highway} – ${ev.highwayArea || safePlaceStr}${ev.highwayDirection ? `, kierunek ${ev.highwayDirection}` : ''}` : safePlaceStr}<br>
                 <b>Opis:</b> ${ev.desc || 'Zabezpieczenie operacyjne rejonu'}<br>
                 <b>Zadysponowane SiS (${ev.vehicles.length}):</b><br>${sisList || 'Brak'}<br>
                 <div style="margin-top:6px; display:flex; gap:4px;">
@@ -2297,12 +2322,14 @@ async function simulateIncomingCPR() {
     // Zdarzenia ekspresowe trafiają do tej samej kolejki CPR co zwykłe,
     // ale korzystają wyłącznie z osobnej puli opisów i lokalizacji.
     // Około 12% zgłoszeń CPR będzie dotyczyć dróg ekspresowych.
-    const expresswayLocations = currentCountyId === 'lubelski' ? expresswayLocationsLubelski : [];
+    const expresswayLocations = currentCountyId === 'lubelski'
+        ? expresswayLocationsLubelski.filter(location => !!resolveTownKey(location.town))
+        : [];
     const isExpresswayEvent = expresswayLocations.length > 0 && Math.random() < 0.12;
     const expresswayLocation = isExpresswayEvent
         ? expresswayLocations[Math.floor(Math.random() * expresswayLocations.length)]
         : null;
-    if (expresswayLocation) randomTown = expresswayLocation.town;
+    if (expresswayLocation) randomTown = resolveTownKey(expresswayLocation.town) || expresswayLocation.town;
 
     const chosenType = Math.random() < 0.5 ? "P" : "MZ";
 
@@ -2366,9 +2393,8 @@ async function simulateIncomingCPR() {
         jrg: nearestJrg,
         isExpressway: !!expresswayLocation,
         road: expresswayLocation ? expresswayLocation.road : null,
-        roadArea: expresswayLocation ? expresswayLocation.area : null,
-        roadDirection: expresswayLocation ? expresswayLocation.direction : null,
-        coordinateSource: expresswayLocation ? expresswayLocation.coordinateSource : null,
+        area: expresswayLocation ? expresswayLocation.area : null,
+        direction: expresswayLocation ? expresswayLocation.direction : null,
         lat: expresswayLocation ? expresswayLocation.lat : null,
         lng: expresswayLocation ? expresswayLocation.lng : null
     };
@@ -2412,7 +2438,7 @@ function acceptCPRToEvent() {
     openNewEventModal();
     pendingExpresswayEventLocation = currentCPRData.isExpressway &&
         Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))
-        ? { lat: Number(currentCPRData.lat), lng: Number(currentCPRData.lng), road: currentCPRData.road, area: currentCPRData.roadArea, direction: currentCPRData.roadDirection, coordinateSource: currentCPRData.coordinateSource }
+        ? { lat: Number(currentCPRData.lat), lng: Number(currentCPRData.lng), road: currentCPRData.road, area: currentCPRData.area || '', direction: currentCPRData.direction || '' }
         : null;
 
     const inpRec = document.getElementById('inp-ev-received');
@@ -2432,7 +2458,11 @@ function acceptCPRToEvent() {
     let cleanDesc = (currentCPRData.desc || "").replace(/^(P|MZ|AF|CW|WG|BL|ZPR)\s*-\s*/i, "").trim();
     if (inpDesc) inpDesc.value = cleanDesc;
 
-    const acceptedJrg = autoSelectJRGByCity(currentCPRData.city, cleanStreet);
+    const acceptedJrg = autoSelectJRGByCity(
+        currentCPRData.city, cleanStreet,
+        currentCPRData.isExpressway ? currentCPRData.lat : null,
+        currentCPRData.isExpressway ? currentCPRData.lng : null
+    );
     if (inpJrg && acceptedJrg) inpJrg.value = acceptedJrg;
 
     const incidentClassification = currentCPRData.isExpressway
@@ -2737,6 +2767,33 @@ function openEditEventModal(id) {
     if(modalEl) modalEl.style.display = 'flex';
 }
 
+// Zwraca dokładne współrzędne aktualnie edytowanego zdarzenia.
+// Dla ekspresówek nie geokodujemy opisu typu "S17, rejon..., kierunek..."
+// jako zwykłego adresu, bo geokoder potrafi wskazać miejscowość lub złą jezdnię.
+function getCurrentIncidentCoordinates(city = '', street = '') {
+    if (pendingExpresswayEventLocation &&
+        Number.isFinite(Number(pendingExpresswayEventLocation.lat)) &&
+        Number.isFinite(Number(pendingExpresswayEventLocation.lng))) {
+        return { lat: Number(pendingExpresswayEventLocation.lat), lng: Number(pendingExpresswayEventLocation.lng), highway: pendingExpresswayEventLocation.road || true };
+    }
+    if (activeEditingId !== null) {
+        const editingEvent = events.find(ev => ev.id === activeEditingId);
+        if (editingEvent && editingEvent.highway &&
+            Number.isFinite(Number(editingEvent.lat)) && Number.isFinite(Number(editingEvent.lng))) {
+            return { lat: Number(editingEvent.lat), lng: Number(editingEvent.lng), highway: editingEvent.highway };
+        }
+    }
+    return null;
+}
+
+function isOspVehicleEntry(vehicle) {
+    if (!vehicle) return false;
+    const unitName = String(vehicle.unitName || '');
+    if (/JRG|KP PSP|KM PSP/i.test(unitName)) return false;
+    if (unitsOSP.some(unit => unit.name === unitName || unit.vehicles.some(v => v.id === vehicle.id))) return true;
+    return false;
+}
+
 async function openDispatchModal() {
     const container = document.getElementById('dispatch-list');
     const infoBar = document.getElementById('dispatch-info-bar');
@@ -2747,15 +2804,16 @@ async function openDispatchModal() {
     const targetCity = cityInput ? cityInput.value.trim() : '';
     const streetInput = document.getElementById('inp-ev-street');
     const targetStreet = streetInput ? streetInput.value.trim() : '';
-    const exactCoords = targetCity ? await resolveExactCoordinates(targetStreet, targetCity) : null;
+    const incidentCoords = getCurrentIncidentCoordinates(targetCity, targetStreet);
+    const exactCoords = incidentCoords ? null : (targetCity ? await resolveExactCoordinates(targetStreet, targetCity) : null);
     const townKey = resolveTownKey(targetCity);
     const townCoords = townKey ? gpsCoords[townKey] : null;
-    const targetLat = exactCoords ? exactCoords.lat : (townCoords ? townCoords[0] : null);
-    const targetLng = exactCoords ? exactCoords.lng : (townCoords ? townCoords[1] : null);
+    const targetLat = incidentCoords ? incidentCoords.lat : (exactCoords ? exactCoords.lat : (townCoords ? townCoords[0] : null));
+    const targetLng = incidentCoords ? incidentCoords.lng : (exactCoords ? exactCoords.lng : (townCoords ? townCoords[1] : null));
     const assignedJrg = targetCity
         ? (eventJrgManualOverride && document.getElementById('inp-ev-jrg')?.value
             ? document.getElementById('inp-ev-jrg').value
-            : autoSelectJRGByCity(targetCity, targetStreet, exactCoords?.lat ?? null, exactCoords?.lng ?? null))
+            : autoSelectJRGByCity(targetCity, targetStreet, targetLat, targetLng))
         : '';
     updateEventJrgRegionDisplay(assignedJrg);
 
@@ -2836,10 +2894,11 @@ async function confirmDispatch() {
 
     const streetInput = document.getElementById('inp-ev-street');
     const targetStreet = streetInput ? streetInput.value.trim() : '';
-    const targetCoords = await resolveExactCoordinates(targetStreet, targetCity);
-    const defaultTarget = gpsCoords[targetCity] || COUNTY_PROFILES[currentCountyId].mapCenter;
-    const destLat = targetCoords ? targetCoords.lat : defaultTarget[0];
-    const destLng = targetCoords ? targetCoords.lng : defaultTarget[1];
+    const incidentCoords = getCurrentIncidentCoordinates(targetCity, targetStreet);
+    const targetCoords = incidentCoords ? null : await resolveExactCoordinates(targetStreet, targetCity);
+    const defaultTarget = gpsCoords[resolveTownKey(targetCity) || targetCity] || COUNTY_PROFILES[currentCountyId].mapCenter;
+    const destLat = incidentCoords ? incidentCoords.lat : (targetCoords ? targetCoords.lat : defaultTarget[0]);
+    const destLng = incidentCoords ? incidentCoords.lng : (targetCoords ? targetCoords.lng : defaultTarget[1]);
 
     const newSelection = [];
 
@@ -3157,11 +3216,15 @@ function saveEvent() {
     const editingEventForSave = activeEditingId !== null
         ? events.find(e => e.id === activeEditingId)
         : null;
+    // Zapamiętaj SiS przed zmianą tablicy vehicles w obiekcie zdarzenia.
+    const previouslyAssignedVehicleIds = new Set(
+        (editingEventForSave?.vehicles || []).map(vehicle => String(vehicle.id))
+    );
     const expresswayLocationForSave = pendingExpresswayEventLocation
         ? { ...pendingExpresswayEventLocation }
         : (editingEventForSave && editingEventForSave.highway &&
             Number.isFinite(Number(editingEventForSave.lat)) && Number.isFinite(Number(editingEventForSave.lng))
-            ? { lat: Number(editingEventForSave.lat), lng: Number(editingEventForSave.lng), road: editingEventForSave.highway }
+            ? { lat: Number(editingEventForSave.lat), lng: Number(editingEventForSave.lng), road: editingEventForSave.highway, area: editingEventForSave.highwayArea || '', direction: editingEventForSave.highwayDirection || '' }
             : null);
 
     (async () => {
@@ -3195,14 +3258,6 @@ function saveEvent() {
         let targetEventObj = null;
 
         if (activeEditingId === null) {
-            let countedOspNames = [];
-            selectedVehicles.forEach(sv => {
-                if (!sv.unitName.includes("JRG") && !sv.unitName.includes("KP PSP") && !sv.unitName.includes("KM PSP") && !countedOspNames.includes(sv.unitName)) {
-                    countedOspNames.push(sv.unitName);
-                }
-            });
-            playOspAlarmRepeated(countedOspNames.length);
-
             const timeInput = document.getElementById('inp-ev-time');
             const regInput = document.getElementById('inp-ev-region');
             const jrgInput = document.getElementById('inp-ev-jrg');
@@ -3217,9 +3272,8 @@ function saveEvent() {
                 region: regInput ? regInput.value : (locationsDatabase[city] || ''),
                 street: streetVal,
                 highway: expresswayLocationForSave ? expresswayLocationForSave.road : null,
-                highwayArea: expresswayLocationForSave ? expresswayLocationForSave.area : null,
-                highwayDirection: expresswayLocationForSave ? expresswayLocationForSave.direction : null,
-                coordinateSource: expresswayLocationForSave ? expresswayLocationForSave.coordinateSource : null,
+                highwayArea: expresswayLocationForSave ? (expresswayLocationForSave.area || '') : '',
+                highwayDirection: expresswayLocationForSave ? (expresswayLocationForSave.direction || '') : '',
                 lat: fallback[0], lng: fallback[1],
                 desc: descVal, type: typeVal, subtype: subtypeVal,
                 remainingSeconds: calcDuration, firstArrived: false, radioReported: false, radioLogs: [],
@@ -3238,6 +3292,11 @@ function saveEvent() {
                ev.region = locationsDatabase[city] || ev.region || '';
                ev.jrg = finalAssignedJrg || (jrgInput ? jrgInput.value : ev.jrg);
                ev.street = streetVal;
+               if (expresswayLocationForSave) {
+                   ev.highway = expresswayLocationForSave.road || ev.highway;
+                   ev.highwayArea = expresswayLocationForSave.area || ev.highwayArea || '';
+                   ev.highwayDirection = expresswayLocationForSave.direction || ev.highwayDirection || '';
+               }
 
 if (eventCoords) {
     ev.lat = eventCoords.lat;
@@ -3250,6 +3309,16 @@ ev.type = typeVal;
                 targetEventObj = ev;
             }
         }
+
+        // Selekt uruchamia się po zapisaniu karty tylko dla NOWO dodanych
+        // zastępów OSP. Działa również przy późniejszym dodysponowaniu OSP
+        // do już istniejącego zdarzenia; nie odtwarza alarmu dla starych SiS.
+        const newlyAddedOspIds = new Set(
+            selectedVehicles
+                .filter(vehicle => !previouslyAssignedVehicleIds.has(String(vehicle.id)) && isOspVehicleEntry(vehicle))
+                .map(vehicle => String(vehicle.id))
+        );
+        playOspAlarmRepeated(newlyAddedOspIds.size);
 
         // Zatwierdź przedysponowanie dopiero po zapisaniu nowego zdarzenia.
         // Jeśli operator zamknął formatkę bez zapisu, poprzedni powrót pozostaje aktywny.
