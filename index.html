@@ -169,7 +169,7 @@
                             </div>
                             <div class="form-group" style="flex: 1;">
                                 <label>Jednostka:</label>
-                                <select id="inp-ev-jrg">
+                                <select id="inp-ev-jrg" onchange="updateEventJrgRegionDisplay(this.value)">
                                     <option>KM PSP Lublin</option>
                                     <option>JRG 1 Lublin</option>
                                     <option>JRG 2 Lublin</option>
@@ -177,6 +177,7 @@
                                     <option>JRG Bełżyce</option>
                                     <option>JRG Bychawa</option>
                                 </select>
+                                <div id="lbl-event-jrg-region" style="font-size: 11px; color: #0a246a; font-weight: bold; margin-top: 3px;">Rejon JRG zostanie ustalony po wybraniu miejscowości.</div>
                             </div>
                         </div>
                     </div>
