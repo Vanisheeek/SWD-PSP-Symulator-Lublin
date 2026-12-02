@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 1.3 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 1.5 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -499,7 +499,7 @@ function generateDeparturePrepSeconds(unitName) {
     const isKSRG = unitName.includes("KSRG");
     
     if (isPSP) {
-        return Math.floor(Math.random() * (10 - 1 + 1)) + 1; // PSP: 1-10s
+        return Math.floor(Math.random() * (10 - 4 + 1)) + 4; // JRG/PSP: 4-10s
     } else if (isKSRG) {
         return Math.floor(Math.random() * (60 - 30 + 1)) + 30; // OSP KSRG: 30-60s
     } else {
@@ -2524,6 +2524,8 @@ function minimizeCPR() {
 function acceptCPRToEvent() {
     if (!currentCPRData) return;
     shiftStats.cprAccepted++;
+    // Po otwarciu karty zdarzenia alarm formatki CPR przestaje grać.
+    stopCprFormatkaAlarm();
     openNewEventModal();
     pendingExpresswayEventLocation = currentCPRData.isExpressway &&
         Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))
@@ -2935,7 +2937,7 @@ async function openDispatchModal() {
         const isClosest = targetCity !== '' && closestAvailableByType[isPSP ? 'PSP' : 'OSP'] === u.name;
         const closestLabel = isClosest ? (isPSP ? '⭐ NAJBLIŻSZA JRG' : '⭐ NAJBLIŻSZA OSP') : '';
         const isKSRG = cleanUnitName.toUpperCase().includes("KSRG");
-        const prepRange = isPSP ? "Wyjazd: 1-10s" : (isKSRG ? "Wyjazd: 30-60s" : "Wyjazd: 30-90s");
+        const prepRange = isPSP ? "Wyjazd: 4-10s" : (isKSRG ? "Wyjazd: 30-60s" : "Wyjazd: 30-90s");
         const groupDiv = document.createElement('div');
         groupDiv.className = 'dispatch-unit-group';
 
@@ -3038,7 +3040,7 @@ async function confirmDispatch() {
                             `${v.id}, przerywacie powrót, przedysponowuję was bezpośrednio do zdarzenia w ${targetCity}${targetStreet ? ', ' + targetStreet : ''}.`,
                             '#00ffff', true);
                     } else {
-                        const prepSec = pzrEv ? (Math.floor(Math.random() * 5) + 1) : generateDeparturePrepSeconds(u.name);
+                        const prepSec = generateDeparturePrepSeconds(u.name);
                         if (pzrEv && Number.isFinite(Number(pzrEv.lat)) && Number.isFinite(Number(pzrEv.lng))) {
                             // Zastęp startuje z faktycznego punktu PZR, nie ze swojej remizy.
                             const outbound = await getRoadRouting(Number(pzrEv.lat), Number(pzrEv.lng), destLat, destLng, true);
@@ -3512,6 +3514,7 @@ ev.type = typeVal;
             if (previousVehicle) {
                 previousVehicle.phase = 'DONE';
                 previousVehicle.returnTime = 0;
+                previousVehicle.detachedReturn = false;
             }
             delete sv.reassignedFromRoute;
             delete sv.reassignedFromEventId;
