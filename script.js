@@ -469,24 +469,38 @@ function autoSelectJRGByCity(cityName, streetName = "") {
     const profile = COUNTY_PROFILES[currentCountyId];
     if (!profile || !profile.jrgList || profile.jrgList.length === 0) return "JRG 1 Lublin";
 
-    let nearestJrg = profile.jrgList[0];
-    let minDistance = 999999;
+    const townKey = resolveTownKey(cityName) || cityName;
+    const administrativeArea = String(locationsDatabase[townKey] || "").toLocaleLowerCase('pl-PL');
+    let nearestJrg = null;
 
-    // Przeliczamy odległość do każdego JRG zdefiniowanego w profilu powiatu
-    profile.jrgList.forEach(jName => {
-        const prox = getUnitProximity(jName, cityName);
-        const distanceKm = Number(prox.kmNum);
-        if (Number.isFinite(distanceKm) && distanceKm < minDistance) {
-            minDistance = distanceKm;
-            nearestJrg = jName;
-        }
-    });
-
-    // Ustawienie w formularzu formatki zdarzenia
-    const inpJrg = document.getElementById('inp-ev-jrg');
-    if (inpJrg) {
-        inpJrg.value = nearestJrg;
+    // Rejony gminne przypisujemy wprost do właściwej JRG, zamiast
+    // uzależniać je od kolejności pozycji na liście jednostek.
+    if (/gm\.\s*bełżyce|\bbełżyce\b/.test(administrativeArea) || /\bbełżyce\b/i.test(townKey)) {
+        nearestJrg = profile.jrgList.find(name => /bełżyce/i.test(name)) || null;
+    } else if (/gm\.\s*bychawa|\bbychawa\b/.test(administrativeArea) || /\bbychawa\b/i.test(townKey)) {
+        nearestJrg = profile.jrgList.find(name => /bychawa/i.test(name)) || null;
     }
+
+    // Pozostałe miejscowości: wybór najbliższej JRG z rzeczywistych
+    // współrzędnych zapisanych w aktywnym profilu. Nie używamy pierwszej
+    // jednostki jako zastępczej lokalizacji, bo dawałoby to stale JRG 1.
+    if (!nearestJrg) {
+        const targetCoords = profile.gpsCoords?.[townKey] || gpsCoords[townKey];
+        let minDistance = Infinity;
+        for (const jName of profile.jrgList) {
+            const station = profile.unitExactLocations?.[jName] || unitExactLocations[jName];
+            if (!station || !Number.isFinite(Number(station.lat)) || !Number.isFinite(Number(station.lng)) || !targetCoords) continue;
+            const distanceKm = haversineKm(Number(station.lat), Number(station.lng), Number(targetCoords[0]), Number(targetCoords[1]));
+            if (Number.isFinite(distanceKm) && distanceKm < minDistance) {
+                minDistance = distanceKm;
+                nearestJrg = jName;
+            }
+        }
+    }
+
+    if (!nearestJrg) nearestJrg = profile.jrgList[0];
+    const inpJrg = document.getElementById('inp-ev-jrg');
+    if (inpJrg) inpJrg.value = nearestJrg;
     return nearestJrg;
 }
 
@@ -581,6 +595,25 @@ const cprEventTemplates = {
         { desc: "Zabezpieczenie miejsca znalezienia niewybuchu z czasów II wojny światowej", subtype: "MZ - Pomoc Policji" }
     ]
 };
+
+async function generateAIEventTemplate(type) {
+    const allowed = subtypesData[type] || [];
+    if (!allowed.length) return null;
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Opis ma brzmieć jak krótka informacja od osoby zgłaszającej, po polsku, bez dopisywania jednostek ani rozwiązań. Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    try {
+        const raw = await callUniversalAI(
+            "Jesteś generatorem realistycznych zgłoszeń CPR dla symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Nie powtarzaj ogólników i nie dodawaj fikcyjnych nazwisk ani adresów.",
+            prompt,
+            true
+        );
+        const cleaned = String(raw || '').replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+        const parsed = JSON.parse(cleaned);
+        const desc = String(parsed.desc || '').trim();
+        const subtype = String(parsed.subtype || '').trim();
+        if (desc.length >= 15 && desc.length <= 240 && allowed.includes(subtype)) return { desc, subtype, source: 'AI' };
+    } catch (e) {}
+    return null;
+}
 
 function inferIncidentClassification(description, fallbackType = 'P') {
     const normalized = String(description || '').trim().toLocaleLowerCase('pl-PL');
@@ -1948,19 +1981,8 @@ async function simulateIncomingCPR() {
     const houseNum = Math.floor(Math.random() * 30) + 1;
     const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
-    // --- 3. DYNAMICZNE WYLICZENIE NAJBLIŻSZEGO JRG DLA TEJ MIEJSCOWOŚCI ---
-    let nearestJrg = currentProfile.jrgList?.[0] || "JRG 1 Lublin";
-    if (currentProfile.jrgList && currentProfile.jrgList.length > 0) {
-        let minDistanceKm = 999999;
-        currentProfile.jrgList.forEach(jName => {
-            const prox = getUnitProximity(jName, randomTown, baseStreet);
-            const distanceKm = Number(prox.kmNum);
-            if (Number.isFinite(distanceKm) && distanceKm < minDistanceKm) {
-                minDistanceKm = distanceKm;
-                nearestJrg = jName;
-            }
-        });
-    }
+    // --- 3. WYBÓR REJONU JRG DLA MIEJSCOWOŚCI ---
+    const nearestJrg = autoSelectJRGByCity(randomTown, baseStreet);
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
@@ -1969,7 +1991,11 @@ async function simulateIncomingCPR() {
     safeSetElementText('cpr-desc', "");
 
     const cprTemplates = cprEventTemplates[chosenType] || cprEventTemplates.P;
-    const chosenTemplate = cprTemplates[Math.floor(Math.random() * cprTemplates.length)];
+    // Większość zgłoszeń pochodzi z Twojej listy w skrypcie; część jest
+    // dodatkowo tworzona przez AI. Gdy AI nie odpowie, używamy Twoich szablonów.
+    let chosenTemplate = null;
+    if (Math.random() < 0.35) chosenTemplate = await generateAIEventTemplate(chosenType);
+    if (!chosenTemplate) chosenTemplate = cprTemplates[Math.floor(Math.random() * cprTemplates.length)];
     const generatedDesc = chosenTemplate.desc;
     const incidentClassification = {
         type: chosenType,
