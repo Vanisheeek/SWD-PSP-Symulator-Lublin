@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 2.1 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 2.3 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -841,7 +841,10 @@ async function generateAIEventTemplate(type, townName = '') {
     };
     const isLublinUrban = String(townName).toLocaleLowerCase('pl-PL') === 'lublin';
     const localityRule = isLublinUrban ? 'LOKALIZACJA: Lublin — obszar miejski. Nie generuj zdarzeń wiejskich ani rolniczych: pól, upraw, kombajnów, ciągników, stodół, gospodarstw, pastwisk, trzcinowisk ani pożarów nieużytków przy lesie. Wybieraj zdarzenia typowo miejskie: bloki, kamienice, lokale, garaże, parkingi, ulice, infrastruktura, zakłady i obiekty publiczne.' : 'LOKALIZACJA: miejscowość poza Lublinem. Dopuszczaj zdarzenia wiejskie i rolnicze, jeśli pasują do miejscowości.';
-    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    const stormRule = isStormWeather()
+        ? 'AKTUALNIE TRWA BURZA. Preferuj zdarzenia burzowe: powalone drzewa, zerwane przewody energetyczne, uszkodzone dachy, zalane posesje/piwnice/ulice, lokalne podtopienia i skutki silnego wiatru. Dopuszczalny jest pożar budynku po uderzeniu pioruna. BEZWZGLĘDNIE NIE GENERUJ pożarów traw, pól, lasów, nieużytków ani upraw. Nie twierdź, że piorun na pewno uderzył, jeśli zgłaszający tego nie widział.'
+        : '';
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
     try {
         const raw = await callUniversalAI(
             "Jesteś generatorem realistycznych zgłoszeń CPR dla symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Nie powtarzaj ogólników i nie dodawaj fikcyjnych nazwisk ani adresów.",
@@ -939,6 +942,7 @@ function setSimulationSeason(value) {
     try { localStorage.setItem('swdSelectedSeason', selectedSeasonOverride); } catch (e) {}
     selectedWeatherOverride = 'auto';
     updateWeatherDisplay(true);
+    scheduleNextAutoCPR(false);
 }
 function getSeasonInfo(date = new Date()) {
     const month = date.getMonth() + 1;
@@ -961,12 +965,18 @@ function getWeatherSnapshot(date = new Date()) {
 }
 let currentWeather = getWeatherSnapshot();
 let weatherRefreshTimeoutId = null;
+
+// Burza jest rozpoznawana wyłącznie na podstawie aktualnie wylosowanych warunków.
+function isStormWeather() {
+    return /burz/i.test(String(currentWeather?.condition || ''));
+}
 function scheduleAutomaticWeatherChange() {
     if (weatherRefreshTimeoutId) clearTimeout(weatherRefreshTimeoutId);
     const delay = (10 + Math.random() * 5) * 60 * 1000; // losowo 10–15 minut
     weatherRefreshTimeoutId = setTimeout(() => {
         currentWeather = getWeatherSnapshot();
         updateWeatherDisplay(false);
+        scheduleNextAutoCPR(false);
         scheduleAutomaticWeatherChange();
     }, delay);
 }
@@ -1320,10 +1330,11 @@ async function answerMainRadioOspCall(message, unit) {
             .map(v => `Zdarzenie ${ev.id}, ${getSafePlace(ev)}, status ${v.phase || 'nieustalony'}, pojazd ${v.id}`)
     );
     const isDispatch = /zadyspon|dysponuj|wyjazd|udac sie|uda[cć] sie|alarmowac|alarmujcie|do zdarzenia|wyjezdzaj/.test(normalizedMessage);
+    const isPSP = /JRG|KP PSP|KM PSP/i.test(String(unit.name || ''));
     const recentMainHistory = mainRadioLogs.slice(-8).map(line => String(line).replace(/<br\s*\/?\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).join('\n').slice(-1400);
     const vehicleStatus = activeAssignments.filter(x => x.includes(vehicle.id)).join('; ') || 'Brak aktywnego przypisania dla tego pojazdu.';
     const context = `Jednostka wywołana: ${unit.name}. Zastęp: ${vehicle.id} – ${vehicle.name}. Nominalna obsada: ${vehicle.obsada ?? 'nieznana'}. Status/przypisanie tego pojazdu: ${vehicleStatus}.\nPozostałe aktywne przypisania jednostki: ${activeAssignments.join('; ') || 'Brak.'}\nOstatnia korespondencja kanału: ${recentMainHistory || 'Brak wcześniejszej korespondencji.'}\nNowy komunikat dyspozytora: ${message}`;
-    const system = `Jesteś dowódcą/radiotelefonistą jednostki OSP ${unit.name}, obsługujesz zastęp ${vehicle.id} w realistycznym symulatorze SKKM PSP. Odpowiadasz wyłącznie w imieniu tej jednostki. Rozpoznaj intencję: samo wywołanie (zgłoś się), pytanie o gotowość, dysponowanie, pytanie o status lub polecenie. Na samo wywołanie zgłoś się krótko. Na dysponowanie potwierdź odbiór i rozpoczęcie alarmowania/przygotowania; nie meldować wyjazdu, dopóki symulator nie potwierdzi statusu TRAVEL. Nie meldować dojazdu bez statusu ONSITE. Jeśli pojazd ma aktywne przypisanie, nie udawaj, że jest wolny. O obsadzie, dostępności i statusie mów tylko na podstawie podanych danych; brak danych oznacza brak potwierdzenia. Odpowiadaj naturalnie po polsku, maksymalnie 1-3 zdania, bez narracji i didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru."`;
+    const system = `Jesteś dowódcą/radiotelefonistą jednostki ${isPSP ? 'PSP' : 'OSP'} ${unit.name}, obsługujesz zastęp ${vehicle.id} w realistycznym symulatorze SKKM PSP. Odpowiadasz wyłącznie w imieniu tej jednostki. Rozpoznaj intencję: samo wywołanie (zgłoś się), pytanie o gotowość, dysponowanie, pytanie o status lub polecenie. Na samo wywołanie zgłoś się krótko. Na dysponowanie potwierdź odbiór i rozpoczęcie alarmowania/przygotowania; nie meldować wyjazdu, dopóki symulator nie potwierdzi statusu TRAVEL. Nie meldować dojazdu bez statusu ONSITE. Jeśli pojazd ma aktywne przypisanie, nie udawaj, że jest wolny. O obsadzie, dostępności i statusie mów tylko na podstawie podanych danych; brak danych oznacza brak potwierdzenia. Odpowiadaj naturalnie po polsku, maksymalnie 1-3 zdania, bez narracji i didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru."`;
     let reply = '';
     try {
         reply = String(await callUniversalAI(system, context, false) || '').replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').replace(/\s+/g, ' ').trim();
@@ -1332,7 +1343,7 @@ async function answerMainRadioOspCall(message, unit) {
     if (!reply) {
         reply = isDispatch
             ? `${currentCountyCallsign}, tu ${vehicle.id}. Przyjąłem dysponowanie, alarmujemy obsadę i przygotowujemy zastęp do wyjazdu. O gotowości i wyjeździe zameldujemy. Bez odbioru.`
-            : `${currentCountyCallsign}, tu ${vehicle.id}. Zgłaszam się, OSP ${unit.name.replace(/^\.\s*OSP\s*(KSRG\s*)?/i, '')} na nasłuchu. Proszę nadawać. Bez odbioru.`;
+            : `${currentCountyCallsign}, tu ${vehicle.id}. Zgłaszam się, ${isPSP ? 'PSP' : 'OSP'} ${unit.name.replace(/^\.\s*OSP\s*(KSRG\s*)?/i, '')} na nasłuchu. Proszę nadawać. Bez odbioru.`;
     }
     if (!reply.toLocaleLowerCase('pl-PL').includes(normalizeRadioText(vehicle.id))) reply = `${currentCountyCallsign}, tu ${vehicle.id}. ${reply}`;
     if (!/bez odbioru\.?$/i.test(reply)) reply += ' Bez odbioru.';
@@ -1342,7 +1353,19 @@ async function answerMainRadioOspCall(message, unit) {
 
 function sendMainRadioDispatchMsg(text) {
     if (!text) return;
-    logToMainRadio(`${currentCountyCallsign} ➔ WSZYSCY`, text, '#00ffff', true);
+    const normalized = normalizeRadioText(text);
+    const allUnits = [...unitsPSP, ...unitsOSP];
+    const addressed = allUnits
+        .flatMap(unit => (unit.vehicles || []).map(vehicle => ({ unit, vehicle })))
+        .find(item => item.vehicle.id && normalized.includes(normalizeRadioText(item.vehicle.id)));
+    logToMainRadio(
+        `${currentCountyCallsign} ➔ ${addressed ? addressed.vehicle.id : 'WSZYSCY'}`,
+        text, '#00ffff', true
+    );
+    if (addressed) {
+        answerMainRadioOspCall(text, addressed.unit);
+        return;
+    }
     const calledUnit = findExplicitlyCalledOspUnit(text);
     if (calledUnit) answerMainRadioOspCall(text, calledUnit);
 }
@@ -2405,6 +2428,7 @@ Ocena obsady sił i środków: ${tactical.reason}
 Ostatnia korespondencja:
 ${history}
 Nie wprowadzaj informacji o pogodzie do treści zgłoszenia ani meldunków, chyba że dyspozytor wyraźnie o nią zapyta.
+ROZPOZNANIE: Treść CPR jest relacją zgłaszającego, a nie potwierdzonym rozpoznaniem zastępu. Przekazuj ją jako informację otrzymaną z telefonu alarmowego (np. „zgłaszający informuje”, „według relacji świadka”). Wskaż możliwe zagrożenia wynikające z rodzaju zdarzenia, ale oznacz je jako wymagające sprawdzenia. Oddzielaj fakty zgłoszone od przypuszczeń. Nie potwierdzaj liczby poszkodowanych, skali pożaru, napięcia przewodów, stabilności konstrukcji ani obecności gazu bez danych. Nie opisuj rozpoznania z miejsca, gdy status zastępu to PREP lub TRAVEL.
 ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku, naturalnym językiem radiowym, zwykle w 2-4 zdaniach; meldunek ma brzmieć jak od prawdziwego dowódcy, a nie jak szablon. 2) Odpowiedz konkretnie na pytanie dyspozytora i nawiąż do wcześniejszych meldunków. 3) Możesz rozwinąć meldunek o logiczną kolejność rozpoznania, zabezpieczenia i dalszych potrzeb, ale przedstawiaj czynności jako wykonane tylko wtedy, gdy wynikają z historii lub statusu. 4) Nie dopowiadaj faktów: nie wymyślaj liczby poszkodowanych, pożaru, jego rozmiaru, zagrożeń, zużytego sprzętu, stanu hydrantów, wykonanych czynności ani przyjazdu służb. 5) Status symulatora jest nadrzędny: PREP = przygotowanie/alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono/odwołano. Nie wolno meldować czynności ani rozpoznania na miejscu, jeśli zastęp nie ma statusu ONSITE. 6) Jeśli czegoś nie wiadomo, powiedz wprost, że sprawdzacie albo brak potwierdzenia. 7) Nie twierdź, że ZRM lub Policja dojechały tylko dlatego, że zostały zadysponowane. 8) Pogodę uwzględniaj tylko wtedy, gdy ma znaczenie dla zdarzenia (np. śliska nawierzchnia, ograniczona widoczność, utrudniony dojazd); nie zakładaj automatycznie, że spowodowała zdarzenie. 9) Nie dodawaj narracji, gwiazdek, nagłówków ani cudzysłowów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." i zakończ "Bez odbioru."`;
 
     let aiReply = '';
@@ -2597,8 +2621,44 @@ async function simulateIncomingCPR() {
 
     let chosenTemplate;
     let incidentClassification;
-    const isMonitoringEvent = !isExpresswayEvent && Math.random() < 0.08;
-    if (isExpresswayEvent) {
+    const isMonitoringEvent = !isExpresswayEvent && !isStormWeather() && Math.random() < 0.08;
+    if (isStormWeather()) {
+        // Podczas burzy nie generujemy pożarów traw, pól ani lasów.
+        // Większość zgłoszeń to MZ; rzadziej pożar budynku po możliwym uderzeniu pioruna.
+        const stormFire = Math.random() < 0.16;
+        const stormType = stormFire ? 'P' : 'MZ';
+        const stormTemplates = stormFire ? [
+            { desc: 'Zgłoszenie pożaru poddasza budynku mieszkalnego. Zgłaszający podejrzewa, że wcześniej w dach uderzył piorun; widoczny jest dym.', subtype: 'P - Obiekty mieszkalne' },
+            { desc: 'Po silnym wyładowaniu atmosferycznym pojawił się dym z dachu budynku gospodarczego. Nie ma potwierdzenia, czy doszło do bezpośredniego uderzenia pioruna.', subtype: 'P - Obiekty gospodarcze i inne rolnicze' },
+            { desc: 'Po uderzeniu pioruna zgłoszono pożar instalacji na poddaszu budynku. Osoby zgłaszające opuściły obiekt.', subtype: 'P - Obiekty mieszkalne' }
+        ] : [
+            { desc: 'Silny wiatr powalił drzewo na jezdnię. Przejazd jest zablokowany, nie ma informacji o osobach poszkodowanych.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Zgłoszono zerwanie przewodów energetycznych, które leżą na ziemi w pobliżu drogi. Nie wiadomo, czy przewody są pod napięciem.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Po gwałtownej burzy uszkodzona została część pokrycia dachowego. Elementy dachu mogą spaść na chodnik.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Woda opadowa zalewa posesję i wdziera się do pomieszczeń piwnicznych budynku mieszkalnego.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Na skutek intensywnych opadów zalana została ulica, woda utrudnia przejazd samochodów.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Zgłoszono zalanie kilku posesji po gwałtownych opadach. Poziom wody nadal się podnosi.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Duży konar spadł na zaparkowany samochód podczas silnego wiatru. Nie ma potwierdzenia, czy ktoś znajduje się w pojeździe.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Po wyładowaniu atmosferycznym doszło do uszkodzenia urządzeń elektrycznych w budynku. Zgłaszający obawia się zwarcia.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Silny wiatr zerwał fragment elewacji i obluzował elementy mocowania na wysokości. Istnieje ryzyko ich spadnięcia.', subtype: 'MZ - Budowlane' },
+            { desc: 'Woda opadowa zebrała się pod wiaduktem i unieruchomiła samochód. Kierowca oczekuje na pomoc.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Po burzy na jezdni leżą połamane gałęzie i konary, ruch odbywa się z utrudnieniami.', subtype: 'MZ - Atmosferyczne' }
+        ];
+        let stormAiTemplate = null;
+        if (Math.random() < 0.72) stormAiTemplate = await generateAIEventTemplate(stormType, randomTown);
+        const stormAiDesc = String(stormAiTemplate?.desc || '');
+        const forbiddenStormFire = stormType === 'P' && (
+            /traw|pól|pole|las|nieużyt|upraw|zboż/i.test(stormAiDesc) ||
+            /Trawy, torfowiska, lasy, pola, stogi/i.test(String(stormAiTemplate?.subtype || ''))
+        );
+        const stormRelatedAI = /burz|wiatr|wichur|ulew|deszcz|opad|zalew|zalani|podtop|powalon|drzew|konar|przewod|energetycz|dach|piorun|wyładow|woda|gałęz|elewacj|wiadukt/i.test(stormAiDesc);
+        if (stormAiTemplate && stormRelatedAI && !forbiddenStormFire) {
+            chosenTemplate = stormAiTemplate;
+        } else {
+            chosenTemplate = stormTemplates[Math.floor(Math.random() * stormTemplates.length)];
+        }
+        incidentClassification = { type: stormType, subtype: chosenTemplate.subtype };
+    } else if (isExpresswayEvent) {
         chosenTemplate = expresswayEventTemplates[Math.floor(Math.random() * expresswayEventTemplates.length)];
         incidentClassification = { type: chosenTemplate.type, subtype: chosenTemplate.subtype };
     } else if (isMonitoringEvent) {
@@ -3110,6 +3170,19 @@ function getCurrentIncidentCoordinates(city = '', street = '') {
     return null;
 }
 
+function getOspTurnoutRefusal(unit, vehicle) {
+    if (!unit || !vehicle || /JRG|KP PSP|KM PSP/i.test(String(unit.name || ''))) return null;
+    const isKSRG = /KSRG/i.test(String(unit.name || ''));
+    const crewCount = Number(vehicle.obsada);
+    if (Number.isFinite(crewCount) && crewCount < 4) {
+        return 'za mało ratowników (obsada poniżej minimalnej liczby 4 osób)';
+    }
+    const refusalChance = isKSRG ? 0.10 : 0.35;
+    if (Math.random() >= refusalChance) return null;
+    const reasons = ['brak kierowcy', 'brak dowódcy', 'za mało ratowników', 'brak wymaganej obsady'];
+    return reasons[Math.floor(Math.random() * reasons.length)];
+}
+
 function isOspVehicleEntry(vehicle) {
     if (!vehicle) return false;
     const unitName = String(vehicle.unitName || '');
@@ -3235,6 +3308,16 @@ async function confirmDispatch() {
             for (const u of [...unitsPSP, ...unitsOSP]) {
                 const v = u.vehicles.find(veh => veh.id === vehId);
                 if (v && !isVehicleInCombatAction(v.id)) {
+                    const refusalReason = getOspTurnoutRefusal(u, v);
+                    if (refusalReason) {
+                        logToMainRadio(
+                            `${v.id} (${u.name}) ➔ ${currentCountyCallsign}`,
+                            `${currentCountyCallsign}, tu ${v.id}. Nie możemy wyjechać do zdarzenia — ${refusalReason}. Zastęp pozostaje w jednostce, odbiór.`,
+                            '#ff6b6b', true
+                        );
+                        v.status = 'green';
+                        continue;
+                    }
                     const retState = getReturningVehicleState(v.id);
                     const pzrEv = getActivePzrForVehicle(v.id);
 
@@ -3499,9 +3582,12 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
     // może wejść krótka seria: łącznie maksymalnie 2–3 zgłoszenia.
     const normalDelay = Math.floor(Math.random() * (7 * 60 * 1000 - 4 * 60 * 1000 + 1)) + 4 * 60 * 1000;
     const burstDelay = Math.floor(Math.random() * (30 - 15 + 1)) + 15;
-    const delayMs = isBurstEvent
-        ? Math.max(8000, Math.round(burstDelay * 1000 / simSpeed))
-        : Math.max(8000, Math.round(normalDelay / simSpeed));
+    const stormDelay = Math.floor(Math.random() * (120000 - 2000 + 1)) + 2000;
+    const delayMs = isStormWeather()
+        ? Math.max(2000, Math.round(stormDelay / simSpeed))
+        : (isBurstEvent
+            ? Math.max(8000, Math.round(burstDelay * 1000 / simSpeed))
+            : Math.max(8000, Math.round(normalDelay / simSpeed)));
 
     autoCprTimeoutId = setTimeout(() => {
         const cprModal = document.getElementById('cpr-modal');
