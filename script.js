@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 2.0 (Lublin KM PSP - SKKM)";
+const APP_VERSION = "SWDST 2.1 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -818,17 +818,30 @@ const expresswayLocationsLubelski = [
     { road: "S19", town: "Niedrzwica Duża", area: "rejon węzła Niedrzwica Duża", direction: "Rzeszów", lat: 51.1250, lng: 22.3970 }
 ];
 
-async function generateAIEventTemplate(type) {
+// Usuwa dopisaną przez AI informację o pogodzie z treści formatki CPR.
+// Pogoda nadal pozostaje dostępna dla logiki symulatora i doboru zdarzeń.
+function stripWeatherFromCPRDescription(description) {
+    return String(description || '')
+        .replace(/\s*(?:Pogoda|Warunki pogodowe|Aktualna pogoda)\b[^.!?\n]*(?:[.!?]|$)/gi, '')
+        .replace(/\b(?:temperatura|temp\.)\s*(?:wynosi|to|około|:)?\s*\d{1,2}\s*°?C\b[^.!?\n]*(?:[.!?]|$)/gi, '')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/\s+([,;])/g, '$1')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+}
+
+async function generateAIEventTemplate(type, townName = '') {
     const allowed = subtypesData[type] || [];
     if (!allowed.length) return null;
-    const weatherContext = getWeatherIncidentContext();
     const seasonRules = {
         'Zima': 'Zdecydowanie preferuj zdarzenia zimowe: kolizje i wypadki na gołoledzi, samochody w rowach, ciężarówki blokujące podjazdy, zaspy, zamiecie, intensywne opady śniegu, oblodzone chodniki, sople zwisające nad wejściami, nawisy śnieżne i konieczność usuwania śniegu z dachu, zagrożenie przeciążonym lub uszkodzonym dachem. Nie każde zgłoszenie musi być zimowe, ale mają dominować.',
         'Wiosna': 'Korzystaj z całej zwykłej puli zdarzeń, ale częściej generuj pożary suchych traw, nieużytków, trzcinowisk, pozostałości roślinnych i lasów; uwzględniaj roztopy, lokalne podtopienia, silny wiatr i powalone drzewa.',
         'Lato': 'Korzystaj z całej zwykłej puli zdarzeń. Częściej generuj pożary traw, lasów, pól, maszyn rolniczych i kombajnów, pożary budynków podczas upału, gwałtowne burze, zalania po nawałnicach oraz wypadki drogowe w okresie wzmożonego ruchu.',
         'Jesień': 'Korzystaj z całej zwykłej puli zdarzeń. Dodawaj zdarzenia związane z silnym wiatrem, spadającymi konarami i liśćmi blokującymi odpływy, zalanymi piwnicami, podtopieniami, mgłą, śliską nawierzchnią, pożarami sadzy i kotłowni w sezonie grzewczym.'
     };
-    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Aktualna pora roku i pogoda: ${weatherContext}. ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    const isLublinUrban = String(townName).toLocaleLowerCase('pl-PL') === 'lublin';
+    const localityRule = isLublinUrban ? 'LOKALIZACJA: Lublin — obszar miejski. Nie generuj zdarzeń wiejskich ani rolniczych: pól, upraw, kombajnów, ciągników, stodół, gospodarstw, pastwisk, trzcinowisk ani pożarów nieużytków przy lesie. Wybieraj zdarzenia typowo miejskie: bloki, kamienice, lokale, garaże, parkingi, ulice, infrastruktura, zakłady i obiekty publiczne.' : 'LOKALIZACJA: miejscowość poza Lublinem. Dopuszczaj zdarzenia wiejskie i rolnicze, jeśli pasują do miejscowości.';
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
     try {
         const raw = await callUniversalAI(
             "Jesteś generatorem realistycznych zgłoszeń CPR dla symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Nie powtarzaj ogólników i nie dodawaj fikcyjnych nazwisk ani adresów.",
@@ -837,7 +850,7 @@ async function generateAIEventTemplate(type) {
         );
         const cleaned = String(raw || '').replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
         const parsed = JSON.parse(cleaned);
-        const desc = String(parsed.desc || '').trim();
+        const desc = stripWeatherFromCPRDescription(parsed.desc);
         const subtype = String(parsed.subtype || '').trim();
         if (desc.length >= 15 && desc.length <= 240 && allowed.includes(subtype)) return { desc, subtype, source: 'AI' };
     } catch (e) {}
@@ -891,13 +904,11 @@ let events = [], activeEditingId = null, selectedEvIdForRadio = null, selectedVe
 // Ręczny wybór JRG w karcie zdarzenia ma pierwszeństwo przed automatycznym wyliczeniem.
 let eventJrgManualOverride = false, eventJrgLocationKey = '';
 // --- POGODA I SEZONOWOŚĆ ---
-// Pora roku pozostaje wybierana ręcznie; warunki pogodowe losują się automatycznie co 10–15 minut.
+// Gracz wybiera wyłącznie porę roku. Warunki pogodowe losują się automatycznie co 10–15 minut.
 let selectedSeasonOverride = (() => {
     try { return localStorage.getItem('swdSelectedSeason') || 'auto'; } catch (e) { return 'auto'; }
 })();
-let selectedWeatherOverride = (() => {
-    try { return localStorage.getItem('swdSelectedWeather') || 'auto'; } catch (e) { return 'auto'; }
-})();
+let selectedWeatherOverride = 'auto'; // Pogody nie można ustawiać ręcznie.
 function getWeatherChoicesForSeason(seasonName) {
     if (seasonName === 'Zima') return [
         { name: 'zachmurzenie', icon: '☁️' }, { name: 'opady śniegu', icon: '❄️' },
@@ -926,17 +937,7 @@ function setSimulationSeason(value) {
     const allowed = ['auto', 'Wiosna', 'Lato', 'Jesień', 'Zima'];
     selectedSeasonOverride = allowed.includes(value) ? value : 'auto';
     try { localStorage.setItem('swdSelectedSeason', selectedSeasonOverride); } catch (e) {}
-    const seasonName = getSeasonInfo().name;
-    if (selectedWeatherOverride !== 'auto' && !getWeatherChoicesForSeason(seasonName).some(item => item.name === selectedWeatherOverride)) {
-        selectedWeatherOverride = 'auto';
-        try { localStorage.setItem('swdSelectedWeather', 'auto'); } catch (e) {}
-    }
-    updateWeatherDisplay(true);
-}
-function setSimulationWeather(value) {
-    const allowed = getWeatherChoicesForSeason(getSeasonInfo().name).map(item => item.name);
-    selectedWeatherOverride = value === 'auto' ? 'auto' : (allowed.includes(value) ? value : 'auto');
-    try { localStorage.setItem('swdSelectedWeather', selectedWeatherOverride); } catch (e) {}
+    selectedWeatherOverride = 'auto';
     updateWeatherDisplay(true);
 }
 function getSeasonInfo(date = new Date()) {
@@ -954,23 +955,22 @@ function getSeasonInfo(date = new Date()) {
 function getWeatherSnapshot(date = new Date()) {
     const season = getSeasonInfo(date);
     const choices = getWeatherChoicesForSeason(season.name);
-    let condition = selectedWeatherOverride === 'auto' ? null : choices.find(item => item.name === selectedWeatherOverride);
-    if (!condition) condition = choices[Math.floor(Math.random() * choices.length)];
+    const condition = choices[Math.floor(Math.random() * choices.length)];
     const temp = Math.floor(Math.random() * (season.max - season.min + 1)) + season.min;
     return { season: season.name, condition: condition.name, icon: condition.icon, temperature: temp };
 }
 let currentWeather = getWeatherSnapshot();
-let weatherChangeTimeoutId = null;
-function scheduleNextWeatherChange() {
-    if (weatherChangeTimeoutId) clearTimeout(weatherChangeTimeoutId);
-    const delay = (10 * 60 * 1000) + Math.floor(Math.random() * (5 * 60 * 1000 + 1));
-    weatherChangeTimeoutId = setTimeout(() => {
-        selectedWeatherOverride = 'auto';
-        try { localStorage.setItem('swdSelectedWeather', 'auto'); } catch (e) {}
-        updateWeatherDisplay(true);
-        scheduleNextWeatherChange();
+let weatherRefreshTimeoutId = null;
+function scheduleAutomaticWeatherChange() {
+    if (weatherRefreshTimeoutId) clearTimeout(weatherRefreshTimeoutId);
+    const delay = (10 + Math.random() * 5) * 60 * 1000; // losowo 10–15 minut
+    weatherRefreshTimeoutId = setTimeout(() => {
+        currentWeather = getWeatherSnapshot();
+        updateWeatherDisplay(false);
+        scheduleAutomaticWeatherChange();
     }, delay);
 }
+
 function updateWeatherDisplay(force = false) {
     const bar = document.querySelector('.status-bar');
     if (!bar) return;
@@ -999,39 +999,21 @@ function updateWeatherDisplay(force = false) {
         else bar.appendChild(seasonPicker);
     } else if (seasonPicker.value !== selectedSeasonOverride) seasonPicker.value = selectedSeasonOverride;
 
-    let weatherPicker = document.getElementById('swd-weather-picker');
-    if (!weatherPicker) {
-        weatherPicker = document.createElement('select');
-        weatherPicker.id = 'swd-weather-picker';
-        weatherPicker.title = 'Wybierz pogodę – pozostanie ustawiona do kolejnej zmiany przez gracza';
-        weatherPicker.className = 'status-box';
-        weatherPicker.style.cssText = 'height:23px; max-width:170px; padding:1px 3px;';
-        weatherPicker.onchange = () => setSimulationWeather(weatherPicker.value);
-        const clock = document.getElementById('clock-box');
-        if (clock) bar.insertBefore(weatherPicker, clock);
-        else bar.appendChild(weatherPicker);
-    }
-    const seasonChoices = getWeatherChoicesForSeason(getSeasonInfo().name);
-    const previousValue = selectedWeatherOverride;
-    weatherPicker.innerHTML = '<option value="auto">Pogoda: losowa</option>' + seasonChoices.map(item => `<option value="${item.name}">${item.icon} ${item.name}</option>`).join('');
-    weatherPicker.value = seasonChoices.some(item => item.name === previousValue) ? previousValue : 'auto';
-    if (weatherPicker.value !== selectedWeatherOverride) selectedWeatherOverride = 'auto';
+    // Pogoda jest wyłącznie automatyczna — nie wyświetlamy kontrolki jej ręcznej zmiany.
+    const oldWeatherPicker = document.getElementById('swd-weather-picker');
+    if (oldWeatherPicker) oldWeatherPicker.remove();
 
     if (force || !display.dataset.initialized) {
         currentWeather = getWeatherSnapshot();
         display.dataset.initialized = '1';
     }
-    display.title = 'Pogoda losowana automatycznie co 10–15 minut; porę roku można wybrać ręcznie';
+    display.title = 'Automatycznie losowana pogoda; ręcznie można zmienić tylko porę roku';
     display.textContent = `${currentWeather.icon} ${currentWeather.season} • ${currentWeather.temperature}°C • ${currentWeather.condition}`;
 }
 
 function getWeatherIncidentContext() {
     const w = currentWeather || getWeatherSnapshot();
     return `${w.season}, ${w.temperature}°C, ${w.condition}`;
-}
-
-function isStormWeather() {
-    return /burz|wyładow|piorun/i.test(String(currentWeather?.condition || ''));
 }
 
 let servicesState = { prm: false, police: false }, currentCPRData = null, cprCounter = 101;
@@ -2422,7 +2404,7 @@ ZRM: ${ev.services?.prm ? 'zadysponowany' : 'nie jest oznaczony jako zadysponowa
 Ocena obsady sił i środków: ${tactical.reason}
 Ostatnia korespondencja:
 ${history}
-Warunki pogodowe symulacji: ${getWeatherIncidentContext()}.
+Nie wprowadzaj informacji o pogodzie do treści zgłoszenia ani meldunków, chyba że dyspozytor wyraźnie o nią zapyta.
 ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku, naturalnym językiem radiowym, zwykle w 2-4 zdaniach; meldunek ma brzmieć jak od prawdziwego dowódcy, a nie jak szablon. 2) Odpowiedz konkretnie na pytanie dyspozytora i nawiąż do wcześniejszych meldunków. 3) Możesz rozwinąć meldunek o logiczną kolejność rozpoznania, zabezpieczenia i dalszych potrzeb, ale przedstawiaj czynności jako wykonane tylko wtedy, gdy wynikają z historii lub statusu. 4) Nie dopowiadaj faktów: nie wymyślaj liczby poszkodowanych, pożaru, jego rozmiaru, zagrożeń, zużytego sprzętu, stanu hydrantów, wykonanych czynności ani przyjazdu służb. 5) Status symulatora jest nadrzędny: PREP = przygotowanie/alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono/odwołano. Nie wolno meldować czynności ani rozpoznania na miejscu, jeśli zastęp nie ma statusu ONSITE. 6) Jeśli czegoś nie wiadomo, powiedz wprost, że sprawdzacie albo brak potwierdzenia. 7) Nie twierdź, że ZRM lub Policja dojechały tylko dlatego, że zostały zadysponowane. 8) Pogodę uwzględniaj tylko wtedy, gdy ma znaczenie dla zdarzenia (np. śliska nawierzchnia, ograniczona widoczność, utrudniony dojazd); nie zakładaj automatycznie, że spowodowała zdarzenie. 9) Nie dodawaj narracji, gwiazdek, nagłówków ani cudzysłowów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." i zakończ "Bez odbioru."`;
 
     let aiReply = '';
@@ -2643,10 +2625,12 @@ async function simulateIncomingCPR() {
         const assistantTemplates = assistantEventTemplates[chosenType] || assistantEventTemplates.P;
         // Większość nowych zgłoszeń tworzy AI; dotychczasowe listy użytkownika
         // pozostają zachowane i stanowią pewny fallback, gdy AI jest niedostępne.
-        const aiShare = isStormWeather() ? 0.92 : (winterConditions ? 0.82 : 0.75);
+        const aiShare = winterConditions ? 0.82 : 0.75;
         let aiTemplate = null;
-        if (Math.random() < aiShare) aiTemplate = await generateAIEventTemplate(chosenType);
-        if (aiTemplate) {
+        if (Math.random() < aiShare) aiTemplate = await generateAIEventTemplate(chosenType, randomTown);
+        const isLublinUrban = String(randomTown).toLocaleLowerCase('pl-PL') === 'lublin';
+        const ruralDescPattern = /\b(pole|pola|polu|zboże|zboża|kombajn|ciągnik|prasa rolnicza|gospodarstw|stodoł|obora|pastwisk|łąk|nieużyt|ściernisk|torfowisk|trzcin|poszycie leśne|skraj lasu|za wsią|droga gminna)\b/i;
+        if (aiTemplate && !(isLublinUrban && ruralDescPattern.test(aiTemplate.desc))) {
             chosenTemplate = aiTemplate;
         } else {
             // Przy awarii AI losujemy z obu istniejących pul, bez usuwania wpisów.
@@ -2691,8 +2675,11 @@ async function simulateIncomingCPR() {
                     { desc: 'Mgła ogranicza widoczność, doszło do kolizji dwóch samochodów na skrzyżowaniu', subtype: 'MZ - Kolizja' }
                 ]
             };
-            const basePool = [...cprTemplates, ...assistantTemplates];
-            const seasonPool = seasonalTemplates[activeSeason] || [];
+            const isLublinUrban = String(randomTown).toLocaleLowerCase('pl-PL') === 'lublin';
+            const isRuralIncident = item => /\b(pole|pola|polu|zboże|zboża|kombajn|ciągnik|prasa rolnicza|gospodarstw|stodoł|obora|pastwisk|łąk|nieużyt|ściernisk|torfowisk|trzcin|poszycie leśne|skraj lasu|za wsią|droga gminna)\b/i.test(String(item.desc || ''));
+            const basePoolAll = [...cprTemplates, ...assistantTemplates];
+            const basePool = isLublinUrban ? basePoolAll.filter(item => !isRuralIncident(item)) : basePoolAll;
+            const seasonPool = (seasonalTemplates[activeSeason] || []).filter(item => !isLublinUrban || !isRuralIncident(item));
             // Sezonowe zgłoszenia są częstym dodatkiem, ale zwykłe zdarzenia nadal pozostają w puli.
             if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.78 : activeSeason === 'Wiosna' ? 0.62 : 0.48)) {
                 const eligible = seasonPool.filter(item => item.subtype.startsWith(chosenType + ' -'));
@@ -2704,27 +2691,7 @@ async function simulateIncomingCPR() {
         }
         incidentClassification = { type: chosenType, subtype: chosenTemplate.subtype };
     }
-    // Podczas burzy AI generuje przede wszystkim skutki nawałnicy.
-    // Pożary terenów otwartych i lasów są w tym czasie wykluczone;
-    // dopuszczamy pożar budynku po uderzeniu pioruna.
-    if (isStormWeather()) {
-        const stormTemplates = [
-            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Silny wiatr podczas burzy powalił drzewo na jezdnię, przejazd jest zablokowany' },
-            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Po gwałtownej burzy woda zalewa posesję i pomieszczenia gospodarcze' },
-            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Zerwana linia energetyczna zwisa nad drogą po uderzeniu pioruna, miejsce wymaga zabezpieczenia' },
-            { type: 'MZ', subtype: 'MZ - Budowlane', desc: 'Silny wiatr zerwał część pokrycia dachowego budynku mieszkalnego' },
-            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Woda opadowa zalewa piwnicę budynku po intensywnej ulewie' },
-            { type: 'MZ', subtype: 'MZ - Drogowe', desc: 'Na jezdni doszło do podtopienia, przejazd samochodów jest utrudniony' },
-            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Piorun uderzył w drzewo w pobliżu zabudowań, odłamany konar stwarza zagrożenie' },
-            { type: 'P', subtype: 'P - Obiekty mieszkalne', desc: 'Po uderzeniu pioruna doszło do pożaru instalacji i poddasza budynku mieszkalnego' },
-            { type: 'P', subtype: 'P - Obiekty użyteczności publicznej', desc: 'Po uderzeniu pioruna zgłoszono pożar dachu budynku użyteczności publicznej' }
-        ];
-        const stormPool = stormTemplates.filter(item => item.type === 'MZ' || item.type === 'P');
-        const selectedStorm = stormPool[Math.floor(Math.random() * stormPool.length)];
-        chosenTemplate = { desc: selectedStorm.desc, subtype: selectedStorm.subtype };
-        incidentClassification = { type: selectedStorm.type, subtype: selectedStorm.subtype };
-    }
-    const generatedDesc = chosenTemplate.desc;
+    const generatedDesc = stripWeatherFromCPRDescription(chosenTemplate.desc);
     const expresswayStreet = expresswayLocation
         ? `${expresswayLocation.road}, ${expresswayLocation.area}, kierunek ${expresswayLocation.direction}`
         : verifiedStreetAddress;
@@ -3268,19 +3235,6 @@ async function confirmDispatch() {
             for (const u of [...unitsPSP, ...unitsOSP]) {
                 const v = u.vehicles.find(veh => veh.id === vehId);
                 if (v && !isVehicleInCombatAction(v.id)) {
-                    // OSP może zgłosić brak obsady już na etapie alarmowania.
-                    if (unitsOSP.some(osp => osp.name === u.name)) {
-                        const isKSRGUnit = /KSRG/i.test(String(u.name || ''));
-                        const failureChance = isKSRGUnit ? 0.10 : 0.35;
-                        if (Math.random() < failureChance) {
-                            const reasons = ['brak kierowcy', 'brak dowódcy', 'brak wymaganej liczby ratowników', 'brak pełnej obsady do wyjazdu'];
-                            const reason = reasons[Math.floor(Math.random() * reasons.length)];
-                            logToMainRadio(`${u.name} ➔ ${currentCountyCallsign}`,
-                                `${u.name}, zgłaszamy brak obsady do wyjazdu – ${reason}. Nie podejmiemy wyjazdu, prosimy o zadysponowanie innej jednostki. Odbiór.`,
-                                '#ff9900', true);
-                            break;
-                        }
-                    }
                     const retState = getReturningVehicleState(v.id);
                     const pzrEv = getActivePzrForVehicle(v.id);
 
@@ -3545,12 +3499,9 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
     // może wejść krótka seria: łącznie maksymalnie 2–3 zgłoszenia.
     const normalDelay = Math.floor(Math.random() * (7 * 60 * 1000 - 4 * 60 * 1000 + 1)) + 4 * 60 * 1000;
     const burstDelay = Math.floor(Math.random() * (30 - 15 + 1)) + 15;
-    const stormDelay = 2000 + Math.floor(Math.random() * (120000 - 2000 + 1));
-    const delayMs = isStormWeather()
-        ? stormDelay
-        : (isBurstEvent
-            ? Math.max(8000, Math.round(burstDelay * 1000 / simSpeed))
-            : Math.max(8000, Math.round(normalDelay / simSpeed)));
+    const delayMs = isBurstEvent
+        ? Math.max(8000, Math.round(burstDelay * 1000 / simSpeed))
+        : Math.max(8000, Math.round(normalDelay / simSpeed));
 
     autoCprTimeoutId = setTimeout(() => {
         const cprModal = document.getElementById('cpr-modal');
@@ -3571,9 +3522,9 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
             scheduleNextAutoCPR(true);
         } else {
             // Około 1 na 6 zwykłych zgłoszeń rozpoczyna serię z 1–2 dodatkowymi.
-            autoCprBurstRemaining = isStormWeather()
-                ? (Math.random() < 0.75 ? 2 : 3)
-                : (Math.random() < 0.16 ? (Math.random() < 0.5 ? 1 : 2) : 0);
+            autoCprBurstRemaining = Math.random() < 0.16
+                ? (Math.random() < 0.5 ? 1 : 2)
+                : 0;
             scheduleNextAutoCPR(autoCprBurstRemaining > 0);
         }
     }, delayMs);
@@ -3581,9 +3532,9 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
 
 startSimulationLoop();
 scheduleNextAutoCPR();
-scheduleNextWeatherChange();
 renderUnits();
 updateWeatherDisplay(true);
+scheduleAutomaticWeatherChange();
 
 function saveEvent() {
     const cityInput = document.getElementById('inp-ev-city');
