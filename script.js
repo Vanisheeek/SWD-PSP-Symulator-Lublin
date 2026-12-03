@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 1.8 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 2.0 (Lublin KM PSP - SKKM)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -891,7 +891,7 @@ let events = [], activeEditingId = null, selectedEvIdForRadio = null, selectedVe
 // Ręczny wybór JRG w karcie zdarzenia ma pierwszeństwo przed automatycznym wyliczeniem.
 let eventJrgManualOverride = false, eventJrgLocationKey = '';
 // --- POGODA I SEZONOWOŚĆ ---
-// Gracz wybiera porę roku oraz konkretne warunki pogodowe. Pogoda nie zmienia się samoczynnie.
+// Pora roku pozostaje wybierana ręcznie; warunki pogodowe losują się automatycznie co 10–15 minut.
 let selectedSeasonOverride = (() => {
     try { return localStorage.getItem('swdSelectedSeason') || 'auto'; } catch (e) { return 'auto'; }
 })();
@@ -960,6 +960,17 @@ function getWeatherSnapshot(date = new Date()) {
     return { season: season.name, condition: condition.name, icon: condition.icon, temperature: temp };
 }
 let currentWeather = getWeatherSnapshot();
+let weatherChangeTimeoutId = null;
+function scheduleNextWeatherChange() {
+    if (weatherChangeTimeoutId) clearTimeout(weatherChangeTimeoutId);
+    const delay = (10 * 60 * 1000) + Math.floor(Math.random() * (5 * 60 * 1000 + 1));
+    weatherChangeTimeoutId = setTimeout(() => {
+        selectedWeatherOverride = 'auto';
+        try { localStorage.setItem('swdSelectedWeather', 'auto'); } catch (e) {}
+        updateWeatherDisplay(true);
+        scheduleNextWeatherChange();
+    }, delay);
+}
 function updateWeatherDisplay(force = false) {
     const bar = document.querySelector('.status-bar');
     if (!bar) return;
@@ -1010,13 +1021,17 @@ function updateWeatherDisplay(force = false) {
         currentWeather = getWeatherSnapshot();
         display.dataset.initialized = '1';
     }
-    display.title = 'Pogoda i temperatura wybrane dla symulacji';
+    display.title = 'Pogoda losowana automatycznie co 10–15 minut; porę roku można wybrać ręcznie';
     display.textContent = `${currentWeather.icon} ${currentWeather.season} • ${currentWeather.temperature}°C • ${currentWeather.condition}`;
 }
 
 function getWeatherIncidentContext() {
     const w = currentWeather || getWeatherSnapshot();
     return `${w.season}, ${w.temperature}°C, ${w.condition}`;
+}
+
+function isStormWeather() {
+    return /burz|wyładow|piorun/i.test(String(currentWeather?.condition || ''));
 }
 
 let servicesState = { prm: false, police: false }, currentCPRData = null, cprCounter = 101;
@@ -2628,7 +2643,7 @@ async function simulateIncomingCPR() {
         const assistantTemplates = assistantEventTemplates[chosenType] || assistantEventTemplates.P;
         // Większość nowych zgłoszeń tworzy AI; dotychczasowe listy użytkownika
         // pozostają zachowane i stanowią pewny fallback, gdy AI jest niedostępne.
-        const aiShare = winterConditions ? 0.82 : 0.75;
+        const aiShare = isStormWeather() ? 0.92 : (winterConditions ? 0.82 : 0.75);
         let aiTemplate = null;
         if (Math.random() < aiShare) aiTemplate = await generateAIEventTemplate(chosenType);
         if (aiTemplate) {
@@ -2688,6 +2703,26 @@ async function simulateIncomingCPR() {
             }
         }
         incidentClassification = { type: chosenType, subtype: chosenTemplate.subtype };
+    }
+    // Podczas burzy AI generuje przede wszystkim skutki nawałnicy.
+    // Pożary terenów otwartych i lasów są w tym czasie wykluczone;
+    // dopuszczamy pożar budynku po uderzeniu pioruna.
+    if (isStormWeather()) {
+        const stormTemplates = [
+            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Silny wiatr podczas burzy powalił drzewo na jezdnię, przejazd jest zablokowany' },
+            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Po gwałtownej burzy woda zalewa posesję i pomieszczenia gospodarcze' },
+            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Zerwana linia energetyczna zwisa nad drogą po uderzeniu pioruna, miejsce wymaga zabezpieczenia' },
+            { type: 'MZ', subtype: 'MZ - Budowlane', desc: 'Silny wiatr zerwał część pokrycia dachowego budynku mieszkalnego' },
+            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Woda opadowa zalewa piwnicę budynku po intensywnej ulewie' },
+            { type: 'MZ', subtype: 'MZ - Drogowe', desc: 'Na jezdni doszło do podtopienia, przejazd samochodów jest utrudniony' },
+            { type: 'MZ', subtype: 'MZ - Atmosferyczne', desc: 'Piorun uderzył w drzewo w pobliżu zabudowań, odłamany konar stwarza zagrożenie' },
+            { type: 'P', subtype: 'P - Obiekty mieszkalne', desc: 'Po uderzeniu pioruna doszło do pożaru instalacji i poddasza budynku mieszkalnego' },
+            { type: 'P', subtype: 'P - Obiekty użyteczności publicznej', desc: 'Po uderzeniu pioruna zgłoszono pożar dachu budynku użyteczności publicznej' }
+        ];
+        const stormPool = stormTemplates.filter(item => item.type === 'MZ' || item.type === 'P');
+        const selectedStorm = stormPool[Math.floor(Math.random() * stormPool.length)];
+        chosenTemplate = { desc: selectedStorm.desc, subtype: selectedStorm.subtype };
+        incidentClassification = { type: selectedStorm.type, subtype: selectedStorm.subtype };
     }
     const generatedDesc = chosenTemplate.desc;
     const expresswayStreet = expresswayLocation
@@ -3233,6 +3268,19 @@ async function confirmDispatch() {
             for (const u of [...unitsPSP, ...unitsOSP]) {
                 const v = u.vehicles.find(veh => veh.id === vehId);
                 if (v && !isVehicleInCombatAction(v.id)) {
+                    // OSP może zgłosić brak obsady już na etapie alarmowania.
+                    if (unitsOSP.some(osp => osp.name === u.name)) {
+                        const isKSRGUnit = /KSRG/i.test(String(u.name || ''));
+                        const failureChance = isKSRGUnit ? 0.10 : 0.35;
+                        if (Math.random() < failureChance) {
+                            const reasons = ['brak kierowcy', 'brak dowódcy', 'brak wymaganej liczby ratowników', 'brak pełnej obsady do wyjazdu'];
+                            const reason = reasons[Math.floor(Math.random() * reasons.length)];
+                            logToMainRadio(`${u.name} ➔ ${currentCountyCallsign}`,
+                                `${u.name}, zgłaszamy brak obsady do wyjazdu – ${reason}. Nie podejmiemy wyjazdu, prosimy o zadysponowanie innej jednostki. Odbiór.`,
+                                '#ff9900', true);
+                            break;
+                        }
+                    }
                     const retState = getReturningVehicleState(v.id);
                     const pzrEv = getActivePzrForVehicle(v.id);
 
@@ -3497,9 +3545,12 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
     // może wejść krótka seria: łącznie maksymalnie 2–3 zgłoszenia.
     const normalDelay = Math.floor(Math.random() * (7 * 60 * 1000 - 4 * 60 * 1000 + 1)) + 4 * 60 * 1000;
     const burstDelay = Math.floor(Math.random() * (30 - 15 + 1)) + 15;
-    const delayMs = isBurstEvent
-        ? Math.max(8000, Math.round(burstDelay * 1000 / simSpeed))
-        : Math.max(8000, Math.round(normalDelay / simSpeed));
+    const stormDelay = 2000 + Math.floor(Math.random() * (120000 - 2000 + 1));
+    const delayMs = isStormWeather()
+        ? stormDelay
+        : (isBurstEvent
+            ? Math.max(8000, Math.round(burstDelay * 1000 / simSpeed))
+            : Math.max(8000, Math.round(normalDelay / simSpeed)));
 
     autoCprTimeoutId = setTimeout(() => {
         const cprModal = document.getElementById('cpr-modal');
@@ -3520,9 +3571,9 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
             scheduleNextAutoCPR(true);
         } else {
             // Około 1 na 6 zwykłych zgłoszeń rozpoczyna serię z 1–2 dodatkowymi.
-            autoCprBurstRemaining = Math.random() < 0.16
-                ? (Math.random() < 0.5 ? 1 : 2)
-                : 0;
+            autoCprBurstRemaining = isStormWeather()
+                ? (Math.random() < 0.75 ? 2 : 3)
+                : (Math.random() < 0.16 ? (Math.random() < 0.5 ? 1 : 2) : 0);
             scheduleNextAutoCPR(autoCprBurstRemaining > 0);
         }
     }, delayMs);
@@ -3530,6 +3581,7 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
 
 startSimulationLoop();
 scheduleNextAutoCPR();
+scheduleNextWeatherChange();
 renderUnits();
 updateWeatherDisplay(true);
 
