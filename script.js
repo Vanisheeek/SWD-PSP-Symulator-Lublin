@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 1.7 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 1.8 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -2606,13 +2606,23 @@ async function simulateIncomingCPR() {
         incidentClassification = { type: chosenTemplate.type, subtype: chosenTemplate.subtype };
     } else if (isMonitoringEvent) {
         const monitoringNumber = Math.floor(Math.random() * 301) + 100;
-        const monitoringObject = ['Centrum logistyczne', 'magazyn wysokiego składowania', 'obiekt handlowy', 'zakład produkcyjny', 'parking wielopoziomowy', 'budynek użyteczności publicznej'][Math.floor(Math.random() * 6)];
+        // Tylko rzeczywiste typy obiektów używane w monitoringu — bez bloków i stodół.
+        const monitoringObjects = [
+            { name: 'Centrum logistyczne', subtype: 'P - Obiekty magazynowe, place składowe' },
+            { name: 'magazyn wysokiego składowania', subtype: 'P - Obiekty magazynowe, place składowe' },
+            { name: 'obiekt handlowy', subtype: 'P - Instytucje, obiekty użyteczności publicznej' },
+            { name: 'zakład produkcyjny', subtype: 'P - Obiekty produkcyjne, instalacje technologiczne' },
+            { name: 'parking wielopoziomowy', subtype: 'P - Inne pożary' },
+            { name: 'budynek użyteczności publicznej', subtype: 'P - Instytucje, obiekty użyteczności publicznej' }
+        ];
+        const selectedMonitoringObject = monitoringObjects[Math.floor(Math.random() * monitoringObjects.length)];
+        const monitoringObject = selectedMonitoringObject.name;
         const monitoringCode = `P-${monitoringNumber}`;
         chosenTemplate = {
-            desc: `Zderzenie monitoringu dla obiektu: ${monitoringNumber} [${monitoringCode}]\nObiekt: ${monitoringObject}\nOpis obiektu: ${monitoringCode}`,
-            subtype: 'MZ - Kolizja'
+            desc: `Alarm z monitoringu pożarowego dla obiektu: ${monitoringNumber} [${monitoringCode}]\nObiekt: ${monitoringObject}\nOpis obiektu: ${monitoringCode}`,
+            subtype: selectedMonitoringObject.subtype
         };
-        incidentClassification = { type: 'MZ', subtype: chosenTemplate.subtype };
+        incidentClassification = { type: 'P', subtype: chosenTemplate.subtype };
     } else {
         const cprTemplates = cprEventTemplates[chosenType] || cprEventTemplates.P;
         const assistantTemplates = assistantEventTemplates[chosenType] || assistantEventTemplates.P;
