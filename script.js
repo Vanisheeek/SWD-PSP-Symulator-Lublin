@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 3.4 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 3.5 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -862,7 +862,7 @@ async function generateAIEventTemplate(type, townName = '') {
             const inferredTypeMatches = inferred && inferred.type === type;
             const matchedSubtype = inferredTypeMatches && allowed.includes(inferred.subtype)
                 ? inferred.subtype
-                : (allowed.includes(aiSubtype) ? aiSubtype : null);
+                : (inferred && inferred.type !== type ? null : (allowed.includes(aiSubtype) ? aiSubtype : null));
             if (matchedSubtype) return { desc, subtype: matchedSubtype, source: 'AI' };
         }
     } catch (e) {}
@@ -877,7 +877,7 @@ function inferIncidentClassification(description, fallbackType = 'P') {
     }
 
     // Reguły dla dodatkowych opisów wpisanych ręcznie lub wygenerowanych przez AI.
-    if (/powalon(e|y|a|o) drzew|wiatrołom|drzew(o|a) na (drodze|jezdni)|konar(y)? na (drodze|jezdni)|wiatr|wichur|ulew|burz/i.test(normalized)) {
+    if (/powalon(e|y|a|o) drzew|wiatrołom|drzew(o|a) na (drodze|jezdni)|konar(y)? na (drodze|jezdni)|wiatr|wichur|ulew|burz|zerwan(y|e) dach|uszkodzon(y|e) dach|sople|nawis śnieżny|śnieg zalega na dachu/i.test(normalized)) {
         return { type: 'MZ', subtype: 'MZ - Atmosferyczne' };
     }
     if (/plam(a|ę) oleju|wyciek (oleju|paliwa|płynów|gazu|amoniaku|kwasu)|substancj(a|e) niebezpieczn|ulatnia(j|ją)c(y|e) się gaz/i.test(normalized)) {
@@ -1342,8 +1342,20 @@ async function answerMainRadioOspCall(message, unit) {
     const isPSP = /JRG|KP PSP|KM PSP/i.test(String(unit.name || ''));
     const recentMainHistory = mainRadioLogs.slice(-8).map(line => String(line).replace(/<br\s*\/?\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).join('\n').slice(-1400);
     const vehicleStatus = activeAssignments.filter(x => x.includes(vehicle.id)).join('; ') || 'Brak aktywnego przypisania dla tego pojazdu.';
-    const context = `Jednostka wywołana: ${unit.name}. Zastęp: ${vehicle.id} – ${vehicle.name}. Nominalna obsada: ${vehicle.obsada ?? 'nieznana'}. Status/przypisanie tego pojazdu: ${vehicleStatus}.\nPozostałe aktywne przypisania jednostki: ${activeAssignments.join('; ') || 'Brak.'}\nOstatnia korespondencja kanału: ${recentMainHistory || 'Brak wcześniejszej korespondencji.'}\nNowy komunikat dyspozytora: ${message}`;
-    const system = `Jesteś dowódcą/radiotelefonistą jednostki ${isPSP ? 'PSP' : 'OSP'} ${unit.name}, obsługujesz zastęp ${vehicle.id} w realistycznym symulatorze SKKM PSP. Odpowiadasz wyłącznie w imieniu tej jednostki. Rozpoznaj intencję: samo wywołanie (zgłoś się), pytanie o gotowość, dysponowanie, pytanie o status lub polecenie. Na samo wywołanie zgłoś się krótko. Na dysponowanie potwierdź odbiór i rozpoczęcie alarmowania/przygotowania; nie meldować wyjazdu, dopóki symulator nie potwierdzi statusu TRAVEL. Nie meldować dojazdu bez statusu ONSITE. Jeśli pojazd ma aktywne przypisanie, nie udawaj, że jest wolny. O obsadzie, dostępności i statusie mów tylko na podstawie podanych danych; brak danych oznacza brak potwierdzenia. Odpowiadaj naturalnie po polsku, maksymalnie 1-3 zdania, bez narracji i didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru."`;
+    const unitVehicleList = vehicles.map(v => `- ${v.id}: ${v.name}; obsada nominalna: ${v.obsada ?? 'brak danych'}; status: ${v.status || 'nieustalony'}`).join('\n');
+    const context = `DANE JEDNOSTKI I POJAZDÓW — traktuj jako wiarygodne źródło odpowiedzi:
+Jednostka: ${unit.name}.
+Zastęp wybrany do odpowiedzi: ${vehicle.id}.
+Pojazd: ${vehicle.name}.
+Nominalna liczba miejsc/obsada wpisana w profilu: ${vehicle.obsada ?? 'brak danych'}.
+Wszystkie pojazdy jednostki:
+${unitVehicleList}
+Status/przypisanie wybranego pojazdu: ${vehicleStatus}.
+Pozostałe aktywne przypisania jednostki: ${activeAssignments.join('; ') || 'Brak.'}
+Ostatnia korespondencja kanału: ${recentMainHistory || 'Brak wcześniejszej korespondencji.'}
+Nowy komunikat dyspozytora: ${message}
+Jeżeli pytanie dotyczy marki, modelu, podwozia, zabudowy lub typu samochodu, odczytaj to z pola nazwy pojazdu. Nie zgaduj i nie zastępuj danych innym pojazdem. Jeśli informacji nie ma w profilu, powiedz, że nie masz jej potwierdzonej.`;
+    const system = `Jesteś dowódcą/radiotelefonistą jednostki ${isPSP ? 'PSP' : 'OSP'} ${unit.name}, obsługujesz zastęp ${vehicle.id} w realistycznym symulatorze SKKM PSP. Odpowiadasz wyłącznie w imieniu tej jednostki. Rozpoznaj intencję: samo wywołanie (zgłoś się), pytanie o gotowość, dysponowanie, pytanie o status lub polecenie. Na samo wywołanie zgłoś się krótko. Na dysponowanie potwierdź odbiór i rozpoczęcie alarmowania/przygotowania; nie meldować wyjazdu, dopóki symulator nie potwierdzi statusu TRAVEL. Nie meldować dojazdu bez statusu ONSITE. Jeśli pojazd ma aktywne przypisanie, nie udawaj, że jest wolny. O marce, modelu, podwoziu, zabudowie, typie pojazdu i obsadzie odpowiadaj na podstawie dokładnej nazwy pojazdu i danych profilu. Rozróżniaj markę podwozia od producenta zabudowy (np. MAN TGM/MotoTruck). Nie wymyślaj wyposażenia ani parametrów, których nie ma w danych. O obsadzie, dostępności i statusie mów tylko na podstawie podanych danych; brak danych oznacza brak potwierdzenia. Odpowiadaj naturalnie po polsku, maksymalnie 1-3 zdania, bez narracji i didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru."`;
     let reply = '';
     try {
         reply = String(await callUniversalAI(system, context, false) || '').replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').replace(/\s+/g, ' ').trim();
@@ -2219,6 +2231,15 @@ function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null)
     const isSmall = /śmietnik|kosz|szerszeni|konar|mały pożar trawy/.test(desc);
     const isOnScene = !vehicle || vehicle.phase === 'ONSITE';
     const prefix = `${currentCountyCallsign}, tu ${kdrCallsign}. `;
+    if (/mark(a|ę)|producent|model|podwozi|samoch[oó]d|pojazd|zabudow/.test(q)) {
+        const vehicleDescription = String(vehicle?.name || '').trim();
+        if (vehicleDescription) return `${prefix}Nasz pojazd to ${vehicleDescription}. Dane podajemy zgodnie z kartą pojazdu. Bez odbioru.`;
+        return `${prefix}Nie mamy potwierdzonych danych o marce i modelu pojazdu w aktualnym profilu. Bez odbioru.`;
+    }
+    if (/obsad(a|ę)|ilu (jest|macie)|ile (os[oó]b|ratownik)/.test(q)) {
+        if (Number.isFinite(Number(vehicle?.obsada))) return `${prefix}W profilu naszego zastępu wpisana jest nominalna obsada ${vehicle.obsada} osób. Rzeczywisty skład zgłosimy po zebraniu załogi. Bez odbioru.`;
+        return `${prefix}Nie mamy potwierdzonej liczby osób w aktualnej obsadzie. Bez odbioru.`;
+    }
     if (!isOnScene) return `${prefix}Nasz zastęp jest jeszcze w drodze na miejsce zdarzenia, po dojeździe przekażemy rozpoznanie. Bez odbioru.`;
     if (/siły|środki|srodki|dodatkow|zastęp|wystarcz|wsparci/.test(q)) return `${prefix}${tactical.reason} Bez odbioru.`;
     if (/poszkod|rann|osób|osoby|ofi(ar|er)/.test(q)) return `${prefix}Na tę chwilę nie potwierdzamy liczby osób poszkodowanych. Prowadzimy rozpoznanie i przekażemy informację po sprawdzeniu miejsca zdarzenia. Bez odbioru.`;
@@ -2359,26 +2380,35 @@ async function triggerArrivalRadioReport(ev, vehicle) {
     }
 
     const vehiclesListStr = ev.vehicles.map(v => `${v.id} (${v.unitName})`).join(', ');
-    const sysPrompt = `Jesteś dowódcą zastępu straży pożarnej (${vehicle.id} z jednostki ${vehicle.unitName}). Dojechałeś na miejsce w miejscowości ${ev.city}, adres: ${ev.street || ''}.
-Zdarzenie: "${ev.desc}". Zadysponowane siły: ${vehiclesListStr}.
+    const sysPrompt = `Jesteś dowódcą zastępu straży pożarnej (${vehicle.id} z jednostki ${vehicle.unitName}). Zastęp właśnie dojechał na miejsce w miejscowości ${ev.city}, adres: ${ev.street || 'adres nieustalony'}.
+DANE POJAZDU: ${vehicle.name || 'brak danych o pojeździe'}; nominalna obsada z profilu: ${vehicle.obsada ?? 'brak danych'}.
+ZGŁOSZENIE CPR: "${ev.desc}". Kategoria: ${ev.type || 'nieustalona'}; podtyp: ${ev.subtype || 'nieustalony'}.
+Zadysponowane siły: ${vehiclesListStr}.
 KOMUNIKAT O PRZEJĘCIU DOWODZENIA: ${takeoverText || 'Brak zmiany KDR.'}
-Rozpocznij od: "${currentCountyCallsign}, tu ${vehicle.id}." Zakończ: "Bez odbioru."`;
+ZADANIE: Nadaj szczegółowy, wiarygodny meldunek z dojazdu i wstępnego rozpoznania. Odnieś się konkretnie do rodzaju zdarzenia i jego podtypu: opisz co zastęp zastaje, gdzie znajduje się zagrożenie, jaki jest jego widoczny charakter i jakie pierwsze czynności podejmuje dowódca. Rozdziel informacje z CPR od obserwacji zastępu. Możesz tworzyć szczegóły rozpoznania jako element symulowanego przebiegu zdarzenia, ale muszą być spójne z opisem i nie mogą przeczyć danym zdarzenia. Nie dodawaj nieuzasadnionej liczby poszkodowanych, ich stanu, przyjazdu Policji/ZRM, szczegółów technicznych ani zagrożeń niewynikających z rodzaju zdarzenia. Jeśli opis nie daje podstaw do potwierdzenia poszkodowanych, powiedz, że trwa ich sprawdzanie. Meldunek ma mieć około 3-5 zdań i brzmieć jak rzeczowa korespondencja radiowa, a nie ogólny szablon.
+Rozpocznij dokładnie od: "${currentCountyCallsign}, tu ${vehicle.id}." Zakończ: "Bez odbioru."`;
 
     let reportText = "";
     try {
-        reportText = await callUniversalAI(sysPrompt, "Podaj meldunek z dojazdu i informację o dowodzeniu.", false);
-        reportText = reportText.replace(/^["']|["']$/g, '');
+        reportText = String(await callUniversalAI(sysPrompt, "Podaj szczegółowy meldunek z dojazdu i wstępnego rozpoznania oraz informację o dowodzeniu.", false) || '');
+        reportText = reportText.replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^["'“”]+|["'“”]+$/g, '').replace(/\s+/g, ' ').trim();
     } catch (e) {}
 
     if (!reportText) {
-        reportText = takeoverText
-            ? `${currentCountyCallsign}, tu ${vehicle.id}. Dotarliśmy na miejsce (${ev.city}).${takeoverText} Prowadzimy działania. Bez odbioru.`
-            : `${currentCountyCallsign}, tu ${vehicle.id}. Jesteśmy na miejscu (${getSafePlace(ev)}) – potwierdzam dojazd, prowadzimy działania. Bez odbioru.`;
+        const incidentLabel = `${ev.desc || 'zgłoszone zdarzenie'}${ev.subtype ? ` (${ev.subtype})` : ''}`;
+        reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Potwierdzamy dojazd na miejsce zdarzenia: ${getSafePlace(ev)}. Zgłoszenie dotyczy: ${incidentLabel}. Przystępujemy do rozpoznania bezpośredniego, sprawdzenia skali zagrożenia i ewentualnych osób poszkodowanych oraz zabezpieczenia miejsca. Na tę chwilę nie przekazujemy niepotwierdzonych informacji o liczbie poszkodowanych ani rozmiarze zagrożenia.${takeoverText} Bez odbioru.`;
     }
 
+    if (!reportText) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Potwierdzamy dojazd na miejsce zdarzenia: ${getSafePlace(ev)}. Zgłoszenie dotyczy: ${ev.desc || 'zdarzenia'}${ev.subtype ? ` (${ev.subtype})` : ''}. Przystępujemy do rozpoznania bezpośredniego, sprawdzenia skali zagrożenia i ewentualnych osób poszkodowanych oraz zabezpieczenia miejsca. Na tę chwilę nie przekazujemy niepotwierdzonych informacji. Bez odbioru.`;
+    if (!normalizeRadioText(reportText).includes(normalizeRadioText(`${currentCountyCallsign} tu ${vehicle.id}`))) {
+        reportText = `${currentCountyCallsign}, tu ${vehicle.id}. ${reportText}`;
+    }
+    if (!/bez odbioru\.?$/i.test(reportText)) reportText += ' Bez odbioru.';
+    if (reportText.length > 900) reportText = reportText.slice(0, 897).trim() + '...';
+    const safeReportText = reportText.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
     const timeStr = new Date().toLocaleTimeString();
-    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${timeStr}] ${vehicle.id} ➔ ${currentCountyCallsign}:<br>"${reportText}"</div>`);
+    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${timeStr}] ${vehicle.id} ➔ ${currentCountyCallsign}:<br>"${safeReportText}"</div>`);
     updateRadioChatDynamic(ev.id);
     saveSimulationState();
 
@@ -2424,7 +2454,7 @@ async function sendRadioReplyDynamic(evId, text) {
     const vehicleState = respondingVehicle
         ? (respondingVehicle.phase === 'ONSITE' ? 'na miejscu' : respondingVehicle.phase === 'TRAVEL' ? 'w drodze' : respondingVehicle.phase === 'PREP' ? 'alarmowanie / przygotowanie do wyjazdu' : respondingVehicle.phase === 'RETURN' ? 'w drodze powrotnej' : 'status nieustalony')
         : 'brak zadysponowanego zastępu';
-    const vehiclesContext = vehicles.map(v => `${v.id} – ${v.unitName || 'jednostka'} – ${v.name || 'pojazd'} – ${v.phase || 'status nieustalony'}`).join('\n') || 'Brak zadysponowanych zastępów.';
+    const vehiclesContext = vehicles.map(v => `${v.id} – ${v.unitName || 'jednostka'} – pojazd: ${v.name || 'brak danych'} – nominalna obsada: ${v.obsada ?? 'brak danych'} – status: ${v.phase || 'status nieustalony'}${v.refusalReason ? ` – odmowa wyjazdu: ${v.refusalReason}` : ''}`).join('\n') || 'Brak zadysponowanych zastępów.';
     const history = (ev.radioLogs || []).slice(-8).map(line => String(line).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).join('\n').slice(-1800);
     const tactical = evaluateTacticalForces(ev);
     const systemPrompt = `Jesteś realistycznym dowódcą zastępu ${isOSP ? 'OSP' : 'PSP'} prowadzącym korespondencję radiową ze stanowiskiem kierowania. Mów wyłącznie w imieniu wskazanego zastępu.
@@ -3181,14 +3211,17 @@ function getCurrentIncidentCoordinates(city = '', street = '') {
 
 function getOspTurnoutRefusal(unit, vehicle) {
     if (!unit || !vehicle || /JRG|KP PSP|KM PSP/i.test(String(unit.name || ''))) return null;
+    // Losowanie wykonywane jest dopiero po zakończeniu czasu alarmowania w runSimulationTick.
+    // Ustalona przez gracza szansa WYJAZDU: 10% dla OSP KSRG i 30% dla OSP spoza KSRG.
     const isKSRG = /KSRG/i.test(String(unit.name || ''));
-    const crewCount = Number(vehicle.obsada);
-    if (Number.isFinite(crewCount) && crewCount < 3) {
-        return 'za mało ratowników (obsada poniżej minimalnej liczby 3 osób)';
-    }
-    const refusalChance = isKSRG ? 0.10 : 0.35;
-    if (Math.random() >= refusalChance) return null;
-    const reasons = ['brak kierowcy', 'brak dowódcy', 'za mało ratowników', 'brak wymaganej obsady'];
+    const departureChance = isKSRG ? 0.10 : 0.30;
+    if (Math.random() < departureChance) return null;
+    const reasons = [
+        'brak kierowcy z uprawnieniami do prowadzenia tego pojazdu',
+        'brak osoby mogącej pełnić funkcję dowódcy zastępu',
+        'zbyt mała liczba ratowników, aby skompletować zastęp',
+        'nie udało się zebrać wymaganej obsady do wyjazdu'
+    ];
     return reasons[Math.floor(Math.random() * reasons.length)];
 }
 
@@ -3317,23 +3350,9 @@ async function confirmDispatch() {
             for (const u of [...unitsPSP, ...unitsOSP]) {
                 const v = u.vehicles.find(veh => veh.id === vehId);
                 if (v && !isVehicleInCombatAction(v.id)) {
-                    // Każdy zastęp OSP ma własny czas alarmowania. Także odmowa
-                    // wyjazdu jest meldowana dopiero po upływie tego czasu, a nie
-                    // natychmiast podczas klikania "Dysponuj".
+                    // Najpierw zawsze alarmujemy jednostkę i odliczamy czas przygotowania.
+                    // Dopiero po jego zakończeniu AI losuje wyjazd albo odmowę.
                     const prepSec = generateDeparturePrepSeconds(u.name);
-                    const refusalReason = getOspTurnoutRefusal(u, v);
-                    if (refusalReason) {
-                        const refusalCallsign = currentCountyCallsign;
-                        setTimeout(() => {
-                            logToMainRadio(
-                                `${v.id} (${u.name}) ➔ ${refusalCallsign}`,
-                                `${refusalCallsign}, tu ${v.id}. Nie możemy wyjechać do zdarzenia — ${refusalReason}. Zastęp pozostaje w jednostce, odbiór.`,
-                                '#ff6b6b', true
-                            );
-                        }, prepSec * 1000);
-                        v.status = 'green';
-                        continue;
-                    }
                     const retState = getReturningVehicleState(v.id);
                     const pzrEv = getActivePzrForVehicle(v.id);
 
@@ -3424,7 +3443,7 @@ function buildDepartureRadioMessage(vehicle, ev) {
 
 // Czas działań rusza dopiero po przyjeździe wszystkich zadysponowanych pojazdów.
 function allDispatchedUnitsArrived(ev) {
-    const assigned = ev && Array.isArray(ev.vehicles) ? ev.vehicles.filter(v => v.detachedReturn !== true) : [];
+    const assigned = ev && Array.isArray(ev.vehicles) ? ev.vehicles.filter(v => v.detachedReturn !== true && v.phase !== 'DONE' && !v.refusalReason) : [];
     return !!(assigned.length > 0 && assigned.every(v => v.phase === 'ONSITE'));
 }
 
@@ -3455,8 +3474,24 @@ function runSimulationTick() {
                 if (v.phase === 'PREP') {
                     if (v.prepTime > 0) { v.prepTime--; needsRender = true; }
                     else {
-                        v.phase = 'TRAVEL';
-                        logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, buildDepartureRadioMessage(v, ev), '#7CFC00', true);
+                        const ospUnit = unitsOSP.find(u => u.name === v.unitName && u.vehicles.some(unitVehicle => unitVehicle.id === v.id));
+                        const refusalReason = ospUnit ? getOspTurnoutRefusal(ospUnit, v) : null;
+                        if (refusalReason) {
+                            v.phase = 'DONE';
+                            v.refusalReason = refusalReason;
+                            [...unitsPSP, ...unitsOSP].forEach(u => {
+                                const unitVehicle = u.vehicles.find(unitVehicle => unitVehicle.id === v.id);
+                                if (unitVehicle) unitVehicle.status = 'green';
+                            });
+                            logToMainRadio(
+                                `${v.id} (${v.unitName || 'OSP'}) ➔ ${currentCountyCallsign}`,
+                                `${currentCountyCallsign}, tu ${v.id}. Po alarmowaniu nie możemy wyjechać do zdarzenia — ${refusalReason}. Zastęp pozostaje w jednostce, odbiór.`,
+                                '#ff6b6b', true
+                            );
+                        } else {
+                            v.phase = 'TRAVEL';
+                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, buildDepartureRadioMessage(v, ev), '#7CFC00', true);
+                        }
                         needsRender = true;
                     }
                 }
