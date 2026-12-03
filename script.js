@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 1.5 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 1.6 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -821,7 +821,8 @@ const expresswayLocationsLubelski = [
 async function generateAIEventTemplate(type) {
     const allowed = subtypesData[type] || [];
     if (!allowed.length) return null;
-    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Opis ma brzmieć jak krótka informacja od osoby zgłaszającej, po polsku, bez dopisywania jednostek ani rozwiązań. Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    const weatherContext = getWeatherIncidentContext();
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Aktualna pogoda w regionie: ${weatherContext}. Jeśli jest zima i typ to MZ, w około 70% przypadków wybierz zdarzenie związane z zimą: wypadek/kolizja na oblodzonej jezdni, gołoledź, zaspy, intensywne opady śniegu, ograniczona widoczność, trudny dojazd lub drzewo/konar pod ciężarem śniegu. Opis ma brzmieć jak krótka, wiarygodna informacja od osoby zgłaszającej, bez dopisywania jednostek ani rozwiązań. Nie wymyślaj adresu ani miejscowości. Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
     try {
         const raw = await callUniversalAI(
             "Jesteś generatorem realistycznych zgłoszeń CPR dla symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Nie powtarzaj ogólników i nie dodawaj fikcyjnych nazwisk ani adresów.",
@@ -883,6 +884,63 @@ function updateSubtypes(type) {
 let events = [], activeEditingId = null, selectedEvIdForRadio = null, selectedVehicles = [];
 // Ręczny wybór JRG w karcie zdarzenia ma pierwszeństwo przed automatycznym wyliczeniem.
 let eventJrgManualOverride = false, eventJrgLocationKey = '';
+// --- POGODA I SEZONOWOŚĆ ---
+function getSeasonInfo(date = new Date()) {
+    const month = date.getMonth() + 1;
+    if (month >= 3 && month <= 5) return { name: 'Wiosna', min: 4, max: 19 };
+    if (month >= 6 && month <= 8) return { name: 'Lato', min: 16, max: 32 };
+    if (month >= 9 && month <= 11) return { name: 'Jesień', min: 2, max: 17 };
+    return { name: 'Zima', min: -12, max: 5 };
+}
+function getWeatherSnapshot(date = new Date()) {
+    const season = getSeasonInfo(date);
+    const winter = season.name === 'Zima';
+    const choices = winter
+        ? [
+            { name: 'zachmurzenie', icon: '☁️', weight: 25 },
+            { name: 'opady śniegu', icon: '❄️', weight: 30 },
+            { name: 'śnieg z deszczem', icon: '🌨️', weight: 15 },
+            { name: 'gołoledź', icon: '🧊', weight: 15 },
+            { name: 'mgła', icon: '🌫️', weight: 10 },
+            { name: 'przejaśnienia', icon: '🌤️', weight: 5 }
+        ]
+        : season.name === 'Wiosna'
+            ? [{name:'słonecznie',icon:'☀️',weight:25},{name:'zachmurzenie',icon:'☁️',weight:25},{name:'deszcz',icon:'🌧️',weight:25},{name:'burze',icon:'⛈️',weight:10},{name:'mgła',icon:'🌫️',weight:15}]
+            : season.name === 'Lato'
+                ? [{name:'słonecznie',icon:'☀️',weight:35},{name:'upał',icon:'🌡️',weight:20},{name:'zachmurzenie',icon:'☁️',weight:15},{name:'deszcz',icon:'🌧️',weight:15},{name:'burze',icon:'⛈️',weight:15}]
+                : [{name:'zachmurzenie',icon:'☁️',weight:25},{name:'deszcz',icon:'🌧️',weight:25},{name:'silny wiatr',icon:'💨',weight:15},{name:'mgła',icon:'🌫️',weight:20},{name:'przymrozki',icon:'🧊',weight:15}];
+    const total = choices.reduce((sum, item) => sum + item.weight, 0);
+    let roll = Math.random() * total;
+    const condition = choices.find(item => (roll -= item.weight) < 0) || choices[0];
+    const temp = Math.floor(Math.random() * (season.max - season.min + 1)) + season.min;
+    return { season: season.name, condition: condition.name, icon: condition.icon, temperature: temp };
+}
+let currentWeather = getWeatherSnapshot();
+function updateWeatherDisplay(force = false) {
+    const bar = document.querySelector('.status-bar');
+    if (!bar) return;
+    let display = document.getElementById('swd-weather-box');
+    if (!display) {
+        display = document.createElement('div');
+        display.id = 'swd-weather-box';
+        display.className = 'status-box';
+        display.style.cssText = 'white-space:nowrap;';
+        const clock = document.getElementById('clock-box');
+        if (clock) bar.insertBefore(display, clock);
+        else bar.appendChild(display);
+    }
+    if (force || !display.dataset.updatedAt || Date.now() - Number(display.dataset.updatedAt) > 5 * 60 * 1000) {
+        currentWeather = getWeatherSnapshot();
+        display.dataset.updatedAt = String(Date.now());
+    }
+    display.title = 'Warunki pogodowe symulowane dla regionu';
+    display.textContent = `${currentWeather.icon} ${currentWeather.season} • ${currentWeather.temperature}°C • ${currentWeather.condition}`;
+}
+function getWeatherIncidentContext() {
+    const w = currentWeather || getWeatherSnapshot();
+    return `${w.season}, ${w.temperature}°C, ${w.condition}`;
+}
+
 let servicesState = { prm: false, police: false }, currentCPRData = null, cprCounter = 101;
 // Współrzędne zgłoszenia ekspresowego przekazywane z CPR do karty zdarzenia.
 let pendingExpresswayEventLocation = null;
@@ -1542,6 +1600,16 @@ function updateMapMarkers() {
         mapMarkersLayer.addLayer(marker);
         }
     });
+
+    // Formatka CPR jest widoczna na mapie od chwili jej nadejścia,
+    // jeszcze przed zaakceptowaniem i utworzeniem karty zdarzenia.
+    if (currentCPRData && Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))) {
+        const cprMarker = L.marker([Number(currentCPRData.lat), Number(currentCPRData.lng)], {
+            icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%, -50%); background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 CPR – oczekuje na przyjęcie</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
+        });
+        cprMarker.bindPopup(`<b>NOWA FORMATKA CPR</b><br>${currentCPRData.city || ''}, ${currentCPRData.street || ''}<br>${currentCPRData.desc || ''}`);
+        mapMarkersLayer.addLayer(cprMarker);
+    }
 }
 
 function switchMainView(viewType) {
@@ -2261,7 +2329,8 @@ ZRM: ${ev.services?.prm ? 'zadysponowany' : 'nie jest oznaczony jako zadysponowa
 Ocena obsady sił i środków: ${tactical.reason}
 Ostatnia korespondencja:
 ${history}
-ŚCISŁE ZASADY: 1) Odpowiadaj po polsku, zwięźle (1-3 zdania), naturalnym językiem radiowym. 2) Odpowiedz dokładnie na pytanie dyspozytora, uwzględniając historię rozmowy. 3) Nie dopowiadaj faktów: nie wymyślaj liczby poszkodowanych, pożaru, jego rozmiaru, zagrożeń, zużytego sprzętu, stanu hydrantów, wykonanych czynności ani przyjazdu służb. 4) Status symulatora jest nadrzędny: PREP = przygotowanie/alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono/odwołano. Nie wolno meldować czynności ani rozpoznania na miejscu, jeśli zastęp nie ma statusu ONSITE. 5) Jeśli czegoś nie wiadomo, powiedz wprost, że sprawdzacie albo brak potwierdzenia. 6) Nie twierdź, że ZRM lub Policja dojechały tylko dlatego, że zostały zadysponowane. 7) Nie dodawaj narracji, gwiazdek, nagłówków ani cudzysłowów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." i zakończ "Bez odbioru."`;
+Warunki pogodowe symulacji: ${getWeatherIncidentContext()}.
+ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku, naturalnym językiem radiowym, zwykle w 2-4 zdaniach; meldunek ma brzmieć jak od prawdziwego dowódcy, a nie jak szablon. 2) Odpowiedz konkretnie na pytanie dyspozytora i nawiąż do wcześniejszych meldunków. 3) Możesz rozwinąć meldunek o logiczną kolejność rozpoznania, zabezpieczenia i dalszych potrzeb, ale przedstawiaj czynności jako wykonane tylko wtedy, gdy wynikają z historii lub statusu. 4) Nie dopowiadaj faktów: nie wymyślaj liczby poszkodowanych, pożaru, jego rozmiaru, zagrożeń, zużytego sprzętu, stanu hydrantów, wykonanych czynności ani przyjazdu służb. 5) Status symulatora jest nadrzędny: PREP = przygotowanie/alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono/odwołano. Nie wolno meldować czynności ani rozpoznania na miejscu, jeśli zastęp nie ma statusu ONSITE. 6) Jeśli czegoś nie wiadomo, powiedz wprost, że sprawdzacie albo brak potwierdzenia. 7) Nie twierdź, że ZRM lub Policja dojechały tylko dlatego, że zostały zadysponowane. 8) Pogodę uwzględniaj tylko wtedy, gdy ma znaczenie dla zdarzenia (np. śliska nawierzchnia, ograniczona widoczność, utrudniony dojazd); nie zakładaj automatycznie, że spowodowała zdarzenie. 9) Nie dodawaj narracji, gwiazdek, nagłówków ani cudzysłowów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." i zakończ "Bez odbioru."`;
 
     let aiReply = '';
     try {
@@ -2420,7 +2489,11 @@ async function simulateIncomingCPR() {
     }
     if (expresswayLocation) randomTown = resolveTownKey(expresswayLocation.town) || expresswayLocation.town;
 
-    const chosenType = Math.random() < 0.5 ? "P" : "MZ";
+    const winterConditions = currentWeather && currentWeather.season === 'Zima';
+    // Zimą częściej pojawiają się miejscowe zagrożenia drogowe i atmosferyczne.
+    const chosenType = winterConditions
+        ? (Math.random() < 0.72 ? 'MZ' : 'P')
+        : (Math.random() < 0.5 ? 'P' : 'MZ');
 
     // --- 2. POBRANIE ULIC DLA WYLOSOWANEJ MIEJSCOWOŚCI ---
     const streetsObj = (typeof realStreetsByTown !== 'undefined') ? realStreetsByTown : {};
@@ -2449,18 +2522,49 @@ async function simulateIncomingCPR() {
 
     let chosenTemplate;
     let incidentClassification;
+    const isMonitoringEvent = !isExpresswayEvent && Math.random() < 0.08;
     if (isExpresswayEvent) {
         chosenTemplate = expresswayEventTemplates[Math.floor(Math.random() * expresswayEventTemplates.length)];
         incidentClassification = { type: chosenTemplate.type, subtype: chosenTemplate.subtype };
+    } else if (isMonitoringEvent) {
+        const monitoringNumber = Math.floor(Math.random() * 301) + 100;
+        const monitoringObject = ['Centrum logistyczne', 'magazyn wysokiego składowania', 'obiekt handlowy', 'zakład produkcyjny', 'parking wielopoziomowy', 'budynek użyteczności publicznej'][Math.floor(Math.random() * 6)];
+        const monitoringCode = `P-${monitoringNumber}`;
+        chosenTemplate = {
+            desc: `Zderzenie monitoringu dla obiektu: ${monitoringNumber} [${monitoringCode}]\nObiekt: ${monitoringObject}\nOpis obiektu: ${monitoringCode}`,
+            subtype: 'MZ - Kolizja'
+        };
+        incidentClassification = { type: 'MZ', subtype: chosenTemplate.subtype };
     } else {
         const cprTemplates = cprEventTemplates[chosenType] || cprEventTemplates.P;
         const assistantTemplates = assistantEventTemplates[chosenType] || assistantEventTemplates.P;
-        // Dotychczasowy podział 65% opisów użytkownika i 35% opisów dodatkowych pozostaje bez zmian.
-        const useUserTemplate = Math.random() < 0.65;
-        const selectedPool = useUserTemplate ? cprTemplates : assistantTemplates;
-        const fallbackPool = useUserTemplate ? assistantTemplates : cprTemplates;
-        const activePool = selectedPool.length ? selectedPool : fallbackPool;
-        chosenTemplate = activePool[Math.floor(Math.random() * activePool.length)];
+        // Większość nowych zgłoszeń tworzy AI; dotychczasowe listy użytkownika
+        // pozostają zachowane i stanowią pewny fallback, gdy AI jest niedostępne.
+        const aiShare = winterConditions ? 0.82 : 0.75;
+        let aiTemplate = null;
+        if (Math.random() < aiShare) aiTemplate = await generateAIEventTemplate(chosenType);
+        if (aiTemplate) {
+            chosenTemplate = aiTemplate;
+        } else {
+            // Przy awarii AI losujemy z obu istniejących pul, bez usuwania wpisów.
+            // Zimą dodajemy osobną, częstszą pulę zdarzeń śnieżnych i oblodzeniowych.
+            const winterMZTemplates = [
+                { desc: 'Na oblodzonej jezdni doszło do zderzenia dwóch samochodów, jeden pojazd blokuje pas ruchu', subtype: 'MZ - Kolizja' },
+                { desc: 'Samochód osobowy wpadł w poślizg na gołoledzi i uderzył w przydrożne drzewo', subtype: 'MZ - Wypadek' },
+                { desc: 'Na drodze zalega warstwa śniegu, samochód ciężarowy zablokował przejazd na podjeździe', subtype: 'MZ - Drogowe' },
+                { desc: 'Po intensywnych opadach śniegu konar drzewa zwisa nad jezdnią i stwarza zagrożenie', subtype: 'MZ - Atmosferyczne' },
+                { desc: 'Kilka pojazdów wpadło w poślizg na oblodzonym skrzyżowaniu, ruch jest utrudniony', subtype: 'MZ - Kolizja' },
+                { desc: 'Silny mróz spowodował oblodzenie chodnika i schodów przy wejściu do budynku, potrzebne zabezpieczenie', subtype: 'MZ - Atmosferyczne' },
+                { desc: 'Samochód dostawczy zsunął się do rowu podczas opadów śniegu, kierowca prosi o pomoc', subtype: 'MZ - Wypadek' },
+                { desc: 'Z powodu zamieci śnieżnej na drodze utknęło kilka samochodów, przejazd jest częściowo zablokowany', subtype: 'MZ - Drogowe' }
+            ];
+            if (winterConditions && chosenType === 'MZ' && Math.random() < 0.72) {
+                chosenTemplate = winterMZTemplates[Math.floor(Math.random() * winterMZTemplates.length)];
+            } else {
+                const combinedPool = [...cprTemplates, ...assistantTemplates];
+                chosenTemplate = combinedPool[Math.floor(Math.random() * combinedPool.length)];
+            }
+        }
         incidentClassification = { type: chosenType, subtype: chosenTemplate.subtype };
     }
     const generatedDesc = chosenTemplate.desc;
@@ -2484,15 +2588,19 @@ async function simulateIncomingCPR() {
         road: expresswayLocation ? expresswayLocation.road : null,
         area: expresswayLocation ? expresswayLocation.area : null,
         direction: expresswayLocation ? expresswayLocation.direction : null,
-        lat: expresswayLocation ? expresswayLocation.lat : null,
-        lng: expresswayLocation ? expresswayLocation.lng : null
+        lat: expresswayLocation ? expresswayLocation.lat : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][0]) : null),
+        lng: expresswayLocation ? expresswayLocation.lng : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][1]) : null)
     };
+    // Od razu odśwież mapę: na początku używamy środka miejscowości,
+    // a po geokodowaniu marker zostanie przesunięty pod dokładny adres.
+    updateMapMarkers();
 
     if (!expresswayLocation) resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
         if (coords && currentCPRData && currentCPRData.id === newCprId) {
             currentCPRData.lat = coords.lat;
             currentCPRData.lng = coords.lng;
             currentCPRData.jrg = autoSelectJRGByCity(randomTown, verifiedStreetAddress, coords.lat, coords.lng) || currentCPRData.jrg;
+            updateMapMarkers();
         }
     });
 
@@ -3205,6 +3313,7 @@ function runSimulationTick() {
         const now = new Date();
         clockEl.innerText = now.toISOString().slice(0, 10) + ' ' + now.toLocaleTimeString();
     }
+    updateWeatherDisplay();
 }
 
 function renderEvents() {
@@ -3300,6 +3409,7 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
 startSimulationLoop();
 scheduleNextAutoCPR();
 renderUnits();
+updateWeatherDisplay(true);
 
 function saveEvent() {
     const cityInput = document.getElementById('inp-ev-city');
