@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 1.6 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 1.7 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -822,7 +822,13 @@ async function generateAIEventTemplate(type) {
     const allowed = subtypesData[type] || [];
     if (!allowed.length) return null;
     const weatherContext = getWeatherIncidentContext();
-    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Aktualna pogoda w regionie: ${weatherContext}. Jeśli jest zima i typ to MZ, w około 70% przypadków wybierz zdarzenie związane z zimą: wypadek/kolizja na oblodzonej jezdni, gołoledź, zaspy, intensywne opady śniegu, ograniczona widoczność, trudny dojazd lub drzewo/konar pod ciężarem śniegu. Opis ma brzmieć jak krótka, wiarygodna informacja od osoby zgłaszającej, bez dopisywania jednostek ani rozwiązań. Nie wymyślaj adresu ani miejscowości. Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    const seasonRules = {
+        'Zima': 'Zdecydowanie preferuj zdarzenia zimowe: kolizje i wypadki na gołoledzi, samochody w rowach, ciężarówki blokujące podjazdy, zaspy, zamiecie, intensywne opady śniegu, oblodzone chodniki, sople zwisające nad wejściami, nawisy śnieżne i konieczność usuwania śniegu z dachu, zagrożenie przeciążonym lub uszkodzonym dachem. Nie każde zgłoszenie musi być zimowe, ale mają dominować.',
+        'Wiosna': 'Korzystaj z całej zwykłej puli zdarzeń, ale częściej generuj pożary suchych traw, nieużytków, trzcinowisk, pozostałości roślinnych i lasów; uwzględniaj roztopy, lokalne podtopienia, silny wiatr i powalone drzewa.',
+        'Lato': 'Korzystaj z całej zwykłej puli zdarzeń. Częściej generuj pożary traw, lasów, pól, maszyn rolniczych i kombajnów, pożary budynków podczas upału, gwałtowne burze, zalania po nawałnicach oraz wypadki drogowe w okresie wzmożonego ruchu.',
+        'Jesień': 'Korzystaj z całej zwykłej puli zdarzeń. Dodawaj zdarzenia związane z silnym wiatrem, spadającymi konarami i liśćmi blokującymi odpływy, zalanymi piwnicami, podtopieniami, mgłą, śliską nawierzchnią, pożarami sadzy i kotłowni w sezonie grzewczym.'
+    };
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Aktualna pora roku i pogoda: ${weatherContext}. ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
     try {
         const raw = await callUniversalAI(
             "Jesteś generatorem realistycznych zgłoszeń CPR dla symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Nie powtarzaj ogólników i nie dodawaj fikcyjnych nazwisk ani adresów.",
@@ -885,8 +891,61 @@ let events = [], activeEditingId = null, selectedEvIdForRadio = null, selectedVe
 // Ręczny wybór JRG w karcie zdarzenia ma pierwszeństwo przed automatycznym wyliczeniem.
 let eventJrgManualOverride = false, eventJrgLocationKey = '';
 // --- POGODA I SEZONOWOŚĆ ---
+// Gracz wybiera porę roku oraz konkretne warunki pogodowe. Pogoda nie zmienia się samoczynnie.
+let selectedSeasonOverride = (() => {
+    try { return localStorage.getItem('swdSelectedSeason') || 'auto'; } catch (e) { return 'auto'; }
+})();
+let selectedWeatherOverride = (() => {
+    try { return localStorage.getItem('swdSelectedWeather') || 'auto'; } catch (e) { return 'auto'; }
+})();
+function getWeatherChoicesForSeason(seasonName) {
+    if (seasonName === 'Zima') return [
+        { name: 'zachmurzenie', icon: '☁️' }, { name: 'opady śniegu', icon: '❄️' },
+        { name: 'intensywne opady śniegu', icon: '🌨️' }, { name: 'śnieg z deszczem', icon: '🌨️' },
+        { name: 'gołoledź', icon: '🧊' }, { name: 'marznący deszcz', icon: '🌧️' },
+        { name: 'mgła', icon: '🌫️' }, { name: 'silny wiatr', icon: '💨' }, { name: 'przejaśnienia', icon: '🌤️' }
+    ];
+    if (seasonName === 'Wiosna') return [
+        { name: 'słonecznie', icon: '☀️' }, { name: 'zachmurzenie', icon: '☁️' },
+        { name: 'deszcz', icon: '🌧️' }, { name: 'ulewny deszcz', icon: '🌧️' },
+        { name: 'burze', icon: '⛈️' }, { name: 'silny wiatr', icon: '💨' }, { name: 'mgła', icon: '🌫️' }
+    ];
+    if (seasonName === 'Lato') return [
+        { name: 'słonecznie', icon: '☀️' }, { name: 'bezchmurnie i upalnie', icon: '🌡️' },
+        { name: 'zachmurzenie', icon: '☁️' }, { name: 'deszcz', icon: '🌧️' },
+        { name: 'ulewny deszcz', icon: '🌧️' }, { name: 'burze', icon: '⛈️' },
+        { name: 'gwałtowne burze', icon: '⛈️' }, { name: 'silny wiatr', icon: '💨' }
+    ];
+    return [
+        { name: 'zachmurzenie', icon: '☁️' }, { name: 'deszcz', icon: '🌧️' },
+        { name: 'ulewny deszcz', icon: '🌧️' }, { name: 'silny wiatr', icon: '💨' },
+        { name: 'mgła', icon: '🌫️' }, { name: 'przymrozki', icon: '🧊' }, { name: 'przejaśnienia', icon: '🌤️' }
+    ];
+}
+function setSimulationSeason(value) {
+    const allowed = ['auto', 'Wiosna', 'Lato', 'Jesień', 'Zima'];
+    selectedSeasonOverride = allowed.includes(value) ? value : 'auto';
+    try { localStorage.setItem('swdSelectedSeason', selectedSeasonOverride); } catch (e) {}
+    const seasonName = getSeasonInfo().name;
+    if (selectedWeatherOverride !== 'auto' && !getWeatherChoicesForSeason(seasonName).some(item => item.name === selectedWeatherOverride)) {
+        selectedWeatherOverride = 'auto';
+        try { localStorage.setItem('swdSelectedWeather', 'auto'); } catch (e) {}
+    }
+    updateWeatherDisplay(true);
+}
+function setSimulationWeather(value) {
+    const allowed = getWeatherChoicesForSeason(getSeasonInfo().name).map(item => item.name);
+    selectedWeatherOverride = value === 'auto' ? 'auto' : (allowed.includes(value) ? value : 'auto');
+    try { localStorage.setItem('swdSelectedWeather', selectedWeatherOverride); } catch (e) {}
+    updateWeatherDisplay(true);
+}
 function getSeasonInfo(date = new Date()) {
     const month = date.getMonth() + 1;
+    if (selectedSeasonOverride !== 'auto') {
+        const ranges = { 'Wiosna': [4, 19], 'Lato': [16, 32], 'Jesień': [2, 17], 'Zima': [-12, 5] };
+        const range = ranges[selectedSeasonOverride];
+        return { name: selectedSeasonOverride, min: range[0], max: range[1] };
+    }
     if (month >= 3 && month <= 5) return { name: 'Wiosna', min: 4, max: 19 };
     if (month >= 6 && month <= 8) return { name: 'Lato', min: 16, max: 32 };
     if (month >= 9 && month <= 11) return { name: 'Jesień', min: 2, max: 17 };
@@ -894,24 +953,9 @@ function getSeasonInfo(date = new Date()) {
 }
 function getWeatherSnapshot(date = new Date()) {
     const season = getSeasonInfo(date);
-    const winter = season.name === 'Zima';
-    const choices = winter
-        ? [
-            { name: 'zachmurzenie', icon: '☁️', weight: 25 },
-            { name: 'opady śniegu', icon: '❄️', weight: 30 },
-            { name: 'śnieg z deszczem', icon: '🌨️', weight: 15 },
-            { name: 'gołoledź', icon: '🧊', weight: 15 },
-            { name: 'mgła', icon: '🌫️', weight: 10 },
-            { name: 'przejaśnienia', icon: '🌤️', weight: 5 }
-        ]
-        : season.name === 'Wiosna'
-            ? [{name:'słonecznie',icon:'☀️',weight:25},{name:'zachmurzenie',icon:'☁️',weight:25},{name:'deszcz',icon:'🌧️',weight:25},{name:'burze',icon:'⛈️',weight:10},{name:'mgła',icon:'🌫️',weight:15}]
-            : season.name === 'Lato'
-                ? [{name:'słonecznie',icon:'☀️',weight:35},{name:'upał',icon:'🌡️',weight:20},{name:'zachmurzenie',icon:'☁️',weight:15},{name:'deszcz',icon:'🌧️',weight:15},{name:'burze',icon:'⛈️',weight:15}]
-                : [{name:'zachmurzenie',icon:'☁️',weight:25},{name:'deszcz',icon:'🌧️',weight:25},{name:'silny wiatr',icon:'💨',weight:15},{name:'mgła',icon:'🌫️',weight:20},{name:'przymrozki',icon:'🧊',weight:15}];
-    const total = choices.reduce((sum, item) => sum + item.weight, 0);
-    let roll = Math.random() * total;
-    const condition = choices.find(item => (roll -= item.weight) < 0) || choices[0];
+    const choices = getWeatherChoicesForSeason(season.name);
+    let condition = selectedWeatherOverride === 'auto' ? null : choices.find(item => item.name === selectedWeatherOverride);
+    if (!condition) condition = choices[Math.floor(Math.random() * choices.length)];
     const temp = Math.floor(Math.random() * (season.max - season.min + 1)) + season.min;
     return { season: season.name, condition: condition.name, icon: condition.icon, temperature: temp };
 }
@@ -929,13 +973,47 @@ function updateWeatherDisplay(force = false) {
         if (clock) bar.insertBefore(display, clock);
         else bar.appendChild(display);
     }
-    if (force || !display.dataset.updatedAt || Date.now() - Number(display.dataset.updatedAt) > 5 * 60 * 1000) {
-        currentWeather = getWeatherSnapshot();
-        display.dataset.updatedAt = String(Date.now());
+    let seasonPicker = document.getElementById('swd-season-picker');
+    if (!seasonPicker) {
+        seasonPicker = document.createElement('select');
+        seasonPicker.id = 'swd-season-picker';
+        seasonPicker.title = 'Wybierz porę roku symulacji';
+        seasonPicker.className = 'status-box';
+        seasonPicker.style.cssText = 'height:23px; max-width:120px; padding:1px 3px;';
+        seasonPicker.innerHTML = '<option value="auto">Pora roku: auto</option><option value="Wiosna">Wiosna</option><option value="Lato">Lato</option><option value="Jesień">Jesień</option><option value="Zima">Zima</option>';
+        seasonPicker.value = selectedSeasonOverride;
+        seasonPicker.onchange = () => setSimulationSeason(seasonPicker.value);
+        const clock = document.getElementById('clock-box');
+        if (clock) bar.insertBefore(seasonPicker, clock);
+        else bar.appendChild(seasonPicker);
+    } else if (seasonPicker.value !== selectedSeasonOverride) seasonPicker.value = selectedSeasonOverride;
+
+    let weatherPicker = document.getElementById('swd-weather-picker');
+    if (!weatherPicker) {
+        weatherPicker = document.createElement('select');
+        weatherPicker.id = 'swd-weather-picker';
+        weatherPicker.title = 'Wybierz pogodę – pozostanie ustawiona do kolejnej zmiany przez gracza';
+        weatherPicker.className = 'status-box';
+        weatherPicker.style.cssText = 'height:23px; max-width:170px; padding:1px 3px;';
+        weatherPicker.onchange = () => setSimulationWeather(weatherPicker.value);
+        const clock = document.getElementById('clock-box');
+        if (clock) bar.insertBefore(weatherPicker, clock);
+        else bar.appendChild(weatherPicker);
     }
-    display.title = 'Warunki pogodowe symulowane dla regionu';
+    const seasonChoices = getWeatherChoicesForSeason(getSeasonInfo().name);
+    const previousValue = selectedWeatherOverride;
+    weatherPicker.innerHTML = '<option value="auto">Pogoda: losowa</option>' + seasonChoices.map(item => `<option value="${item.name}">${item.icon} ${item.name}</option>`).join('');
+    weatherPicker.value = seasonChoices.some(item => item.name === previousValue) ? previousValue : 'auto';
+    if (weatherPicker.value !== selectedWeatherOverride) selectedWeatherOverride = 'auto';
+
+    if (force || !display.dataset.initialized) {
+        currentWeather = getWeatherSnapshot();
+        display.dataset.initialized = '1';
+    }
+    display.title = 'Pogoda i temperatura wybrane dla symulacji';
     display.textContent = `${currentWeather.icon} ${currentWeather.season} • ${currentWeather.temperature}°C • ${currentWeather.condition}`;
 }
+
 function getWeatherIncidentContext() {
     const w = currentWeather || getWeatherSnapshot();
     return `${w.season}, ${w.temperature}°C, ${w.condition}`;
@@ -2491,9 +2569,9 @@ async function simulateIncomingCPR() {
 
     const winterConditions = currentWeather && currentWeather.season === 'Zima';
     // Zimą częściej pojawiają się miejscowe zagrożenia drogowe i atmosferyczne.
-    const chosenType = winterConditions
-        ? (Math.random() < 0.72 ? 'MZ' : 'P')
-        : (Math.random() < 0.5 ? 'P' : 'MZ');
+    const activeSeason = currentWeather?.season || getSeasonInfo().name;
+    const fireChance = activeSeason === 'Zima' ? 0.24 : activeSeason === 'Wiosna' ? 0.58 : activeSeason === 'Lato' ? 0.56 : 0.46;
+    const chosenType = Math.random() < fireChance ? 'P' : 'MZ';
 
     // --- 2. POBRANIE ULIC DLA WYLOSOWANEJ MIEJSCOWOŚCI ---
     const streetsObj = (typeof realStreetsByTown !== 'undefined') ? realStreetsByTown : {};
@@ -2548,21 +2626,55 @@ async function simulateIncomingCPR() {
         } else {
             // Przy awarii AI losujemy z obu istniejących pul, bez usuwania wpisów.
             // Zimą dodajemy osobną, częstszą pulę zdarzeń śnieżnych i oblodzeniowych.
-            const winterMZTemplates = [
-                { desc: 'Na oblodzonej jezdni doszło do zderzenia dwóch samochodów, jeden pojazd blokuje pas ruchu', subtype: 'MZ - Kolizja' },
-                { desc: 'Samochód osobowy wpadł w poślizg na gołoledzi i uderzył w przydrożne drzewo', subtype: 'MZ - Wypadek' },
-                { desc: 'Na drodze zalega warstwa śniegu, samochód ciężarowy zablokował przejazd na podjeździe', subtype: 'MZ - Drogowe' },
-                { desc: 'Po intensywnych opadach śniegu konar drzewa zwisa nad jezdnią i stwarza zagrożenie', subtype: 'MZ - Atmosferyczne' },
-                { desc: 'Kilka pojazdów wpadło w poślizg na oblodzonym skrzyżowaniu, ruch jest utrudniony', subtype: 'MZ - Kolizja' },
-                { desc: 'Silny mróz spowodował oblodzenie chodnika i schodów przy wejściu do budynku, potrzebne zabezpieczenie', subtype: 'MZ - Atmosferyczne' },
-                { desc: 'Samochód dostawczy zsunął się do rowu podczas opadów śniegu, kierowca prosi o pomoc', subtype: 'MZ - Wypadek' },
-                { desc: 'Z powodu zamieci śnieżnej na drodze utknęło kilka samochodów, przejazd jest częściowo zablokowany', subtype: 'MZ - Drogowe' }
-            ];
-            if (winterConditions && chosenType === 'MZ' && Math.random() < 0.72) {
-                chosenTemplate = winterMZTemplates[Math.floor(Math.random() * winterMZTemplates.length)];
+            const seasonalTemplates = {
+                'Zima': [
+                    { desc: 'Na oblodzonej jezdni doszło do zderzenia dwóch samochodów, jeden pojazd blokuje pas ruchu', subtype: 'MZ - Kolizja' },
+                    { desc: 'Samochód osobowy wpadł w poślizg na gołoledzi i uderzył w przydrożne drzewo', subtype: 'MZ - Wypadek' },
+                    { desc: 'Na drodze zalega warstwa śniegu, samochód ciężarowy zablokował przejazd na podjeździe', subtype: 'MZ - Drogowe' },
+                    { desc: 'Po intensywnych opadach śniegu konar drzewa zwisa nad jezdnią i stwarza zagrożenie', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Kilka pojazdów wpadło w poślizg na oblodzonym skrzyżowaniu, ruch jest utrudniony', subtype: 'MZ - Kolizja' },
+                    { desc: 'Samochód dostawczy zsunął się do rowu podczas opadów śniegu, kierowca prosi o pomoc', subtype: 'MZ - Wypadek' },
+                    { desc: 'Z powodu zamieci śnieżnej na drodze utknęło kilka samochodów, przejazd jest częściowo zablokowany', subtype: 'MZ - Drogowe' },
+                    { desc: 'Z dachu budynku zwisają duże sople lodu nad wejściem, administrator prosi o ich usunięcie', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Na dachu hali zalega gruba warstwa mokrego śniegu, konstrukcja zaczyna niepokojąco pracować', subtype: 'MZ - Budowlane' },
+                    { desc: 'Właściciel zgłasza konieczność usunięcia nawisu śnieżnego z dachu nad chodnikiem', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Po nocnych opadach śniegu trzeba odśnieżyć dach budynku użyteczności publicznej, śnieg zagraża przechodniom', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Na oblodzonym chodniku doszło do upadku pieszego, miejsce jest bardzo śliskie', subtype: 'MZ - Wypadek' }
+                ],
+                'Wiosna': [
+                    { desc: 'Pożar suchej trawy na nieużytkach, ogień szybko przesuwa się w kierunku pobliskich zabudowań', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Pali się trzcina przy rowie melioracyjnym, zadymienie ogranicza widoczność na drodze', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Pożar pozostałości roślinnych na działce, płomienie zbliżają się do drewnianej altany', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Po roztopach woda wdarła się do piwnic kilku budynków jednorodzinnych', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Silny wiatr przewrócił drzewo na drogę gminną i całkowicie zablokował przejazd', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Pożar suchej trawy przy lesie, zgłaszający obawia się przeniesienia ognia na drzewa', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' }
+                ],
+                'Lato': [
+                    { desc: 'Podczas prac polowych zapaliła się prasa rolnicza, ogień obejmuje ściernisko', subtype: 'P - Obiekty gospodarcze i inne rolnicze' },
+                    { desc: 'Pożar zboża na pniu, ogień przesuwa się w kierunku sąsiedniego pola', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Pożar poszycia leśnego w pobliżu drogi, widoczny dym nad kompleksem leśnym', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Po gwałtownej burzy woda zalewa posesje i garaże w nisko położonej części miejscowości', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Silny wiatr podczas burzy powalił kilka drzew, jedno uszkodziło zaparkowany samochód', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Pożar kombajnu podczas żniw, maszyna stoi na polu i wydobywa się z niej gęsty dym', subtype: 'P - Obiekty gospodarcze i inne rolnicze' }
+                ],
+                'Jesień': [
+                    { desc: 'Silny wiatr powalił drzewo na jezdnię, ruch na drodze powiatowej jest całkowicie zablokowany', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Liście zatkały kratki kanalizacji deszczowej, po opadach woda zalewa skrzyżowanie', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Po intensywnych opadach deszczu woda wdarła się do piwnicy budynku mieszkalnego', subtype: 'MZ - Atmosferyczne' },
+                    { desc: 'Samochód wpadł w poślizg na mokrej, pokrytej liśćmi jezdni i uderzył w barierę', subtype: 'MZ - Wypadek' },
+                    { desc: 'Zgłoszenie pożaru sadzy w kominie domu jednorodzinnego, z przewodu wydobywają się iskry', subtype: 'P - Obiekty mieszkalne' },
+                    { desc: 'Mgła ogranicza widoczność, doszło do kolizji dwóch samochodów na skrzyżowaniu', subtype: 'MZ - Kolizja' }
+                ]
+            };
+            const basePool = [...cprTemplates, ...assistantTemplates];
+            const seasonPool = seasonalTemplates[activeSeason] || [];
+            // Sezonowe zgłoszenia są częstym dodatkiem, ale zwykłe zdarzenia nadal pozostają w puli.
+            if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.78 : activeSeason === 'Wiosna' ? 0.62 : 0.48)) {
+                const eligible = seasonPool.filter(item => item.subtype.startsWith(chosenType + ' -'));
+                const pool = eligible.length ? eligible : basePool;
+                chosenTemplate = pool[Math.floor(Math.random() * pool.length)];
             } else {
-                const combinedPool = [...cprTemplates, ...assistantTemplates];
-                chosenTemplate = combinedPool[Math.floor(Math.random() * combinedPool.length)];
+                chosenTemplate = basePool[Math.floor(Math.random() * basePool.length)];
             }
         }
         incidentClassification = { type: chosenType, subtype: chosenTemplate.subtype };
