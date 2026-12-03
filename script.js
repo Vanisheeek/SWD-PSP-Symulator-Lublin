@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 3.0 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 3.4 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -854,8 +854,17 @@ async function generateAIEventTemplate(type, townName = '') {
         const cleaned = String(raw || '').replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
         const parsed = JSON.parse(cleaned);
         const desc = stripWeatherFromCPRDescription(parsed.desc);
-        const subtype = String(parsed.subtype || '').trim();
-        if (desc.length >= 15 && desc.length <= 240 && allowed.includes(subtype)) return { desc, subtype, source: 'AI' };
+        const aiSubtype = String(parsed.subtype || '').trim();
+        if (desc.length >= 15 && desc.length <= 240) {
+            // AI może wskazać podtyp z listy, ale sama poprawność nazwy nie
+            // gwarantuje zgodności z treścią. Najpierw klasyfikujemy opis.
+            const inferred = inferIncidentClassification(desc, type);
+            const inferredTypeMatches = inferred && inferred.type === type;
+            const matchedSubtype = inferredTypeMatches && allowed.includes(inferred.subtype)
+                ? inferred.subtype
+                : (allowed.includes(aiSubtype) ? aiSubtype : null);
+            if (matchedSubtype) return { desc, subtype: matchedSubtype, source: 'AI' };
+        }
     } catch (e) {}
     return null;
 }
@@ -3174,8 +3183,8 @@ function getOspTurnoutRefusal(unit, vehicle) {
     if (!unit || !vehicle || /JRG|KP PSP|KM PSP/i.test(String(unit.name || ''))) return null;
     const isKSRG = /KSRG/i.test(String(unit.name || ''));
     const crewCount = Number(vehicle.obsada);
-    if (Number.isFinite(crewCount) && crewCount < 4) {
-        return 'za mało ratowników (obsada poniżej minimalnej liczby 4 osób)';
+    if (Number.isFinite(crewCount) && crewCount < 3) {
+        return 'za mało ratowników (obsada poniżej minimalnej liczby 3 osób)';
     }
     const refusalChance = isKSRG ? 0.10 : 0.35;
     if (Math.random() >= refusalChance) return null;
