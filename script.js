@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 3.5 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 3.6 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -3011,7 +3011,7 @@ function renderSelectedEventDetails() {
         return `
             <tr style="color:#000000; ${ev.type === 'PZR' ? 'background:#fffdf0;' : ''}">
                 <td><b>${v.id}</b> - ${v.name}</td>
-                <td>${v.obsada}</td>
+                <td>${isOspVehicleEntry(v) && v.phase === 'PREP' ? '—' : (Number.isFinite(Number(v.obsada)) ? `${v.obsada} os.` : '—')}</td>
                 <td>${v.unitName}</td>
                 <td>${statusText}</td>
             </tr>
@@ -3212,10 +3212,11 @@ function getCurrentIncidentCoordinates(city = '', street = '') {
 function getOspTurnoutRefusal(unit, vehicle) {
     if (!unit || !vehicle || /JRG|KP PSP|KM PSP/i.test(String(unit.name || ''))) return null;
     // Losowanie wykonywane jest dopiero po zakończeniu czasu alarmowania w runSimulationTick.
-    // Ustalona przez gracza szansa WYJAZDU: 10% dla OSP KSRG i 30% dla OSP spoza KSRG.
+    // Szansa ODMOWY wyjazdu: 5% dla OSP KSRG i 10% dla OSP spoza KSRG.
+    // Losowanie następuje dopiero po zakończeniu czasu alarmowania.
     const isKSRG = /KSRG/i.test(String(unit.name || ''));
-    const departureChance = isKSRG ? 0.10 : 0.30;
-    if (Math.random() < departureChance) return null;
+    const refusalChance = isKSRG ? 0.05 : 0.10;
+    if (Math.random() >= refusalChance) return null;
     const reasons = [
         'brak kierowcy z uprawnieniami do prowadzenia tego pojazdu',
         'brak osoby mogącej pełnić funkcję dowódcy zastępu',
@@ -3444,7 +3445,8 @@ function buildDepartureRadioMessage(vehicle, ev) {
 // Czas działań rusza dopiero po przyjeździe wszystkich zadysponowanych pojazdów.
 function allDispatchedUnitsArrived(ev) {
     const assigned = ev && Array.isArray(ev.vehicles) ? ev.vehicles.filter(v => v.detachedReturn !== true && v.phase !== 'DONE' && !v.refusalReason) : [];
-    return !!(assigned.length > 0 && assigned.every(v => v.phase === 'ONSITE'));
+    // Gdy wszystkie OSP odmówiły i zostały zdjęte z karty, zdarzenie nie może wisieć bez końca.
+    return assigned.length === 0 || assigned.every(v => v.phase === 'ONSITE');
 }
 
 function runSimulationTick() {
@@ -3477,15 +3479,24 @@ function runSimulationTick() {
                         const ospUnit = unitsOSP.find(u => u.name === v.unitName && u.vehicles.some(unitVehicle => unitVehicle.id === v.id));
                         const refusalReason = ospUnit ? getOspTurnoutRefusal(ospUnit, v) : null;
                         if (refusalReason) {
+                            // Przy odmowie z powodu zbyt małej obsady zapisujemy faktycznie zebraną,
+                            // niepełną liczbę osób; przy braku kierowcy/dowódcy pozostaje liczba zebranej załogi.
+                            if (/zbyt mała liczba ratowników|nie udało się zebrać wymaganej obsady/i.test(refusalReason)) {
+                                v.obsada = Math.floor(Math.random() * 2) + 1;
+                            }
                             v.phase = 'DONE';
                             v.refusalReason = refusalReason;
                             [...unitsPSP, ...unitsOSP].forEach(u => {
                                 const unitVehicle = u.vehicles.find(unitVehicle => unitVehicle.id === v.id);
                                 if (unitVehicle) unitVehicle.status = 'green';
                             });
+                            const crewCount = Number.isFinite(Number(v.obsada)) ? Number(v.obsada) : null;
+                            const crewReport = crewCount !== null
+                                ? ` W trakcie alarmowania zgłosiło się ${crewCount} ${crewCount === 1 ? 'ratownik' : crewCount >= 2 && crewCount <= 4 ? 'ratowników' : 'ratowników'}.`
+                                : ' Nie mamy potwierdzonej liczby zebranych ratowników.';
                             logToMainRadio(
                                 `${v.id} (${v.unitName || 'OSP'}) ➔ ${currentCountyCallsign}`,
-                                `${currentCountyCallsign}, tu ${v.id}. Po alarmowaniu nie możemy wyjechać do zdarzenia — ${refusalReason}. Zastęp pozostaje w jednostce, odbiór.`,
+                                `${currentCountyCallsign}, tu ${v.id}. Po alarmowaniu nie możemy wyjechać do zdarzenia — ${refusalReason}.${crewReport} Zastęp pozostaje w jednostce, odbiór.`,
                                 '#ff6b6b', true
                             );
                         } else {
@@ -3522,6 +3533,15 @@ function runSimulationTick() {
                     }
                 }
             });
+
+            // Po odmowie wyjazdu OSP usuń zastęp z listy SiS na karcie zdarzenia.
+            // Meldunek odmowy pozostaje w korespondencji radiowej, a pojazd w remizie jest gotowy.
+            const refusedVehicleIds = ev.vehicles.filter(v => v.refusalReason).map(v => String(v.id));
+            if (refusedVehicleIds.length) {
+                ev.vehicles = ev.vehicles.filter(v => !v.refusalReason);
+                selectedVehicles = selectedVehicles.filter(v => !refusedVehicleIds.includes(String(v.id)));
+                needsRender = true;
+            }
 
             // Nie skracaj czasu działań, dopóki choć jeden zadysponowany zastęp jest w drodze.
             const allUnitsOnScene = allDispatchedUnitsArrived(ev);
@@ -3762,6 +3782,22 @@ function saveEvent() {
             const selectedIdsNow = new Set(selectedVehicles.map(v => String(v.id)));
             const removedVehicles = editingEventForSave.vehicles.filter(v => !selectedIdsNow.has(String(v.id)) && v.detachedReturn !== true);
             for (const oldVehicle of removedVehicles) {
+                // Zastęp, który odmówił wyjazdu po alarmowaniu, pozostał w jednostce.
+                // Odpięcie go od zdarzenia nie może uruchamiać fikcyjnego powrotu.
+                if (oldVehicle.refusalReason || oldVehicle.phase === 'DONE') {
+                    oldVehicle.phase = 'DONE';
+                    oldVehicle.returnTime = 0;
+                    oldVehicle.detachedReturn = false;
+                    [...unitsPSP, ...unitsOSP].forEach(unit => {
+                        const unitVehicle = unit.vehicles.find(item => item.id === oldVehicle.id);
+                        if (unitVehicle) {
+                            const activePzr = getActivePzrForVehicle(oldVehicle.id);
+                            unitVehicle.status = activePzr ? 'yellow' : 'green';
+                        }
+                    });
+                    continue;
+                }
+
                 const unitLoc = unitExactLocations[oldVehicle.unitName];
                 const target = oldVehicle.recalledReturnTarget ||
                     (() => {
