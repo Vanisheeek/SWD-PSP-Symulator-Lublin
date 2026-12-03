@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 2.3 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 3.0 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -3308,13 +3308,20 @@ async function confirmDispatch() {
             for (const u of [...unitsPSP, ...unitsOSP]) {
                 const v = u.vehicles.find(veh => veh.id === vehId);
                 if (v && !isVehicleInCombatAction(v.id)) {
+                    // Każdy zastęp OSP ma własny czas alarmowania. Także odmowa
+                    // wyjazdu jest meldowana dopiero po upływie tego czasu, a nie
+                    // natychmiast podczas klikania "Dysponuj".
+                    const prepSec = generateDeparturePrepSeconds(u.name);
                     const refusalReason = getOspTurnoutRefusal(u, v);
                     if (refusalReason) {
-                        logToMainRadio(
-                            `${v.id} (${u.name}) ➔ ${currentCountyCallsign}`,
-                            `${currentCountyCallsign}, tu ${v.id}. Nie możemy wyjechać do zdarzenia — ${refusalReason}. Zastęp pozostaje w jednostce, odbiór.`,
-                            '#ff6b6b', true
-                        );
+                        const refusalCallsign = currentCountyCallsign;
+                        setTimeout(() => {
+                            logToMainRadio(
+                                `${v.id} (${u.name}) ➔ ${refusalCallsign}`,
+                                `${refusalCallsign}, tu ${v.id}. Nie możemy wyjechać do zdarzenia — ${refusalReason}. Zastęp pozostaje w jednostce, odbiór.`,
+                                '#ff6b6b', true
+                            );
+                        }, prepSec * 1000);
                         v.status = 'green';
                         continue;
                     }
@@ -3355,7 +3362,6 @@ async function confirmDispatch() {
                             `${v.id}, przerywacie powrót, przedysponowuję was bezpośrednio do zdarzenia w ${targetCity}${targetStreet ? ', ' + targetStreet : ''}.`,
                             '#00ffff', true);
                     } else {
-                        const prepSec = generateDeparturePrepSeconds(u.name);
                         if (pzrEv && Number.isFinite(Number(pzrEv.lat)) && Number.isFinite(Number(pzrEv.lng))) {
                             // Zastęp startuje z faktycznego punktu PZR, nie ze swojej remizy.
                             const outbound = await getRoadRouting(Number(pzrEv.lat), Number(pzrEv.lng), destLat, destLng, true);
