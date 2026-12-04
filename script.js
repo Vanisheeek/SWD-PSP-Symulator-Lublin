@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 5.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 5.5 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -58,25 +58,32 @@ function normalizeOspSelectUnitName(name) {
 function playOspAlarmRepeated(ospVehicles) {
     if (!Array.isArray(ospVehicles) || ospVehicles.length === 0) return;
 
-    // Każdy nowo alarmowany zastęp dostaje selekt zgodny z przynależnością
-    // jednostki. Dane KSRG odczytujemy z nazwy jednostki w profilu; profiles.js
-    // pozostaje nietknięty.
-    const alarmSounds = ospVehicles.map(vehicle => {
+    // Jeden selekt na jednostkę OSP, niezależnie od liczby jednocześnie
+    // dysponowanych zastępów. Kolejne dodysponowanie uruchomi nowy selekt,
+    // ponieważ do funkcji trafiają wyłącznie nowo dodane zastępy.
+    const uniqueUnits = new Map();
+    ospVehicles.forEach(vehicle => {
+        if (!vehicle || vehicle.reassignedFromRoute) return;
         const unit = unitsOSP.find(candidate =>
             candidate.name === vehicle.unitName ||
             (Array.isArray(candidate.vehicles) && candidate.vehicles.some(v => String(v.id) === String(vehicle.id)))
         );
-        if (unit && OSP_CUSTOM_SELECT_UNITS.has(normalizeOspSelectUnitName(unit.name))) {
+        if (!unit) return;
+        const key = String(unit.name || vehicle.unitName || vehicle.id);
+        if (!uniqueUnits.has(key)) uniqueUnits.set(key, unit);
+    });
+
+    const alarmSounds = [...uniqueUnits.values()].map(unit => {
+        if (OSP_CUSTOM_SELECT_UNITS.has(normalizeOspSelectUnitName(unit.name))) {
             return audioSelektWybrane;
         }
-        return unit && /KSRG/i.test(String(unit.name || '')) ? audioSelektKSRG : audioSelekt;
+        return /KSRG/i.test(String(unit.name || '')) ? audioSelektKSRG : audioSelekt;
     });
 
     let played = 0;
     function playNext() {
         if (played >= alarmSounds.length) return;
-        const sound = alarmSounds[played];
-        played++;
+        const sound = alarmSounds[played++];
         sound.pause();
         sound.currentTime = 0;
         sound.play().catch(() => {});
@@ -550,7 +557,7 @@ function generateDeparturePrepSeconds(unitName) {
     const isKSRG = unitName.includes("KSRG");
     
     if (isPSP) {
-        return Math.floor(Math.random() * (10 - 4 + 1)) + 4; // JRG/PSP: 4-10s
+        return Math.floor(Math.random() * (10 - 5 + 1)) + 5; // JRG/PSP: 5-10s
     } else if (isKSRG) {
         return Math.floor(Math.random() * (60 - 30 + 1)) + 30; // OSP KSRG: 30-60s
     } else {
@@ -941,26 +948,42 @@ function inferIncidentClassification(description, fallbackType = 'P') {
         if (match) return { type, subtype: match.subtype };
     }
 
-    // Reguły dla dodatkowych opisów wpisanych ręcznie lub wygenerowanych przez AI.
-    if (/powalon(e|y|a|o) drzew|wiatrołom|drzew(o|a) na (drodze|jezdni)|konar(y)? na (drodze|jezdni)|wiatr|wichur|ulew|burz|zerwan(y|e) dach|uszkodzon(y|e) dach|sople|nawis śnieżny|śnieg zalega na dachu/i.test(normalized)) {
-        return { type: 'MZ', subtype: 'MZ - Atmosferyczne' };
-    }
-    if (/plam(a|ę) oleju|wyciek (oleju|paliwa|płynów|gazu|amoniaku|kwasu)|substancj(a|e) niebezpieczn|ulatnia(j|ją)c(y|e) się gaz/i.test(normalized)) {
-        return { type: 'MZ', subtype: 'MZ - Chemiczne' };
-    }
-    if (/kolizj(a|ę)|wypad(e|k)|zderzeni(e|a)|zakleszczon|samoch[oó]d.*(uderzy|wjecha)|kierowca.*uderzy/i.test(normalized)) {
-        return { type: 'MZ', subtype: 'MZ - Wypadek' };
-    }
-    if (/zwierz|sarna|bocian|krowa/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Zwierzęta' };
-    if (/zawali|zawaleni|mur oporow|zapada się asfalt/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Budowlane' };
-    if (/podejrzenie podłożenia|niewybuch|pakunk/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Podejrzenie podłożenia ładunku' };
-    if (/pomoc policji|policj/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Pomoc Policji' };
-    if (/zalani|podtopieni|wod(a|ę) w (piwnic|budynk)/i.test(normalized)) return { type: 'MZ', subtype: 'MZ - Atmosferyczne' };
-    if (/pożar|pali się|płonie|ogień|dym z komina|sadza w kominie|zapalił/i.test(normalized)) {
-        return { type: 'P', subtype: 'P - Inne pożary' };
+    // Podrodzaje dla opisów autorskich i zgłoszeń generowanych przez AI.
+    // Kolejność reguł jest istotna: najpierw rozpoznajemy zdarzenia szczegółowe.
+    const rules = [
+        { re: /pomoc (?:zespołowi ratownictwa|zrm|prm)|zesp[oó]ł ratownictwa|ratownictw[oa] medyczn|zniesieni[ea] (?:pacjenta|osoby)|ewakuacj[ai] medyczn/i, type: 'MZ', subtype: 'MZ - Pomoc PRM' },
+        { re: /pomoc policj|policj[ai].*(?:zabezpiecz|oświetl|kierowan)|niewybuch|niewypał|podejrzenie podłożenia|podejrzan[yai] pakunek|ładunek wybuchow/i, type: 'MZ', subtype: /niewybuch|niewypał|podłożenia|pakunek|ładunek wybuchow/i.test(normalized) ? 'MZ - Podejrzenie podłożenia ładunku' : 'MZ - Pomoc Policji' },
+        { re: /otwarci[ae] (?:mieszkania|drzwi|lokalu)|brak kontaktu z lokatorem|podejrzenie zgonu|osoba nie odpowiada w mieszkaniu/i, type: 'MZ', subtype: 'MZ - Pomoc w otwarciu mieszkania, podejrzenie zgonu' },
+        { re: /poszukiwani[ea]|zaginion(?:a|y|ego|ej)|osob[ay] zaginion/i, type: 'MZ', subtype: 'MZ - Poszukiwanie osób zaginionych' },
+        { re: /pr[oó]b[ay] samob[oó]jc|groźb[ay] samob[oó]jc/i, type: 'MZ', subtype: 'MZ - Próba samobójcza' },
+        { re: /topi|tonie|osob[ay] w wodzie|wpadł[ay]? do wody|pod lodem/i, type: 'MZ', subtype: 'MZ - Topienie się' },
+        { re: /zwierz|sarna|bocian|krowa|pies|kot|koń|dzik|łoś/i, type: 'MZ', subtype: 'MZ - Zwierzęta' },
+        { re: /plam[aęy] oleju|rozlany olej|paliw[oa] na jezdni|wyciek (?:oleju|paliwa|płynów)|substancj[ae] niebezpieczn|amoniak|kwas(?:u)?|chlor|nieznan[ae] substancj|ulatnia(?: się|ją się) gaz|wyciek gazu|tlenek węgla|czad/i, type: 'MZ', subtype: 'MZ - Chemiczne' },
+        { re: /zerwan[aeoy] (?:dach|poszycie)|powalon(?:e|y|a|o) drzew|wiatrołom|konar|gałęz|siln(?:y|ego) wiatr|wichur|burz|ulew|zalani|podtop|wod[ay] opadow|studzienk|sople|nawis śnieżn|śnieg zalega na dachu|oblodzon|gołoledź|osuwisk|wyładowani[ue] atmosferyczn/i, type: 'MZ', subtype: 'MZ - Atmosferyczne' },
+        { re: /zawaleni|zawalił|zawaliła|pęknięci[ae] konstrukcj|uszkodzon[ae] konstrukcj|rusztowani|mur oporow|budynek zagrożon|strop|ścian[ay].*(?:runę|zawali)/i, type: 'MZ', subtype: 'MZ - Budowlane' },
+        { re: /samoch[oó]d.*(?:uderzy|zderz|wpadł|wjechał)|zderzeni[ea].*(?:pojazd|samoch)|wypad(?:ek|ku)|zakleszczon|potrącen|dachowani|pojazd.*(?:w rowie|na dachu)|kolizj[ae]/i, type: 'MZ', subtype: /kolizj|zderzeni[ea] dwóch|dwa samochody.*zderz/i.test(normalized) && !/(?:zakleszczon|potrącen|wypadek|dachowani)/i.test(normalized) && !(/poszkodowan/i.test(normalized) && !/brak.{0,30}poszkodowan|nie ma poszkodowan/i.test(normalized)) ? 'MZ - Kolizja' : 'MZ - Wypadek' },
+        { re: /utrudnieni[ae] w ruchu|zablokowan[ay] (?:droga|jezdnia|pas ruchu)|pojazd blokuje przejazd|uszkodzon[ae] oznakowani[ae]|przeszkod[ay] na jezdni|ładunek na drodze/i, type: 'MZ', subtype: 'MZ - Drogowe' },
+        { re: /kolej|pociąg|torowisk|trakcj[ai] kolejow/i, type: 'MZ', subtype: 'MZ - Kolejowe' },
+        { re: /samolot|śmigłowiec|lotnisk|statek powietrzny/i, type: 'MZ', subtype: 'MZ - Lotnicze' },
+        { re: /łód[źz]|statek|kajak|zalew|rzeka|staw|jezior/i, type: 'MZ', subtype: 'MZ - Wodne' },
+        { re: /ognisk[oa]|palenie ognia|wypalani[ae]/i, type: 'MZ', subtype: 'MZ - Palenie ognisk w miejscach niedozwolonych' },
+        { re: /sanitarn|epidemiolog|nieznan[ae] chorob|zagrożeni[ae] biologiczn/i, type: 'MZ', subtype: 'MZ - Sanitarno-epidemiologiczne' },
+        { re: /pożar.*(?:traw|łąk|nieużyt|pól|las|torfow|trzcin|stog)|pali się.*(?:traw|łąk|nieużyt|pól|las|torfow|trzcin|stog)|ogień.*(?:traw|łąk|nieużyt|pól|las|torfow|trzcin|stog)/i, type: 'P', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+        { re: /pożar.*(?:samoch|autobus|ciężar|pojazd|motocykl|pociąg)|pali się.*(?:samoch|autobus|ciężar|pojazd)|ogień.*(?:samoch|autobus|ciężar|pojazd)/i, type: 'P', subtype: 'P - Środki transportu drogowego' },
+        { re: /pożar.*(?:magazyn|hala magazyn|skład|plac składow)|pali się.*(?:magazyn|hala magazyn|skład)/i, type: 'P', subtype: 'P - Obiekty magazynowe, place składowe' },
+        { re: /pożar.*(?:szkoł|przedszkol|szpital|urząd|sklep|kościół|dworzec|obiekt użyteczności)|zadymieni.*(?:szkoł|przedszkol|szpital|urząd|sklep)/i, type: 'P', subtype: 'P - Instytucje, obiekty użyteczności publicznej' },
+        { re: /pożar.*(?:fabryk|zakład|warsztat|instalacj|rozdzielni|maszyn|suszarn)|pali się.*(?:fabryk|zakład|warsztat|instalacj|rozdzielni|maszyn|suszarn)/i, type: 'P', subtype: 'P - Obiekty produkcyjne, instalacje technologiczne' },
+        { re: /pożar.*(?:stodoł|obora|budynek gospodarczy|gospodarstw|ciągnik|kombajn|maszyna rolnicza)|pali się.*(?:stodoł|obora|budynek gospodarczy|gospodarstw|ciągnik|kombajn)/i, type: 'P', subtype: 'P - Obiekty gospodarcze i inne rolnicze' },
+        { re: /pożar.*(?:śmietnik|śmietnisko|wysypisk|kontener na odpady|opon)|pali się.*(?:śmietnik|śmietnisko|wysypisk|kontener na odpady|opon)/i, type: 'P', subtype: 'P - Śmietniska, wysypiska' },
+        { re: /pożar.*(?:mieszkan|domu|bloku|kamienic|pustostan|piwnic|poddasz|dachu)|pali się.*(?:mieszkan|domu|bloku|kamienic|pustostan|piwnic|poddasz|dachu)|zadymieni.*(?:mieszkan|bloku|kamienic)/i, type: 'P', subtype: 'P - Obiekty mieszkalne' },
+        { re: /pożar|pali się|płonie|ogień|dym z komina|sadza w kominie|zapalił|zapaliła/i, type: 'P', subtype: 'P - Inne pożary' }
+    ];
+    for (const rule of rules) {
+        if (rule.re.test(normalized)) return { type: rule.type, subtype: rule.subtype };
     }
     return { type: fallbackType === 'MZ' ? 'MZ' : 'P', subtype: fallbackType === 'MZ' ? 'Inne MZ' : 'P - Inne pożary' };
 }
+
 function updateSubtypes(type) {
     const select = document.getElementById('inp-ev-subtype');
     const group = document.getElementById('subtype-group');
@@ -3576,6 +3599,63 @@ function isOspVehicleEntry(vehicle) {
     return false;
 }
 
+function isPspVehicleEntry(vehicle) {
+    if (!vehicle) return false;
+    const unitName = String(vehicle.unitName || '');
+    return /JRG|KP PSP|KM PSP/i.test(unitName) ||
+        unitsPSP.some(unit => unit.name === unitName || (Array.isArray(unit.vehicles) && unit.vehicles.some(v => String(v.id) === String(vehicle.id))));
+}
+
+function getJrgRadioCallsign(unitName) {
+    const name = String(unitName || '').toLocaleLowerCase('pl-PL');
+    if (/jrg.*bełżyce|jrg.*belzyce|jrg\s*5\b/.test(name)) return '5-10';
+    if (/jrg.*bychawa|jrg\s*6\b/.test(name)) return '6-10';
+    const numbered = name.match(/jrg\s*(\d+)/i);
+    if (numbered) {
+        const number = Number(numbered[1]);
+        return number >= 2 && number <= 4 ? `${number}-10` : '';
+    }
+    return '';
+}
+
+function logPspDispatchAcknowledgements(newlyDispatchedVehicles) {
+    if (!Array.isArray(newlyDispatchedVehicles) || !newlyDispatchedVehicles.length) return;
+
+    const groups = new Map();
+    newlyDispatchedVehicles.forEach(vehicle => {
+        if (!isPspVehicleEntry(vehicle) || vehicle.reassignedFromRoute) return;
+        const unitName = String(vehicle.unitName || '');
+        const callsign = getJrgRadioCallsign(unitName);
+        // JRG 1 celowo pomijamy — nie używamy wywołania 1-10.
+        if (!callsign) return;
+        if (!groups.has(unitName)) groups.set(unitName, { callsign, unitName, vehicles: [] });
+        groups.get(unitName).vehicles.push(vehicle);
+    });
+
+    groups.forEach(group => {
+        // Każda zadysponowana JRG ma niezależne 50% szans na meldunek.
+        if (Math.random() >= 0.5) return;
+        const variants = [
+            `${group.callsign} doszło, wyjeżdżamy.`,
+            `${group.callsign} doszło.`,
+            `${group.callsign} doszło, ${group.vehicles.map(v => {
+                const match = String(v.id || '').match(/-(\d+)$/);
+                return match ? match[1] : String(v.id || '');
+            }).join(' i ')} wyjazd zaraz.`
+        ];
+        const response = variants[Math.floor(Math.random() * variants.length)];
+        logToMainRadio(group.unitName, response, '#7CFC00', true);
+
+        const selectedIds = group.vehicles.map(v => String(v.id)).join(', ');
+        logToMainRadio(
+            currentCountyCallsign,
+            `Przyjąłem. Potwierdzam zadysponowanie do zdarzenia zaznaczonych zastępów ${group.unitName}: ${selectedIds}.`,
+            '#7CFC00',
+            true
+        );
+    });
+}
+
 async function openDispatchModal() {
     const container = document.getElementById('dispatch-list');
     const infoBar = document.getElementById('dispatch-info-bar');
@@ -4255,13 +4335,27 @@ ev.type = typeVal;
             }
         }
 
-        // Selekt uruchamia się po zapisaniu karty tylko dla NOWO dodanych
-        // zastępów OSP. Działa również przy późniejszym dodysponowaniu OSP
-        // do już istniejącego zdarzenia; nie odtwarza alarmu dla starych SiS.
+        // OSP: selekt tylko dla nowych, zwyczajnie zadysponowanych zastępów.
+        // Przedysponowanie z innego zdarzenia nie uruchamia selektu.
+        // Pojazdy są grupowane po jednostce, więc dwa zastępy jednej OSP
+        // alarmują się jednym selektem; późniejsze dodysponowanie kolejnego
+        // nowego zastępu uruchomi selekt ponownie.
         const newlyAddedOspVehicles = selectedVehicles.filter(vehicle =>
-            !previouslyAssignedVehicleIds.has(String(vehicle.id)) && isOspVehicleEntry(vehicle)
+            !previouslyAssignedVehicleIds.has(String(vehicle.id)) &&
+            !vehicle.reassignedFromRoute &&
+            isOspVehicleEntry(vehicle)
         );
         playOspAlarmRepeated(newlyAddedOspVehicles);
+
+        // PSP: po zapisaniu karty JRG może zgłosić przyjęcie dysponowania
+        // z 50% prawdopodobieństwem. Numery radiowe wynikają z nazwy JRG,
+        // nie są losowane. Przedysponowania są wyłączone.
+        const newlyDispatchedPspVehicles = selectedVehicles.filter(vehicle =>
+            !previouslyAssignedVehicleIds.has(String(vehicle.id)) &&
+            !vehicle.reassignedFromRoute &&
+            isPspVehicleEntry(vehicle)
+        );
+        logPspDispatchAcknowledgements(newlyDispatchedPspVehicles);
 
         // Zatwierdź przedysponowanie dopiero po zapisaniu nowego zdarzenia.
         // Jeśli operator zamknął formatkę bez zapisu, poprzedni powrót pozostaje aktywny.
