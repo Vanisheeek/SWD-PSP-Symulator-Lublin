@@ -1,8 +1,9 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 3.7 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 4.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
-const audioSelekt = new Audio('selekt.wav');
+const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
+const audioSelektKSRG = new Audio('selektksrg.wav'); // OSP KSRG
 const audioCpr = new Audio('nowe zdarzenie odbierz.mp3');
 audioCpr.loop = true;
 const audioMotorola = new Audio('motorola.ogg');
@@ -23,17 +24,29 @@ function playSound(type) {
     else if (type === 'motorola') { audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {}); }
 }
 
-function playOspAlarmRepeated(ospCount) {
-    if (ospCount <= 0) return;
+function playOspAlarmRepeated(ospVehicles) {
+    if (!Array.isArray(ospVehicles) || ospVehicles.length === 0) return;
+
+    // Każdy nowo alarmowany zastęp dostaje selekt zgodny z przynależnością
+    // jednostki. Dane KSRG odczytujemy z nazwy jednostki w profilu; profiles.js
+    // pozostaje nietknięty.
+    const alarmSounds = ospVehicles.map(vehicle => {
+        const unit = unitsOSP.find(candidate =>
+            candidate.name === vehicle.unitName ||
+            (Array.isArray(candidate.vehicles) && candidate.vehicles.some(v => String(v.id) === String(vehicle.id)))
+        );
+        return unit && /KSRG/i.test(String(unit.name || '')) ? audioSelektKSRG : audioSelekt;
+    });
+
     let played = 0;
     function playNext() {
-        if (played < ospCount) {
-            audioSelekt.currentTime = 0;
-            audioSelekt.play().then(() => {
-                played++;
-                if (played < ospCount) setTimeout(playNext, 3000);
-            }).catch(() => {});
-        }
+        if (played >= alarmSounds.length) return;
+        const sound = alarmSounds[played];
+        played++;
+        sound.pause();
+        sound.currentTime = 0;
+        sound.play().catch(() => {});
+        if (played < alarmSounds.length) setTimeout(playNext, 3000);
     }
     playNext();
 }
@@ -3945,12 +3958,10 @@ ev.type = typeVal;
         // Selekt uruchamia się po zapisaniu karty tylko dla NOWO dodanych
         // zastępów OSP. Działa również przy późniejszym dodysponowaniu OSP
         // do już istniejącego zdarzenia; nie odtwarza alarmu dla starych SiS.
-        const newlyAddedOspIds = new Set(
-            selectedVehicles
-                .filter(vehicle => !previouslyAssignedVehicleIds.has(String(vehicle.id)) && isOspVehicleEntry(vehicle))
-                .map(vehicle => String(vehicle.id))
+        const newlyAddedOspVehicles = selectedVehicles.filter(vehicle =>
+            !previouslyAssignedVehicleIds.has(String(vehicle.id)) && isOspVehicleEntry(vehicle)
         );
-        playOspAlarmRepeated(newlyAddedOspIds.size);
+        playOspAlarmRepeated(newlyAddedOspVehicles);
 
         // Zatwierdź przedysponowanie dopiero po zapisaniu nowego zdarzenia.
         // Jeśli operator zamknął formatkę bez zapisu, poprzedni powrót pozostaje aktywny.
