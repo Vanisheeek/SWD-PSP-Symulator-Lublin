@@ -246,7 +246,11 @@ function ensureLauncherModalExists() {
     modal.id = 'modal-launcher';
     modal.style.cssText = 'display:flex; background:rgba(10, 36, 106, 0.45); z-index:12000;';
 
-    const rawProf = (typeof RAW_PROFILES !== 'undefined') ? RAW_PROFILES : [];
+    // Lista rejonów pobierana z profili. Zabezpieczenie na wypadek,
+    // gdy RAW_PROFILES nie jest dostępne, ale profile zostały już rozpakowane.
+    const rawProf = (typeof RAW_PROFILES !== 'undefined' && Array.isArray(RAW_PROFILES) && RAW_PROFILES.length)
+        ? RAW_PROFILES
+        : Object.values(COUNTY_PROFILES || {});
     const radiosHtml = rawProf.map((rp) => `
         <label style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1.5px solid #0a246a; background: ${rp.id === currentCountyId ? '#f0f5ff' : '#ffffff'}; cursor: pointer; border-radius: 3px;">
             <input type="radio" name="launcher-county" value="${rp.id}" ${rp.id === currentCountyId ? 'checked' : ''}>
@@ -287,7 +291,7 @@ function ensureLauncherModalExists() {
                 <div class="form-box" style="padding: 8px;">
                     <div class="form-title" style="font-size: 12px; margin-bottom: 6px;">2. Wybór Rejonu Operacyjnego</div>
                     <div style="display: flex; flex-direction: column; gap: 5px; max-height: 270px; overflow-y: auto; padding-right: 4px;">
-                        ${radiosHtml}
+                        ${radiosHtml || '<div style="padding:8px;color:#8b0000;font-weight:bold;">Nie udało się wczytać listy rejonów. Sprawdź, czy plik profiles.js znajduje się obok index.html.</div>'}
                     </div>
                 </div>
                 <div style="display: flex; justify-content: flex-end; gap: 8px;">
@@ -846,7 +850,20 @@ const expresswayEventTemplates = [
     { desc: "Kilka samochodów zderzyło się na mokrej nawierzchni, zgłoszono możliwe osoby poszkodowane.", type: "MZ", subtype: "MZ - Wypadek" },
     { desc: "Silny wiatr przewrócił lekką przyczepę na pasie awaryjnym drogi ekspresowej.", type: "MZ", subtype: "MZ - Atmosferyczne" },
     { desc: "Po gwałtownej ulewie woda zalega na jezdni, samochód osobowy uderzył w barierę.", type: "MZ", subtype: "MZ - Wypadek" },
-    { desc: "Na jezdnię spadły gałęzie podczas silnego wiatru, jeden z pojazdów gwałtownie hamował i doszło do kolizji.", type: "MZ", subtype: "MZ - Kolizja" }
+    { desc: "Na jezdnię spadły gałęzie podczas silnego wiatru, jeden z pojazdów gwałtownie hamował i doszło do kolizji.", type: "MZ", subtype: "MZ - Kolizja" },
+    { desc: "Samochód dostawczy uderzył w bariery po utracie przyczepności na mokrej nawierzchni.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Na pasie awaryjnym stoi unieruchomiony samochód osobowy, z komory silnika wydobywa się dym.", type: "P", subtype: "P - Środki transportu drogowego" },
+    { desc: "W gęstej mgle doszło do kilku następujących po sobie kolizji, pojazdy częściowo blokują prawy pas.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Samochód ciężarowy przebił oponę, fragmenty ogumienia leżą na pasie ruchu i pasie awaryjnym.", type: "MZ", subtype: "MZ - Drogowe" },
+    { desc: "Na łącznicy węzła samochód osobowy wypadł z jezdni i zatrzymał się na skarpie.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Podczas intensywnego deszczu samochód ciężarowy zsunął się na pas awaryjny i blokuje zjazd.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Na jezdni znajduje się rozlany olej napędowy z uszkodzonego zbiornika pojazdu ciężarowego.", type: "MZ", subtype: "MZ - Chemiczne" },
+    { desc: "Silny boczny wiatr przewrócił pustą przyczepę na pasie awaryjnym, elementy wystają w kierunku jezdni.", type: "MZ", subtype: "MZ - Atmosferyczne" },
+    { desc: "Z samochodu ciężarowego wysypał się przewożony ładunek, elementy zalegają na prawym pasie.", type: "MZ", subtype: "MZ - Zabezpieczenie ładunku" },
+    { desc: "Na oblodzonym zjeździe samochód osobowy uderzył w barierę, kierowca pozostaje przy pojeździe.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Po opadach śniegu samochód ciężarowy stanął w poprzek łącznicy i utrudnia przejazd służbom drogowym.", type: "MZ", subtype: "MZ - Drogowe" },
+    { desc: "Zgłoszono pożar komory silnika samochodu osobowego na MOP, kierowca oddalił się od pojazdu.", type: "P", subtype: "P - Środki transportu drogowego" },
+    { desc: "Na pasie ruchu leży fragment uszkodzonej bariery energochłonnej po wcześniejszym zdarzeniu.", type: "MZ", subtype: "MZ - Drogowe" }
 ];
 
 // Lokalizacje zdarzeń ekspresowych nie są już oparte na ręcznej liście punktów.
@@ -873,12 +890,26 @@ async function generateAIEventTemplate(type, townName = '', extraRules = '') {
         'Lato': 'Korzystaj z całej zwykłej puli zdarzeń. Częściej generuj pożary traw, lasów, pól, maszyn rolniczych i kombajnów, pożary budynków podczas upału, gwałtowne burze, zalania po nawałnicach oraz wypadki drogowe w okresie wzmożonego ruchu.',
         'Jesień': 'Korzystaj z całej zwykłej puli zdarzeń. Dodawaj zdarzenia związane z silnym wiatrem, spadającymi konarami i liśćmi blokującymi odpływy, zalanymi piwnicami, podtopieniami, mgłą, śliską nawierzchnią, pożarami sadzy i kotłowni w sezonie grzewczym.'
     };
+    const weatherNow = String(currentWeather?.condition || '').toLocaleLowerCase('pl-PL');
+    const weatherIncidentRules = /śnieg|śnieży|zamieć|oblodz|gołoledź|marznący|przymrozk/i.test(weatherNow)
+        ? 'AKTUALNE WARUNKI: śnieg, lód lub mróz. Preferuj poślizgi, kolizje, pojazdy w rowach, zablokowane podjazdy, oblodzone chodniki, sople, nawisy śnieżne, uszkodzone dachy pod ciężarem śniegu i problemy z dojazdem. Nie generuj pożaru traw.'
+        : /mgł/i.test(weatherNow)
+        ? 'AKTUALNE WARUNKI: mgła. Preferuj kolizje przy ograniczonej widoczności, samochody poza jezdnią, potrącenia i zabezpieczenie miejsca; nie zakładaj automatycznie poszkodowanych.'
+        : /ulew|deszcz|opad/i.test(weatherNow)
+        ? 'AKTUALNE WARUNKI: deszcz lub ulewa. Preferuj zalane piwnice, posesje, przejazdy i ulice, niedrożne kratki odpływowe, podtopienia, aquaplaning, poślizgi, kolizje oraz uszkodzone studzienki. Nie twierdź, że każde zdarzenie spowodował deszcz.'
+        : /wiatr|wichur/i.test(weatherNow)
+        ? 'AKTUALNE WARUNKI: silny wiatr. Preferuj powalone drzewa, nadłamane konary, zerwane dachówki, obluzowane elewacje, uszkodzone linie, przewrócone lekkie konstrukcje i utrudnienia drogowe.'
+        : /burz/i.test(weatherNow)
+        ? 'AKTUALNE WARUNKI: burza. Preferuj lokalne zalania, drzewa i konary na drogach, zerwane przewody, uszkodzone dachy, awarie zasilania i rzadziej pożary budynków po możliwym wyładowaniu. Nie generuj pożarów traw, pól ani lasów.'
+        : /upal|bezchmurnie|słonecz/i.test(weatherNow)
+        ? 'AKTUALNE WARUNKI: ciepło lub upał. Możliwe pożary traw i nieużytków, pożary maszyn rolniczych w sezonie prac polowych, zadymienia, zdarzenia na drogach oraz pomoc osobom wymagającym ewakuacji z nagrzanych obiektów; unikaj przesady.'
+        : 'Dobierz zdarzenie do aktualnych warunków bez sztucznego dopisywania pogody do zgłoszenia.';
     const isLublinUrban = String(townName).toLocaleLowerCase('pl-PL') === 'lublin';
     const localityRule = isLublinUrban ? 'LOKALIZACJA: Lublin — obszar miejski. Nie generuj zdarzeń wiejskich ani rolniczych: pól, upraw, kombajnów, ciągników, stodół, gospodarstw, pastwisk, trzcinowisk ani pożarów nieużytków przy lesie. Wybieraj zdarzenia typowo miejskie: bloki, kamienice, lokale, garaże, parkingi, ulice, infrastruktura, zakłady i obiekty publiczne.' : 'LOKALIZACJA: miejscowość poza Lublinem. Dopuszczaj zdarzenia wiejskie i rolnicze, jeśli pasują do miejscowości.';
     const stormRule = isStormWeather()
         ? 'AKTUALNIE TRWA BURZA. Preferuj zdarzenia burzowe: powalone drzewa, zerwane przewody energetyczne, uszkodzone dachy, zalane posesje/piwnice/ulice, lokalne podtopienia i skutki silnego wiatru. Dopuszczalny jest pożar budynku po uderzeniu pioruna. BEZWZGLĘDNIE NIE GENERUJ pożarów traw, pól, lasów, nieużytków ani upraw. Nie twierdź, że piorun na pewno uderzył, jeśli zgłaszający tego nie widział.'
         : '';
-    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${extraRules} ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${extraRules} ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. Aktualna pogoda: ${getWeatherIncidentContext()}. ${weatherIncidentRules} ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
     try {
         const raw = await callUniversalAI(
             "Jesteś generatorem realistycznych zgłoszeń CPR dla symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Nie powtarzaj ogólników i nie dodawaj fikcyjnych nazwisk ani adresów.",
@@ -2300,6 +2331,11 @@ function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null)
     const isSmall = /śmietnik|kosz|szerszeni|konar|mały pożar trawy/.test(desc);
     const isOnScene = !vehicle || vehicle.phase === 'ONSITE';
     const prefix = `${currentCountyCallsign}, tu ${kdrCallsign}. `;
+    if (ev.falseAlarmDetected) {
+        if (/zakończ|zakoncz|odwoł|potwierd|alarm|fałsz|falsz/.test(q)) return `${prefix}Potwierdzamy, że po rozpoznaniu nie stwierdziliśmy zagrożenia. Zgłoszenie kwalifikujemy jako alarm fałszywy, prosimy o odwołanie pozostałych sił i zakończenie zdarzenia. Bez odbioru.`;
+        if (/rozpoznan|sytuacj|co zastali|co zastal|co się dzieje|co sie dzieje|status/.test(q)) return `${prefix}${ev.reconReport || 'Rozpoznanie nie potwierdziło zagrożenia.'} Bez odbioru.`;
+    }
+    if (ev.reconReport && /rozpoznan|sytuacj|co się dzieje|co sie dzieje|jak wygląda|jak wyglada|status/.test(q)) return `${prefix}${ev.reconReport.replace(/^.*?tu [^.]+\.\s*/i, '').replace(/\s*Bez odbioru\.?$/i, '')} Bez odbioru.`;
     if (/mark(a|ę)|producent|model|podwozi|samoch[oó]d|pojazd|zabudow/.test(q)) {
         const vehicleDescription = String(vehicle?.name || '').trim();
         if (vehicleDescription) return `${prefix}Nasz pojazd to ${vehicleDescription}. Dane podajemy zgodnie z kartą pojazdu. Bez odbioru.`;
@@ -2433,14 +2469,34 @@ function getCommandRank(vehicle) {
 }
 
 async function triggerArrivalRadioReport(ev, vehicle) {
-    if (!ev.radioLogs) ev.radioLogs = [];
-    if (ev.type === 'PZR') return;
+    if (!ev || ev.type === 'PZR' || !vehicle) return;
 
+    // Pierwszy zastęp po dojeździe prowadzi rozpoznanie. Meldunek szczegółowy
+    // jest opóźniony o 60–120 s; termin zapisujemy w stanie zdarzenia, aby
+    // nie zerował się po odświeżeniu strony.
+    if (!ev.recognitionDueAt && !ev.recognitionReported) {
+        ev.recognitionDueAt = Date.now() + (60 + Math.floor(Math.random() * 61)) * 1000;
+        ev.recognitionPending = true;
+        ev.recognitionVehicleId = vehicle.id;
+        saveSimulationState();
+        return;
+    }
+    if (ev.recognitionReported || !ev.recognitionPending || Date.now() < Number(ev.recognitionDueAt || 0)) return;
+    if (vehicle.phase !== 'ONSITE') {
+        const replacement = (ev.vehicles || []).find(v => v.phase === 'ONSITE');
+        if (!replacement) return;
+        vehicle = replacement;
+        ev.recognitionVehicleId = vehicle.id;
+    }
+
+    ev.recognitionPending = false;
+    ev.recognitionReported = true;
+    ev.recognitionAt = Date.now();
     createRadioWindow(ev.id);
+
     const newRank = getCommandRank(vehicle);
     const prevRank = ev.kdrRank || 0;
-    let takeoverText = "";
-
+    let takeoverText = '';
     if (!ev.kdrVehicleId) {
         ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = newRank;
     } else if (newRank > prevRank) {
@@ -2448,42 +2504,69 @@ async function triggerArrivalRadioReport(ev, vehicle) {
         ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = newRank;
     }
 
-    const vehiclesListStr = ev.vehicles.map(v => `${v.id} (${v.unitName})`).join(', ');
-    const sysPrompt = `Jesteś dowódcą zastępu straży pożarnej (${vehicle.id} z jednostki ${vehicle.unitName}). Zastęp właśnie dojechał na miejsce w miejscowości ${ev.city}, adres: ${ev.street || 'adres nieustalony'}.
-DANE POJAZDU: ${vehicle.name || 'brak danych o pojeździe'}; nominalna obsada z profilu: ${vehicle.obsada ?? 'brak danych'}.
-ZGŁOSZENIE CPR: "${ev.desc}". Kategoria: ${ev.type || 'nieustalona'}; podtyp: ${ev.subtype || 'nieustalony'}.
-Zadysponowane siły: ${vehiclesListStr}.
-KOMUNIKAT O PRZEJĘCIU DOWODZENIA: ${takeoverText || 'Brak zmiany KDR.'}
-ZADANIE: Nadaj szczegółowy, wiarygodny meldunek z dojazdu i wstępnego rozpoznania. Odnieś się konkretnie do rodzaju zdarzenia i jego podtypu: opisz co zastęp zastaje, gdzie znajduje się zagrożenie, jaki jest jego widoczny charakter i jakie pierwsze czynności podejmuje dowódca. Rozdziel informacje z CPR od obserwacji zastępu. Możesz tworzyć szczegóły rozpoznania jako element symulowanego przebiegu zdarzenia, ale muszą być spójne z opisem i nie mogą przeczyć danym zdarzenia. Nie dodawaj nieuzasadnionej liczby poszkodowanych, ich stanu, przyjazdu Policji/ZRM, szczegółów technicznych ani zagrożeń niewynikających z rodzaju zdarzenia. Jeśli opis nie daje podstaw do potwierdzenia poszkodowanych, powiedz, że trwa ich sprawdzanie. Meldunek ma mieć około 3-5 zdań i brzmieć jak rzeczowa korespondencja radiowa, a nie ogólny szablon.
-Rozpocznij dokładnie od: "${currentCountyCallsign}, tu ${vehicle.id}." Zakończ: "Bez odbioru."`;
+    const vehiclesListStr = (ev.vehicles || []).map(v => `${v.id} (${v.unitName || 'jednostka'}, status: ${v.phase || 'nieustalony'})`).join(', ');
+    const weatherAtScene = getWeatherIncidentContext();
+    const isFalseAlarm = ev.falseAlarmCandidate === true;
+    let reportText = '';
 
-    let reportText = "";
-    try {
-        reportText = String(await callUniversalAI(sysPrompt, "Podaj szczegółowy meldunek z dojazdu i wstępnego rozpoznania oraz informację o dowodzeniu.", false) || '');
-        reportText = reportText.replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^["'“”]+|["'“”]+$/g, '').replace(/\s+/g, ' ').trim();
-    } catch (e) {}
-
-    if (!reportText) {
-        const incidentLabel = `${ev.desc || 'zgłoszone zdarzenie'}${ev.subtype ? ` (${ev.subtype})` : ''}`;
-        reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Potwierdzamy dojazd na miejsce zdarzenia: ${getSafePlace(ev)}. Zgłoszenie dotyczy: ${incidentLabel}. Przystępujemy do rozpoznania bezpośredniego, sprawdzenia skali zagrożenia i ewentualnych osób poszkodowanych oraz zabezpieczenia miejsca. Na tę chwilę nie przekazujemy niepotwierdzonych informacji o liczbie poszkodowanych ani rozmiarze zagrożenia.${takeoverText} Bez odbioru.`;
+    if (isFalseAlarm) {
+        const falseAlarmIsFire = ev.type === 'P' || /^p\s*-/.test(String(ev.subtype || '').toLowerCase());
+        const falseAlarmIsRoad = /koliz|wypad|samoch|pojazd|jezdni|olej|wyciek|ekspres/i.test(String(ev.desc || '').toLowerCase());
+        const falseAlarmReports = falseAlarmIsFire ? [
+            'Po sprawdzeniu wskazanego miejsca nie potwierdzamy pożaru. Widoczny wcześniej dym okazał się parą wodną z instalacji, nie stwierdzamy oznak spalania ani zagrożenia dla osób. Sprawdziliśmy bezpośrednie otoczenie i nie ma potrzeby prowadzenia działań gaśniczych. Zgłoszenie kwalifikujemy jako alarm fałszywy w dobrej wierze.',
+            'Rozpoznanie nie potwierdziło pożaru ani zadymienia. Alarm zadziałał najprawdopodobniej wskutek usterki czujki lub zapylenia pomieszczenia; obiekt sprawdziliśmy w dostępnym zakresie i nie ujawniliśmy oznak zagrożenia. Prosimy o odnotowanie alarmu fałszywego.'
+        ] : falseAlarmIsRoad ? [
+            'Po sprawdzeniu wskazanego odcinka nie potwierdzamy zgłoszonej kolizji ani zagrożenia w ruchu. Nie odnaleźliśmy pojazdów uczestniczących w zdarzeniu, odłamków ani wycieku; możliwe, że zgłoszenie dotyczyło innego miejsca. Nie ma potrzeby prowadzenia działań ratowniczych, kwalifikujemy zgłoszenie jako alarm fałszywy.',
+            'Rozpoznanie nie potwierdziło zgłaszanego zagrożenia drogowego. Wskazany odcinek został sprawdzony, nawierzchnia jest przejezdna i nie stwierdziliśmy rozlewiska ani przeszkody. Prosimy o odnotowanie alarmu fałszywego.'
+        ] : [
+            'Po sprawdzeniu adresu i wskazanego rejonu nie odnaleźliśmy zgłaszanego zagrożenia. Nie stwierdzamy niebezpiecznej sytuacji ani osób wymagających pomocy; możliwe, że zgłoszenie dotyczyło błędnej lokalizacji. Prosimy o odnotowanie alarmu fałszywego, działania na miejscu nie są konieczne.',
+            'Wykonaliśmy rozpoznanie miejsca wskazanego przez zgłaszającego. Nie potwierdzamy zagrożenia opisanego w zgłoszeniu, a sprawdzenie dostępnego obszaru nie wykazało potrzeby prowadzenia działań ratowniczych. Zgłoszenie kwalifikujemy jako alarm fałszywy w dobrej wierze.'
+        ];
+        reportText = `${currentCountyCallsign}, tu ${vehicle.id}. ${falseAlarmReports[Math.floor(Math.random() * falseAlarmReports.length)]}${takeoverText} Bez odbioru.`;
+        ev.falseAlarmDetected = true;
+        ev.resolution = 'Alarm fałszywy';
+        ev.remainingSeconds = Math.min(Math.max(15, Number(ev.remainingSeconds) || 30), 30);
+    } else {
+        const sysPrompt = `Jesteś dowódcą pierwszego zastępu ${vehicle.id} z ${vehicle.unitName || 'jednostki PSP/OSP'}. Prowadzisz realistyczny symulator SKKM PSP. Meldunek jest nadawany PO ROZPOZNANIU, około 1–2 minuty po dojeździe, a nie w chwili przyjazdu.
+MIEJSCE: ${getSafePlace(ev)}. ${ev.highway ? `DROGA: ${ev.highway}, ${ev.highwayArea || ''}, kierunek ${ev.highwayDirection || 'nieustalony'}.` : ''}
+ZGŁOSZENIE CPR (to tylko relacja zgłaszającego): ${ev.desc || 'brak opisu'}. KATEGORIA: ${ev.type || 'nieustalona'}; PODTYP: ${ev.subtype || 'nieustalony'}.
+POGODA NA MIEJSCU: ${weatherAtScene}. Uwzględnij ją tylko, jeśli realnie wpływa na warunki działań.
+ZADYSPONOWANE SIŁY: ${vehiclesListStr}. POJAZD I OBSADA: ${vehicle.name || 'brak danych'}, ${vehicle.obsada ?? 'brak danych'} osób w profilu.
+ZADANIE: napisz szczegółowy meldunek rozpoznania (6–8 zdań, około 550–850 znaków), naturalny i profesjonalny, w języku polskim. Nie powtarzaj samego zgłoszenia. Opisz: (1) co zastęp faktycznie zastał po sprawdzeniu, (2) dokładne miejsce/obszar zagrożenia w obrębie podanego adresu lub drogi, (3) charakter i orientacyjną skalę zdarzenia, (4) czy i jak sprawdzono obecność osób poszkodowanych — jeśli brak danych, wyraźnie zaznacz brak potwierdzenia, (5) najważniejsze zagrożenia wtórne i zabezpieczenie miejsca, (6) wykonane pierwsze czynności, (7) czy potrzebne są dodatkowe siły, ZRM lub Policja, ale nie twierdź, że służby dojechały, jeśli nie ma takiej informacji. Dopasuj rozpoznanie do typu zdarzenia: pożar — źródło i zasięg ognia/dymu, zagrożone pomieszczenia/obiekty, ewakuacja tylko jeśli wynika; wypadek — liczba pojazdów z opisu, ich położenie, blokada drogi, wycieki i osoby tylko w granicach danych; zalanie — obszar i poziom wody, zagrożone pomieszczenia/instalacje; wiatr — drzewa, dachy, przewody i strefa niebezpieczna; substancje — miejsce wycieku, rozlewisko i odizolowanie bez zgadywania składu.
+Możesz wygenerować wiarygodne szczegóły sceny jako fikcyjny przebieg symulacji, ale nie przeczyć opisowi CPR, nie zmieniać miejscowości, nie wymyślać numerów adresowych, liczby poszkodowanych ani przyjazdu służb. Jeśli czegoś nie wiadomo, zaznacz to i napisz, że trwa sprawdzanie. Nie dopisuj warunków pogodowych do samego zdarzenia, jeśli nie mają znaczenia. Nie używaj nagłówków ani listy. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." Zakończ "Bez odbioru."`;
+        try {
+            reportText = String(await callUniversalAI(sysPrompt, 'Przekaż pełne rozpoznanie po sprawdzeniu miejsca zdarzenia.', false) || '');
+            reportText = reportText.replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').replace(/\s+/g, ' ').trim();
+        } catch (e) {}
+        if (!reportText) {
+            const desc = String(ev.desc || '').toLocaleLowerCase('pl-PL');
+            const isFire = ev.type === 'P' || /^p\s*-/.test(String(ev.subtype || '').toLowerCase());
+            const isRoad = /koliz|wypad|samoch|pojazd|ciężar|motocyk|jezdni|ekspres/i.test(desc);
+            const isWater = /zalew|wod|podtop|piwnic|ulew/i.test(desc);
+            const isWind = /wiatr|drzew|konar|dach|przewod|gałęz/i.test(desc);
+            if (isFire) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zdarzenie pożarowe w rejonie wskazanego obiektu. Źródło zagrożenia znajduje się w obrębie miejsca wskazanego w zgłoszeniu; sprawdziliśmy dostępne od zewnątrz pomieszczenia i kierunek rozprzestrzeniania się dymu. Na tę chwilę nie mamy potwierdzonej informacji o osobach poszkodowanych, trwa sprawdzenie dostępnych pomieszczeń i otoczenia. Zabezpieczyliśmy bezpośredni rejon działań i przystępujemy do ograniczenia zagrożenia. O potrzebie dodatkowych sił zameldujemy po dalszej ocenie sytuacji. Bez odbioru.`;
+            else if (isRoad) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zdarzenie drogowe w podanej lokalizacji. Pojazdy znajdują się w obrębie jezdni lub pobocza i wymagają zabezpieczenia miejsca; sprawdzamy, czy występują wycieki płynów eksploatacyjnych oraz inne zagrożenia wtórne. Ruch w rejonie zdarzenia jest utrudniony, dlatego wyznaczyliśmy strefę bezpieczną i zabezpieczamy miejsce do czasu przejęcia go przez właściwe służby. Liczba i stan osób poszkodowanych nie są jeszcze potwierdzone. W razie potrzeby wystąpimy o dodatkowe siły i służby. Bez odbioru.`;
+            else if (isWater) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zalanie w rejonie wskazanej posesji lub obiektu. Woda gromadzi się w najniżej położonej części terenu i może obejmować pomieszczenia użytkowe; sprawdzamy poziom wody oraz możliwość bezpiecznego dostępu do instalacji elektrycznej. Zabezpieczyliśmy miejsce i ustalamy zakres zalania oraz możliwość odpompowania wody. Nie ma potwierdzenia osób poszkodowanych. O dalszych potrzebach zameldujemy po sprawdzeniu całego obiektu. Bez odbioru.`;
+            else if (isWind) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zagrożenie związane z uszkodzeniem drzewa, dachu lub elementów infrastruktury w podanym miejscu. Sprawdziliśmy bezpośrednie otoczenie i wyznaczyliśmy strefę, do której nie powinny wchodzić osoby postronne. Oceniana jest stabilność pozostałych elementów oraz możliwość bezpiecznego usunięcia zagrożenia. Nie stwierdziliśmy potwierdzonych osób poszkodowanych; sytuacja wymaga dalszego zabezpieczenia. Bez odbioru.`;
+            else reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zdarzenie w miejscu wskazanym w zgłoszeniu. Sprawdziliśmy bezpośrednie otoczenie, możliwe źródło zagrożenia oraz dostęp do obszaru działań. Na tę chwilę nie ma potwierdzonej informacji o osobach poszkodowanych ani o zagrożeniu wykraczającym poza wskazany rejon. Miejsce zostało wstępnie zabezpieczone, prowadzimy dalsze czynności i ocenę potrzeby wsparcia. Bez odbioru.`;
+        }
+        if (takeoverText) reportText = reportText.replace(/Bez odbioru\.?$/i, `${takeoverText} Bez odbioru.`);
     }
 
-    if (!reportText) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Potwierdzamy dojazd na miejsce zdarzenia: ${getSafePlace(ev)}. Zgłoszenie dotyczy: ${ev.desc || 'zdarzenia'}${ev.subtype ? ` (${ev.subtype})` : ''}. Przystępujemy do rozpoznania bezpośredniego, sprawdzenia skali zagrożenia i ewentualnych osób poszkodowanych oraz zabezpieczenia miejsca. Na tę chwilę nie przekazujemy niepotwierdzonych informacji. Bez odbioru.`;
     if (!normalizeRadioText(reportText).includes(normalizeRadioText(`${currentCountyCallsign} tu ${vehicle.id}`))) {
         reportText = `${currentCountyCallsign}, tu ${vehicle.id}. ${reportText}`;
     }
     if (!/bez odbioru\.?$/i.test(reportText)) reportText += ' Bez odbioru.';
-    if (reportText.length > 900) reportText = reportText.slice(0, 897).trim() + '...';
+    if (reportText.length > 1100) reportText = reportText.slice(0, 1097).trim() + '...';
+    ev.reconReport = reportText;
     const safeReportText = reportText.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
     const timeStr = new Date().toLocaleTimeString();
     ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${timeStr}] ${vehicle.id} ➔ ${currentCountyCallsign}:<br>"${safeReportText}"</div>`);
     updateRadioChatDynamic(ev.id);
+    renderEvents();
     saveSimulationState();
-
-    if (takeoverText) {
-        logToMainRadio(`${vehicle.id} ➔ SKKM`, `Przejęcie dowodzenia na zdarzeniu ID ${ev.id} (${ev.city}):${takeoverText}`, '#ffaa00', false);
-    }
+    if (takeoverText) logToMainRadio(`${vehicle.id} ➔ SKKM`, `Przejęcie dowodzenia na zdarzeniu ID ${ev.id} (${ev.city}):${takeoverText}`, '#ffaa00', false);
 }
 
 async function sendRadioReplyDynamic(evId, text) {
@@ -2528,7 +2611,9 @@ async function sendRadioReplyDynamic(evId, text) {
     const tactical = evaluateTacticalForces(ev);
     const systemPrompt = `Jesteś realistycznym dowódcą zastępu ${isOSP ? 'OSP' : 'PSP'} prowadzącym korespondencję radiową ze stanowiskiem kierowania. Mów wyłącznie w imieniu wskazanego zastępu.
 Zastęp: ${kdrName}, jednostka: ${unitName}. Aktualny status w symulatorze: ${vehicleState}.
-Miejsce: ${getSafePlace(ev)}. Treść zgłoszenia: ${ev.desc || 'brak opisu'}. Kategoria: ${ev.type || ''}; podtyp: ${ev.subtype || ''}.
+Miejsce: ${getSafePlace(ev)}. Treść zgłoszenia CPR: ${ev.desc || 'brak opisu'}. Kategoria: ${ev.type || ''}; podtyp: ${ev.subtype || ''}.
+Meldunek rozpoznania po przyjeździe: ${ev.reconReport || (ev.recognitionPending ? 'Rozpoznanie jest w toku; nie wolno podawać jego wyników przed meldunkiem.' : 'Brak meldunku rozpoznania.')}.
+Wynik rozpoznania: ${ev.falseAlarmDetected ? 'ALARM FAŁSZYWY — zagrożenie nie zostało potwierdzone.' : 'brak potwierdzonej kwalifikacji alarmu fałszywego'}.
 Zadysponowane siły i środki (statusy są wiążące):
 ${vehiclesContext}
 ZRM: ${ev.services?.prm ? 'zadysponowany' : 'nie jest oznaczony jako zadysponowany'}. Policja: ${ev.services?.police ? 'zadysponowana' : 'nie jest oznaczona jako zadysponowana'}.
@@ -2536,15 +2621,15 @@ Ocena obsady sił i środków: ${tactical.reason}
 Ostatnia korespondencja:
 ${history}
 Nie wprowadzaj informacji o pogodzie do treści zgłoszenia ani meldunków, chyba że dyspozytor wyraźnie o nią zapyta.
-ROZPOZNANIE: Treść CPR jest relacją zgłaszającego, a nie potwierdzonym rozpoznaniem zastępu. Przekazuj ją jako informację otrzymaną z telefonu alarmowego (np. „zgłaszający informuje”, „według relacji świadka”). Wskaż możliwe zagrożenia wynikające z rodzaju zdarzenia, ale oznacz je jako wymagające sprawdzenia. Oddzielaj fakty zgłoszone od przypuszczeń. Nie potwierdzaj liczby poszkodowanych, skali pożaru, napięcia przewodów, stabilności konstrukcji ani obecności gazu bez danych. Nie opisuj rozpoznania z miejsca, gdy status zastępu to PREP lub TRAVEL.
-ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku, naturalnym językiem radiowym, zwykle w 2-4 zdaniach; meldunek ma brzmieć jak od prawdziwego dowódcy, a nie jak szablon. 2) Odpowiedz konkretnie na pytanie dyspozytora i nawiąż do wcześniejszych meldunków. 3) Możesz rozwinąć meldunek o logiczną kolejność rozpoznania, zabezpieczenia i dalszych potrzeb, ale przedstawiaj czynności jako wykonane tylko wtedy, gdy wynikają z historii lub statusu. 4) Nie dopowiadaj faktów: nie wymyślaj liczby poszkodowanych, pożaru, jego rozmiaru, zagrożeń, zużytego sprzętu, stanu hydrantów, wykonanych czynności ani przyjazdu służb. 5) Status symulatora jest nadrzędny: PREP = przygotowanie/alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono/odwołano. Nie wolno meldować czynności ani rozpoznania na miejscu, jeśli zastęp nie ma statusu ONSITE. 6) Jeśli czegoś nie wiadomo, powiedz wprost, że sprawdzacie albo brak potwierdzenia. 7) Nie twierdź, że ZRM lub Policja dojechały tylko dlatego, że zostały zadysponowane. 8) Pogodę uwzględniaj tylko wtedy, gdy ma znaczenie dla zdarzenia (np. śliska nawierzchnia, ograniczona widoczność, utrudniony dojazd); nie zakładaj automatycznie, że spowodowała zdarzenie. 9) Nie dodawaj narracji, gwiazdek, nagłówków ani cudzysłowów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." i zakończ "Bez odbioru."`;
+ROZPOZNANIE: Treść CPR jest relacją zgłaszającego, a nie potwierdzonym rozpoznaniem. Jeśli istnieje meldunek rozpoznania, traktuj go jako podstawę odpowiedzi i nawiązuj do niego konkretnie; nie powtarzaj bez końca pierwotnego zgłoszenia. Przed meldunkiem rozpoznania nie ujawniaj wyników sprawdzenia miejsca. Przy alarmie fałszywym jasno powiedz, że zagrożenia nie potwierdzono, podaj przyczynę wyłącznie zgodną z meldunkiem i zaproponuj zakończenie działań. Nie zmieniaj alarmu fałszywego w rzeczywiste zdarzenie.
+ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zwykle w 2–5 zdaniach. 2) Odpowiadaj dokładnie na pytanie dyspozytora, pamiętaj wcześniejsze meldunki i nie zaczynaj każdej odpowiedzi od identycznego szablonu poza wymaganym wywołaniem. 3) Używaj krótkich, fachowych sformułowań PSP/OSP; rozróżniaj potwierdzenie odbioru, meldunek sytuacyjny, prośbę o wsparcie i zakończenie działań. 4) Nie dopowiadaj poszkodowanych, przyjazdu Policji/ZRM, wyposażenia ani czynności, których nie ma w stanie zdarzenia lub meldunku. 5) Status jest nadrzędny: PREP = alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono. 6) Jeżeli dowódca nie zna odpowiedzi, powiedz, że sprawdza i zamelduje. 7) Pogodę uwzględniaj tylko, jeśli ma wpływ na działania. 8) Nie używaj narracji, nagłówków ani didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." i zakończ "Bez odbioru."`;
 
     let aiReply = '';
     try {
         aiReply = await callUniversalAI(systemPrompt, question, false);
         aiReply = String(aiReply || '').replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').trim();
         aiReply = aiReply.replace(/^(odpowiedź|meldunek)\s*:\s*/i, '').replace(/\s+/g, ' ');
-        if (aiReply.length > 420) aiReply = aiReply.slice(0, 417).trim() + '...';
+        if (aiReply.length > 650) aiReply = aiReply.slice(0, 647).trim() + '...';
         if (aiReply && !normalizeRadioText(aiReply).includes(normalizeRadioText(`${currentCountyCallsign} tu ${kdrName}`))) {
             aiReply = `${currentCountyCallsign}, tu ${kdrName}. ${aiReply}`;
         }
@@ -2695,7 +2780,12 @@ async function simulateIncomingCPR() {
         String(locationsDatabase[t] || '').toLocaleLowerCase('pl-PL').includes('miasto na prawach powiatu lublin')
     );
     const belzyceTowns = validTowns.filter(t => normalizeTownName(t) === 'belzyce');
-    const bychawaTowns = validTowns.filter(t => normalizeTownName(t) === 'bychawa');
+    // Bychawa ma być osobną pulą wyłącznie dla miasta, a nie dla wsi gminy Bychawa.
+    // Klucz miasta jest dokładny; pozostałe miejscowości powiatu trafiają do puli ogólnej.
+    const bychawaCityKey = validTowns.find(t =>
+        normalizeTownName(t) === 'bychawa' && normalizeTownName(getTownBaseName(t)) === 'bychawa'
+    );
+    const bychawaTowns = bychawaCityKey ? [bychawaCityKey] : [];
     const priorityTowns = [...lublinCityTowns, ...belzyceTowns, ...bychawaTowns];
     const remainingTowns = validTowns.filter(t => !priorityTowns.includes(t));
 
@@ -2750,7 +2840,7 @@ async function simulateIncomingCPR() {
         }
     }
     const houseNum = Math.floor(Math.random() * 30) + 1;
-    const verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
+    let verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
     // --- 3. WYBÓR REJONU JRG DLA MIEJSCOWOŚCI ---
     let nearestJrg = autoSelectJRGByCity(randomTown, baseStreet);
@@ -2900,7 +2990,11 @@ async function simulateIncomingCPR() {
                     { desc: 'Pożar pozostałości roślinnych na działce, płomienie zbliżają się do drewnianej altany', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
                     { desc: 'Po roztopach woda wdarła się do piwnic kilku budynków jednorodzinnych', subtype: 'MZ - Atmosferyczne' },
                     { desc: 'Silny wiatr przewrócił drzewo na drogę gminną i całkowicie zablokował przejazd', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Pożar suchej trawy przy lesie, zgłaszający obawia się przeniesienia ognia na drzewa', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' }
+                    { desc: 'Pożar suchej trawy przy lesie, zgłaszający obawia się przeniesienia ognia na drzewa', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Pali się sucha trawa na nieużytkowanej działce, płomienie obejmują pas roślinności przy ogrodzeniu', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Pożar traw i zeszłorocznych zarośli wzdłuż rowu melioracyjnego, widoczny gęsty dym', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Ogień objął suchą roślinność na skraju nieużytku, wiatr kieruje płomienie w stronę sąsiedniej posesji', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Zgłoszono pożar trawy przy drodze lokalnej, zadymienie okresowo ogranicza widoczność kierującym', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' }
                 ],
                 'Lato': [
                     { desc: 'Podczas prac polowych zapaliła się prasa rolnicza, ogień obejmuje ściernisko', subtype: 'P - Obiekty gospodarcze i inne rolnicze' },
@@ -2908,7 +3002,11 @@ async function simulateIncomingCPR() {
                     { desc: 'Pożar poszycia leśnego w pobliżu drogi, widoczny dym nad kompleksem leśnym', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
                     { desc: 'Po gwałtownej burzy woda zalewa posesje i garaże w nisko położonej części miejscowości', subtype: 'MZ - Atmosferyczne' },
                     { desc: 'Silny wiatr podczas burzy powalił kilka drzew, jedno uszkodziło zaparkowany samochód', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Pożar kombajnu podczas żniw, maszyna stoi na polu i wydobywa się z niej gęsty dym', subtype: 'P - Obiekty gospodarcze i inne rolnicze' }
+                    { desc: 'Pożar kombajnu podczas żniw, maszyna stoi na polu i wydobywa się z niej gęsty dym', subtype: 'P - Obiekty gospodarcze i inne rolnicze' },
+                    { desc: 'Pożar suchej trawy na nieużytku, ogień obejmuje pas o długości kilkudziesięciu metrów', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Pali się wysuszona roślinność przy rowie i poboczu drogi, dym ogranicza widoczność', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Pożar traw na niezagospodarowanej działce, ogień zbliża się do drewnianego ogrodzenia', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
+                    { desc: 'Pali się sucha trawa i zarośla na skraju niewielkiego zagajnika, istnieje ryzyko przeniesienia ognia', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' }
                 ],
                 'Jesień': [
                     { desc: 'Silny wiatr powalił drzewo na jezdnię, ruch na drodze powiatowej jest całkowicie zablokowany', subtype: 'MZ - Atmosferyczne' },
@@ -2919,6 +3017,55 @@ async function simulateIncomingCPR() {
                     { desc: 'Mgła ogranicza widoczność, doszło do kolizji dwóch samochodów na skrzyżowaniu', subtype: 'MZ - Kolizja' }
                 ]
             };
+            const weatherConditionNow = String(currentWeather?.condition || '').toLocaleLowerCase('pl-PL');
+            const weatherDrivenTemplates = [];
+            const addWeather = (desc, subtype) => weatherDrivenTemplates.push({ desc, subtype });
+            if (/śnieg|śnieży|zamieć|oblodz|gołoledź|marznący|przymrozk/i.test(weatherConditionNow)) {
+                addWeather('Na oblodzonym skrzyżowaniu samochód osobowy uderzył w bok drugiego pojazdu, ruch jest utrudniony.', 'MZ - Kolizja');
+                addWeather('Samochód dostawczy zsunął się z oblodzonej jezdni do przydrożnego rowu, kierowca pozostał w pojeździe.', 'MZ - Wypadek');
+                addWeather('Ciężarówka nie może podjechać pod wzniesienie, zablokowała jeden pas drogi.', 'MZ - Drogowe');
+                addWeather('Na chodniku przy wejściu do budynku zwisają sople, administrator prosi o zabezpieczenie przejścia.', 'MZ - Atmosferyczne');
+                addWeather('Z dachu budynku zsuwa się ciężki, mokry śnieg, zagrożony jest chodnik przy wejściu.', 'MZ - Atmosferyczne');
+                addWeather('Po marznących opadach kilka pojazdów ma problem z pokonaniem stromego odcinka drogi, jeden z nich zsunął się na pobocze.', 'MZ - Drogowe');
+                addWeather('W wyniku oblodzenia pieszy przewrócił się na chodniku, świadkowie proszą o pomoc.', 'MZ - Wypadek');
+                addWeather('Na dachu wiaty zalega śnieg, konstrukcja ugięła się i może grozić zawaleniem.', 'MZ - Budowlane');
+            } else if (/mgł/i.test(weatherConditionNow)) {
+                addWeather('Na drodze doszło do najechania samochodu na tył poprzedzającego pojazdu, widoczność jest mocno ograniczona.', 'MZ - Kolizja');
+                addWeather('Samochód osobowy wypadł z jezdni na łuku drogi, kierowca oczekuje na pomoc.', 'MZ - Wypadek');
+                addWeather('Zgłoszono potrącenie pieszego na przejściu, świadkowie zabezpieczają miejsce.', 'MZ - Wypadek');
+                addWeather('Pojazd dostawczy zatrzymał się w poprzek pasa po kolizji, miejsce wymaga zabezpieczenia.', 'MZ - Kolizja');
+            } else if (/ulew|deszcz|opad/i.test(weatherConditionNow)) {
+                addWeather('Woda opadowa zalewa piwnicę budynku mieszkalnego, poziom wody stopniowo się podnosi.', 'MZ - Atmosferyczne');
+                addWeather('Studzienka kanalizacji deszczowej nie odbiera wody, zalane jest skrzyżowanie i fragment jezdni.', 'MZ - Atmosferyczne');
+                addWeather('Samochód osobowy wpadł w poślizg na mokrej nawierzchni i uderzył w barierę energochłonną.', 'MZ - Wypadek');
+                addWeather('Woda podmyła pobocze drogi, fragment nawierzchni osunął się do rowu.', 'MZ - Drogowe');
+                addWeather('W garażu podziemnym zbiera się woda opadowa, administrator prosi o wypompowanie.', 'MZ - Atmosferyczne');
+                addWeather('Na jezdni zalega woda, samochód utknął w zalanym obniżeniu drogi.', 'MZ - Drogowe');
+                addWeather('Woda przedostaje się przez nieszczelny dach do pomieszczeń budynku użyteczności publicznej.', 'MZ - Atmosferyczne');
+            } else if (/wiatr|wichur/i.test(weatherConditionNow)) {
+                addWeather('Drzewo przewróciło się na drogę powiatową i całkowicie blokuje przejazd.', 'MZ - Atmosferyczne');
+                addWeather('Nad chodnikiem zwisa nadłamany konar drzewa, pod nim przebiega trasa pieszych.', 'MZ - Atmosferyczne');
+                addWeather('Wiatr zerwał kilka dachówek z budynku, pozostałe elementy pokrycia są obluzowane.', 'MZ - Budowlane');
+                addWeather('Fragment blaszanej wiaty został przewrócony na zaparkowany samochód.', 'MZ - Atmosferyczne');
+                addWeather('Na przewodach energetycznych opiera się złamany konar, nie ma potwierdzenia, czy linia jest uszkodzona.', 'MZ - Atmosferyczne');
+                addWeather('Reklama wielkoformatowa została poluzowana przez wiatr i może spaść na chodnik.', 'MZ - Budowlane');
+                addWeather('Drzewo przewróciło się na zaparkowany samochód, nie ma informacji o osobach w pojeździe.', 'MZ - Atmosferyczne');
+            } else if (/burz/i.test(weatherConditionNow)) {
+                addWeather('Po gwałtownej burzy woda zalewa kilka posesji i pomieszczenia piwniczne.', 'MZ - Atmosferyczne');
+                addWeather('Silny wiatr powalił drzewo na drogę, przejazd w obu kierunkach jest zablokowany.', 'MZ - Atmosferyczne');
+                addWeather('Zgłoszono zerwane przewody leżące na poboczu, nie ma potwierdzenia ich napięcia.', 'MZ - Atmosferyczne');
+                addWeather('Fragment pokrycia dachowego został zerwany, elementy leżą na jezdni i chodniku.', 'MZ - Atmosferyczne');
+                addWeather('Po wyładowaniu atmosferycznym z rozdzielni elektrycznej wydobywa się dym.', 'P - Obiekty produkcyjne, instalacje technologiczne');
+                addWeather('Po burzy uszkodzona została elewacja budynku, obluzowane elementy mogą spaść na przechodniów.', 'MZ - Budowlane');
+                addWeather('Woda opadowa zalała przejazd pod wiaduktem, samochód osobowy nie może wyjechać.', 'MZ - Atmosferyczne');
+            } else if (/upal|bezchmurnie|słonecz/i.test(weatherConditionNow)) {
+                addWeather('Pożar suchej trawy na nieużytkach, ogień przesuwa się w kierunku pobliskich zabudowań.', 'P - Trawy, torfowiska, lasy, pola, stogi');
+                addWeather('Pożar pozostałości roślinnych na działce, zadymienie widoczne z sąsiedniej ulicy.', 'P - Trawy, torfowiska, lasy, pola, stogi');
+                addWeather('Podczas prac polowych zapaliła się prasa rolnicza, maszyna stoi na skraju pola.', 'P - Obiekty gospodarcze i inne rolnicze');
+                addWeather('Pożar poszycia leśnego, zgłaszający widzi niewielkie płomienie i dym między drzewami.', 'P - Trawy, torfowiska, lasy, pola, stogi');
+                addWeather('Samochód osobowy uległ awarii na rozgrzanej drodze, z komory silnika wydobywa się dym.', 'P - Środki transportu drogowego');
+            }
+            const weatherEligiblePool = weatherDrivenTemplates.filter(item => item.subtype.startsWith(chosenType + ' -'));
             const isLublinUrban = String(randomTown).toLocaleLowerCase('pl-PL') === 'lublin';
             const isRuralIncident = item => /\b(pole|pola|polu|zboże|zboża|kombajn|ciągnik|prasa rolnicza|gospodarstw|stodoł|obora|pastwisk|łąk|nieużyt|ściernisk|torfowisk|trzcin|poszycie leśne|skraj lasu|za wsią|droga gminna)\b/i.test(String(item.desc || ''));
             // Główna pula awaryjna to wyłącznie oryginalne zgłoszenia użytkownika.
@@ -2927,7 +3074,9 @@ async function simulateIncomingCPR() {
             const basePool = isLublinUrban ? basePoolAll.filter(item => !isRuralIncident(item)) : basePoolAll;
             const seasonPool = (seasonalTemplates[activeSeason] || []).filter(item => !isLublinUrban || !isRuralIncident(item));
             // Sezonowe zgłoszenia są częstym dodatkiem, ale zwykłe zdarzenia nadal pozostają w puli.
-            if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.72 : activeSeason === 'Wiosna' ? 0.58 : activeSeason === 'Lato' ? 0.58 : 0.62)) {
+            if (weatherEligiblePool.length && Math.random() < 0.62) {
+                chosenTemplate = weatherEligiblePool[Math.floor(Math.random() * weatherEligiblePool.length)];
+            } else if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.76 : activeSeason === 'Wiosna' ? 0.64 : activeSeason === 'Lato' ? 0.64 : 0.68)) {
                 const eligible = seasonPool.filter(item => item.subtype.startsWith(chosenType + ' -'));
                 const pool = eligible.length ? eligible : basePool;
                 chosenTemplate = pool[Math.floor(Math.random() * pool.length)];
@@ -2937,6 +3086,43 @@ async function simulateIncomingCPR() {
         }
         incidentClassification = { type: chosenType, subtype: chosenTemplate.subtype };
     }
+
+    // Dodatkowy, umiarkowany priorytet dla pożarów traw w rejonie gminy Wólka
+    // oraz na północno-wschodnim skraju Lublina (Grodzickiego/Turystyczna).
+    // Te ulice administracyjnie należą do Lublina, dlatego pozostają opisane jako Lublin.
+    const isGrassVegetationFire = incidentClassification.type === 'P' &&
+        /traw|torfowisk|lasy|pola|stogi/i.test(String(incidentClassification.subtype || ''));
+    if (isGrassVegetationFire && !isExpresswayEvent && activeSeason !== 'Zima' && !isStormWeather() && Math.random() < 0.36) {
+        const wolkaAreaTowns = validTowns.filter(t =>
+            String(locationsDatabase[t] || '').toLocaleLowerCase('pl-PL').includes('gm. wólka')
+        );
+        const lublinKey = lublinCityTowns.find(t => normalizeTownName(t) === 'lublin');
+        const lublinFocusStreets = [
+            'ul. Tadeusza Grodzickiego', 'ul. Turystyczna', 'ul. Teodora Lipeckiego',
+            'ul. Zabytkowa', 'ul. Wiertnicza', 'ul. Naftowa', 'ul. Torowa',
+            'ul. Pliszczyńska', 'ul. Łysakowska', 'ul. Hajdowska', 'ul. Łagiewnicka',
+            'ul. Jakubowicka', 'ul. Zawieprzycka'
+        ];
+        const availableFocusStreets = lublinKey
+            ? lublinFocusStreets.filter(street => (streetsObj[lublinKey] || []).includes(street))
+            : [];
+        const useWolkaMunicipality = wolkaAreaTowns.length > 0 &&
+            (!lublinKey || !availableFocusStreets.length || Math.random() < 0.52);
+
+        if (useWolkaMunicipality) {
+            randomTown = wolkaAreaTowns[Math.floor(Math.random() * wolkaAreaTowns.length)];
+            baseStreet = '';
+            const localNumber = Math.floor(Math.random() * 80) + 1;
+            verifiedStreetAddress = String(localNumber);
+        } else if (lublinKey && availableFocusStreets.length) {
+            randomTown = lublinKey;
+            baseStreet = availableFocusStreets[Math.floor(Math.random() * availableFocusStreets.length)];
+            const localNumber = Math.floor(Math.random() * 80) + 1;
+            verifiedStreetAddress = `${baseStreet} ${localNumber}`;
+        }
+        nearestJrg = autoSelectJRGByCity(randomTown, baseStreet) || nearestJrg;
+    }
+
     const generatedDesc = stripWeatherFromCPRDescription(chosenTemplate.desc);
     const expresswayStreet = expresswayLocation
         ? `${expresswayLocation.road}, ${expresswayLocation.area}, kierunek ${expresswayLocation.direction}`
@@ -2967,9 +3153,18 @@ async function simulateIncomingCPR() {
 
     if (!expresswayLocation) resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
         if (coords && currentCPRData && currentCPRData.id === newCprId) {
-            currentCPRData.lat = coords.lat;
-            currentCPRData.lng = coords.lng;
-            currentCPRData.jrg = autoSelectJRGByCity(randomTown, verifiedStreetAddress, coords.lat, coords.lng) || currentCPRData.jrg;
+            let acceptedCoords = coords;
+            const townKey = resolveTownKey(randomTown) || randomTown;
+            const townCenter = gpsCoords[townKey];
+            // Geokoder potrafi dopasować nazwę ulicy do innej miejscowości powiatu.
+            // Dla miasta Bychawa akceptujemy wyłącznie punkty w promieniu 4 km od centrum.
+            if (normalizeTownName(townKey) === 'bychawa' && townCenter &&
+                haversineKm(Number(townCenter[0]), Number(townCenter[1]), Number(coords.lat), Number(coords.lng)) > 4) {
+                acceptedCoords = { lat: Number(townCenter[0]), lng: Number(townCenter[1]) };
+            }
+            currentCPRData.lat = acceptedCoords.lat;
+            currentCPRData.lng = acceptedCoords.lng;
+            currentCPRData.jrg = autoSelectJRGByCity(randomTown, verifiedStreetAddress, acceptedCoords.lat, acceptedCoords.lng) || currentCPRData.jrg;
             updateMapMarkers();
         }
     });
@@ -3601,6 +3796,11 @@ function runSimulationTick() {
 
     events.forEach(ev => {
         if (ev.status === 'ACTIVE') {
+            if (ev.recognitionPending && Date.now() >= Number(ev.recognitionDueAt || 0)) {
+                const firstOnScene = (ev.vehicles || []).find(v => v.id === ev.recognitionVehicleId && v.phase === 'ONSITE')
+                    || (ev.vehicles || []).find(v => v.phase === 'ONSITE');
+                if (firstOnScene) triggerArrivalRadioReport(ev, firstOnScene);
+            }
             ev.vehicles.forEach(v => {
                 if (v.detachedReturn === true && v.phase === 'RETURN') {
                     if (v.returnTime > 0) { v.returnTime--; needsRender = true; }
@@ -3692,9 +3892,9 @@ function runSimulationTick() {
 
             // Nie skracaj czasu działań, dopóki choć jeden zadysponowany zastęp jest w drodze.
             const allUnitsOnScene = allDispatchedUnitsArrived(ev);
-            if (ev.type !== 'PZR' && allUnitsOnScene && ev.remainingSeconds > 0) {
+            if (ev.type !== 'PZR' && allUnitsOnScene && !ev.recognitionPending && ev.remainingSeconds > 0) {
                 ev.remainingSeconds--; needsRender = true;
-            } else if (ev.type !== 'PZR' && allUnitsOnScene && ev.remainingSeconds === 0) {
+            } else if (ev.type !== 'PZR' && allUnitsOnScene && !ev.recognitionPending && ev.remainingSeconds === 0) {
                 triggerEventFinishAndReturn(ev); needsRender = true;
             }
         }
@@ -3760,6 +3960,8 @@ function renderEvents() {
             timeDisplay = anyReturning ? "Powrót SiS..." : "0:00 min (Zakończono)";
         } else if (ev.type === 'PZR') {
             timeDisplay = !ev.firstArrived ? "Dojazd na PZR..." : "Zabezpieczenie rejonu (Aktywne)";
+        } else if (ev.recognitionPending) {
+            timeDisplay = `Rozpoznanie na miejscu...`;
         } else if (typeof allDispatchedUnitsArrived === 'function' && !allDispatchedUnitsArrived(ev)) {
             timeDisplay = `Oczekiwanie na dojazd wszystkich jednostek...`;
         } else {
@@ -3776,7 +3978,7 @@ function renderEvents() {
             <td>${fullPlace} <span style="cursor:pointer;" onclick="event.stopPropagation(); if(typeof focusEventOnMap==='function') focusEventOnMap(${ev.id});">📍</span></td>
             <td>${ev.vehicles.length}</td>
             <td>${ev.type}</td>
-            <td>${ev.desc || (ev.type === 'PZR' ? 'Przekazanie na zabezpieczenie rejonu' : '')}</td>
+            <td>${ev.desc || (ev.type === 'PZR' ? 'Przekazanie na zabezpieczenie rejonu' : '')}${ev.falseAlarmDetected ? ' <span style="color:#b00000;font-weight:bold;">[ALARM FAŁSZYWY]</span>' : ''}</td>
             <td><b>${timeDisplay}</b></td>
             <td>???-0000${ev.id}</td>
         `;
@@ -4013,6 +4215,12 @@ function saveEvent() {
                 lat: fallback[0], lng: fallback[1],
                 desc: descVal, type: typeVal, subtype: subtypeVal,
                 remainingSeconds: calcDuration, firstArrived: false, radioReported: false, radioLogs: [],
+                // Fałszywe alarmy są osobną mechaniką wyłącznie dla zgłoszeń z monitoringu.
+                // Wynik jest ukryty do czasu rozpoznania zastępu na miejscu (60–120 s).
+                // 90% alarmów z monitoringu okaże się fałszywych; pozostałe 10% będzie prawdziwe.
+                monitoringAlarm: /alarm z monitoringu pożarowego/i.test(String(descVal || '')),
+                falseAlarmCandidate: /alarm z monitoringu pożarowego/i.test(String(descVal || '')) && Math.random() < 0.90,
+                recognitionPending: false, recognitionReported: false, recognitionDueAt: null, recognitionVehicleId: null,
                 jrg: finalAssignedJrg || (jrgInput ? jrgInput.value : ''),
                 services: { ...servicesState },
                 vehicles: [...selectedVehicles],
@@ -4102,6 +4310,7 @@ function triggerEventFinishAndReturn(ev) {
     if (!ev || ev.status === 'FINISHED') return;
     ev.status = 'FINISHED';
     ev.remainingSeconds = 0;
+    ev.recognitionPending = false;
 
     ev.vehicles.forEach(sv => {
         const activePzr = (ev.type !== 'PZR') ? getActivePzrForVehicle(sv.id) : null;
