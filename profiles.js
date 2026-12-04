@@ -1453,9 +1453,7 @@ var RAW_PROFILES = [
             "gm. Jastków",
             51.32445232634477,
             22.429182260952583,
-            [
-                "ul. Widokowa"
-            ]
+            []
         ],
         [
             "Snopków",
@@ -3190,7 +3188,97 @@ var RAW_PROFILES = [
             51.099819249055976,
             22.42454459960015,
             []
-        ]
+        ],
+        [
+            "Chmiel Drugi",
+            "gm. Jabłonna",
+            51.07983331521528, 22.699379098650386,
+            []
+        ],
+        [
+            "Chmiel Pierwszy",
+            "gm. Jabłonna",
+            51.090327054603044, 22.693671891523447,
+            []
+        ],
+        [
+            "Chmiel - Kolonia",
+            "gm. Jabłonna",
+            51.09077316216753, 22.67080155078386,
+            []
+        ],
+        [
+            "Czerniejów",
+            "gm. Jabłonna",
+            51.12305992052431, 22.600201801975228,
+            []
+        ],
+        [
+            "Czerniejów - Kolonia",
+            "gm. Jabłonna",
+            51.11681838362966, 22.61412287885288,
+            []
+        ],
+        [
+            "Skrzynice Pierwsze",
+            "gm. Jabłonna",
+            51.11922593347299, 22.633726027925494,
+            []
+        ],
+        [
+            "Skrzynice Drugie",
+            "gm. Jabłonna",
+            51.11922593347299, 22.633726027925494,
+            []
+        ],
+        [
+            "Tuszów",
+            "gm. Jabłonna",
+            51.09456614918737, 22.54084668504677,
+            []
+        ],
+        [
+            "Wierciszów",
+            "gm. Jabłonna",
+            51.066183948891066, 22.57145245120222,
+            []
+        ],
+        [
+            "Piotrków Pierwszy",
+            "gm. Jabłonna",
+            51.04894326344802, 22.65615823603937,
+            []
+        ],
+        [
+            "Piotrków Drugi",
+            "gm. Jabłonna",
+            51.06340789054787, 22.6237704245281,
+            []
+        ],
+        [
+            "Piotrków - Kolonia",
+            "gm. Jabłonna",
+            51.0270450911293, 22.644856643937878,
+            []
+        ],
+        [
+            "Jabłonna Pierwsza",
+            "gm. Jabłonna",
+            51.08818168810533, 22.59377727410097,
+            []
+        ],
+        [
+            "Jabłonna - Majątek",
+            "gm. Jabłonna",
+            51.10007398805171, 22.58229381473199,
+            []
+        ],
+        [
+            "Jabłonna Druga",
+            "gm. Jabłonna",
+            51.078281893555314, 22.578751045352202,
+            []
+        ],
     ],
     "psp": [
         [
@@ -3559,8 +3647,8 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
-                    "339[L]20",
-                    "GBA 2,5/16 Star 244/JZS",
+                    "339[L]22",
+                    "GBA 4/28 MAN TGM 18.320/Szczęśniak",
                     6
                 ]
             ]
@@ -4096,7 +4184,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Konopnica",
+            ".OSP KSRG Konopnica",
             "Konopnica",
             "Konopnica 24A, 21-030 Konopnica",
             51.2311704946784,
@@ -4104,12 +4192,12 @@ var RAW_PROFILES = [
             true,
             [
                 [
-                    "337[L]80",
+                    "339[L]76",
                     "GBA-Rt 2,5/16 MAN TGM 13.290/Stolarczyk",
                     6
                 ],
                 [
-                    "337[L]82",
+                    "339[L]77",
                     "GLBM 0,8/02 Opel Movano/ IUVOcars",
                     5
                 ]
@@ -4491,6 +4579,287 @@ var RAW_PROFILES = [
                 [
                     "338[L]98",
                     "GBA 3/28 MAN TGM 18.340/Moto-Truck",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Stasin",
+            "Stasin",
+            "Stasin 23, 24-204",
+            51.2202976219121, 22.287073119378086,
+            true,
+            [
+                [
+                    "338[L]18",
+                    "GBA 4,2/16 Volvo FL280/ Bocar",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Palikije Pierwsze",
+            "Palikije Pierwsze",
+            "Palikije Pierwsze 10, 24-204 Palikije Pierwsze",
+            51.231967661195114, 22.303247711495114,
+            true,
+            [
+                [
+                    "338[L]69",
+                    "GBA 2,3/16 Star 266/Dragon",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Ignaców",
+            "Ignaców",
+            "Ignaców 61, 24-204 Ignaców",
+            51.21199056004576, 22.247006506681455,
+            true,
+            [
+                [
+                    "338[L]89",
+                    "GBA 2,7/16 Renault Midlum 300.14 DXi/WISS",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Podole",
+            "Podole",
+            "Podole 122A, 24-200 Podole",
+           51.20172158053248, 22.272618428547716,
+            true,
+            [
+                [
+                    "338[L]99",
+                    "GBA 2,5/16 Mercedes-Benz 1222/Ziegler",
+                    8
+                ]
+            ]
+        ],
+        [
+            ".OSP Zagórze",
+            "Zagórze",
+            "Zagórze 33G, 24-200 Zagórze",
+            51.165241157507694, 22.20294006583672,
+            true,
+            [
+                [
+                    "338[L]75",
+                    "GBA 2,5/16 Star 244/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Wronów",
+            "Wronów",
+            "Wronów 21, 24-200 Wronów",
+            51.166468843724566, 22.154748674658727,
+            true,
+            [
+                [
+                    "338[L]97",
+                    "GBA 2,7/34 Volvo FL6/E-one",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Jaroszewice",
+            "Jaroszewice",
+            "Jaroszewice 51, 24-200 Jaroszewice",
+            51.17413806256288, 22.319083963265303,
+            true,
+            [
+                [
+                    "338[L]02",
+                    "GBA 2,5/16 Star 244/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Czółna",
+            "Czółna",
+            "24-220 Czółna",
+            51.134162875402914, 22.33764463966502,
+            true,
+            [
+                [
+                    "338[L]13",
+                    "GBA 2,5/16 Star 200/Osiny",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP KSRG Majdan Borzechowski",
+            "Majdan Borzechowski",
+            "24-224 Majdan Borzechowski",
+            51.11074171685978, 22.322942203155712,
+            true,
+            [
+                [
+                    "338[L]88",
+                    "GBA 2,5/16 Star 244/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Stare Wierzchowiska",
+            "Stare Wierzchowiska",
+            "Ochotniczej Straży Pożarnej w Starych Wierzchowiskach, 24-200 Bełżyce",
+            51.12237309471561, 22.272868697357136,
+            true,
+            [
+                [
+                    "338[L]74",
+                    "GCBA 6/32 Jelcz 004/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Kłodnica",
+            "Kłodnica",
+            "Kłodnica Dolna 111, 24-224 Kłodnica Dolna",
+            51.06300860034523, 22.287361160063526,
+            true,
+            [
+                [
+                    "338[L]19",
+                    "GBA 4,2/16 Volvo FL280/Bocar",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Marianka",
+            "Marianka",
+            "24-220 Marianka",
+            51.107027782315285, 22.433608714501286,
+            true,
+            [
+                [
+                    "338[L]15",
+                    "GBA 2,3/16 Star 266/Dragon",
+                    6
+                ],
+                [
+                    "338[L]16",
+                    "SLRt Ford Transit/Stolarczyk",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Zalesie",
+            "Zalesie",
+            "Zalesie 49A, 24-200 Zalesie",
+            51.13185300706169, 22.233708556330342,
+            true,
+            [
+                [
+                    "338[L]76",
+                    "GBA 2,5/16 Star 244/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Szerokie",
+            "Szerokie",
+            "85, 050, Szerokie",
+            51.25154944181135, 22.46756865980725,
+            true,
+            [
+                [
+                    "337[L]74",
+                    "GBA 2,5/16 - Renault Midlum/Camiva",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Ćmiłów",
+            "Ćmiłów",
+            "Ćmiłów 68, 20-388 Ćmiłów",
+            51.16124969129929, 22.581472632597727,
+            true,
+            [
+                [
+                    "337[L]34",
+                    "GBA 2/18 MAN LE 14.280 Rosenbauer",
+                    6
+                ],
+                [
+                    "337[L]35",
+                    "GBA Iveco",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Uniszowice",
+            "Uniszowice",
+            "Uniszowice 65A, 21-030 Uniszowice",
+            51.250508377442294, 22.443511140039117,
+            true,
+            [
+                [
+                    "337[L]81",
+                    "GBA 2/16 Mercedes 1120",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Jabłonna",
+            "Jabłonna",
+            "23-114 Jabłonna-Majątek",
+            51.093162762248795, 22.577029180892968,
+            true,
+            [
+                [
+                    "338[L]56",
+                    "Jelcz 325M/Bonex 6/32 GCBARt",
+                    6
+                ],
+                [
+                    "338[L]54",
+                    "SLBus VW Bestel",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Tuszów",
+            "Tuszów",
+            "Tuszów 62, 23-114 Tuszów",
+            51.093206531943245, 22.5374615663296,
+            true,
+            [
+                [
+                    "337[L]63",
+                    "GBA 2,5/16 Magirus Deutz",
+                    6
+                ]
+            ]
+        ],
+        [
+            ".OSP Czerniejów",
+            "Czerniejów",
+            "Czerniejów 102, 23-114 Czerniejów",
+            51.1199248970452, 22.599183270576713,
+            true,
+            [
+                [
+                    "338[L]49",
+                    "GBA 2,5/16 Mercedes-Benz 1222/Ziegler",
                     6
                 ]
             ]
