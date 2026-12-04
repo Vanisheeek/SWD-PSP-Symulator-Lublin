@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 3.6 (Lublin KM PSP - CPR event templates and subtypes)";
+const APP_VERSION = "SWDST 3.7 (Lublin KM PSP - CPR event templates and subtypes)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav');
@@ -790,33 +790,20 @@ const expresswayEventTemplates = [
     { desc: "Pożar samochodu ciężarowego.", type: "P", subtype: "P - Środki transportu drogowego" },
     { desc: "Wypadek samochodu ciężarowego z samochodem osobowym.", type: "MZ", subtype: "MZ - Wypadek" },
     { desc: "Pożar samochodu osobowego na pasie awaryjnym.", type: "P", subtype: "P - Środki transportu drogowego" },
-    { desc: "Pomoc policji, w posprzątaniu miejsca zdarzenia po kolizji.", type: "MZ", subtype: "MZ - Pomoc Policji" }
+    { desc: "Pomoc policji, w posprzątaniu miejsca zdarzenia po kolizji.", type: "MZ", subtype: "MZ - Pomoc Policji" },
+    { desc: "Na śliskiej nawierzchni doszło do zderzenia dwóch samochodów osobowych, jeden blokuje pas ruchu.", type: "MZ", subtype: "MZ - Kolizja" },
+    { desc: "Samochód osobowy wpadł w poślizg na oblodzonej jezdni i uderzył w bariery energochłonne.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Samochód ciężarowy wpadł w poślizg na zaśnieżonym odcinku drogi ekspresowej i zablokował jeden pas.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "W gęstej mgle doszło do najechania na tył poprzedzającego pojazdu, ruch jest utrudniony.", type: "MZ", subtype: "MZ - Kolizja" },
+    { desc: "Podczas intensywnych opadów deszczu samochód wpadł w poślizg i uderzył w bariery energochłonne.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Kilka samochodów zderzyło się na mokrej nawierzchni, zgłoszono możliwe osoby poszkodowane.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Silny wiatr przewrócił lekką przyczepę na pasie awaryjnym drogi ekspresowej.", type: "MZ", subtype: "MZ - Atmosferyczne" },
+    { desc: "Po gwałtownej ulewie woda zalega na jezdni, samochód osobowy uderzył w barierę.", type: "MZ", subtype: "MZ - Wypadek" },
+    { desc: "Na jezdnię spadły gałęzie podczas silnego wiatru, jeden z pojazdów gwałtownie hamował i doszło do kolizji.", type: "MZ", subtype: "MZ - Kolizja" }
 ];
 
-// Punkty symulacyjne przy czynnych odcinkach ekspresowych w powiecie lubelskim.
-// Wspólny przebieg S12/S17 jest oznaczony razem, bez dublowania tego samego odcinka.
-// Współrzędne są punktami symulacyjnymi na korytarzu drogi, nie kilometrażem geodezyjnym.
-const expresswayLocationsLubelski = [
-    // S12/S17: odcinek podmiejski i północna obwodnica Lublina.
-    { road: "S12/S17", town: "Garbów", area: "odcinek Garbów – Bogucin", direction: "Lublin", lat: 51.3498, lng: 22.3387 },
-    { road: "S12/S17", town: "Bogucin", area: "rejon węzła Garbów", direction: "Lublin", lat: 51.3415, lng: 22.3740 },
-    { road: "S12/S17", town: "Jastków", area: "rejon węzła Jastków", direction: "Warszawa", lat: 51.3058, lng: 22.4580 },
-    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Sławinek", direction: "Jastków / Lublin", lat: 51.27814, lng: 22.44012 },
-    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Czechów", direction: "Sławinek / Rudnik", lat: 51.29060, lng: 22.54800 },
-    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Rudnik", direction: "Czechów / Tatary", lat: 51.30222, lng: 22.58694 },
-    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Tatary", direction: "Rudnik / Zadębie", lat: 51.27583, lng: 22.65250 },
-    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Zadębie", direction: "Tatary / Felin", lat: 51.25793, lng: 22.61000 },
-    { road: "S12/S17", town: "Lublin", area: "rejon węzła Lublin Felin", direction: "Zadębie / Świdnik", lat: 51.22605, lng: 22.64296 },
-    { road: "S12/S17", town: "Niemce", area: "rejon Niemiec", direction: "Lublin", lat: 51.3620, lng: 22.6000 },
-    { road: "S12/S17", town: "Wólka", area: "rejon Wólki", direction: "Piaski", lat: 51.2740, lng: 22.6260 },
-
-    // S19: zachodnia obwodnica Lublina i odcinek w stronę Niedrzwicy.
-    { road: "S19", town: "Lublin", area: "rejon węzła Lublin Sławinek", direction: "Rzeszów / Białystok", lat: 51.27814, lng: 22.44012 },
-    { road: "S19", town: "Lublin", area: "rejon węzła Lublin Szerokie", direction: "Sławinek / Węglin", lat: 51.24680, lng: 22.43990 },
-    { road: "S19", town: "Konopnica", area: "rejon węzła Lublin Węglin", direction: "Rzeszów", lat: 51.21812, lng: 22.44070 },
-    { road: "S19", town: "Strzeszkowice Duże", area: "rejon węzła Strzeszkowice", direction: "Lublin", lat: 51.1690, lng: 22.4080 },
-    { road: "S19", town: "Niedrzwica Duża", area: "rejon węzła Niedrzwica Duża", direction: "Rzeszów", lat: 51.1250, lng: 22.3970 }
-];
+// Lokalizacje zdarzeń ekspresowych nie są już oparte na ręcznej liście punktów.
+// Są losowane z pełnej geometrii dróg S12/S17/S19 pobranej w granicach powiatu.
 
 // Usuwa dopisaną przez AI informację o pogodzie z treści formatki CPR.
 // Pogoda nadal pozostaje dostępna dla logiki symulatora i doboru zdarzeń.
@@ -830,7 +817,7 @@ function stripWeatherFromCPRDescription(description) {
         .trim();
 }
 
-async function generateAIEventTemplate(type, townName = '') {
+async function generateAIEventTemplate(type, townName = '', extraRules = '') {
     const allowed = subtypesData[type] || [];
     if (!allowed.length) return null;
     const seasonRules = {
@@ -844,7 +831,7 @@ async function generateAIEventTemplate(type, townName = '') {
     const stormRule = isStormWeather()
         ? 'AKTUALNIE TRWA BURZA. Preferuj zdarzenia burzowe: powalone drzewa, zerwane przewody energetyczne, uszkodzone dachy, zalane posesje/piwnice/ulice, lokalne podtopienia i skutki silnego wiatru. Dopuszczalny jest pożar budynku po uderzeniu pioruna. BEZWZGLĘDNIE NIE GENERUJ pożarów traw, pól, lasów, nieużytków ani upraw. Nie twierdź, że piorun na pewno uderzył, jeśli zgłaszający tego nie widział.'
         : '';
-    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${extraRules} ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
     try {
         const raw = await callUniversalAI(
             "Jesteś generatorem realistycznych zgłoszeń CPR dla symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Nie powtarzaj ogólników i nie dodawaj fikcyjnych nazwisk ani adresów.",
@@ -2510,70 +2497,92 @@ function generateRandomPolishCaller() {
     return `${first} ${last} (tel. ${numStr.slice(0, 3)}-${numStr.slice(3, 6)}-${numStr.slice(6, 9)})`;
 }
 
-// Dopasowuje zgłoszenie wyłącznie do geometrii właściwej drogi S12/S17/S19.
-// Nie używamy OSRM /nearest, bo potrafi wskazać pobliską drogę lokalną.
+// Geometria dróg ekspresowych pobierana jest z OSM WYŁĄCZNIE wewnątrz granicy
+// administracyjnej powiatu lubelskiego. Nie losujemy punktów w promieniu kilku km od S-ki.
 const expresswayRoadGeometryCache = new Map();
 
-function distanceToSegmentPoint(lat, lng, a, b) {
-    const latScale = 111320;
-    const lngScale = 111320 * Math.cos(lat * Math.PI / 180);
-    const ax = (Number(a[0]) - lng) * lngScale;
-    const ay = (Number(a[1]) - lat) * latScale;
-    const bx = (Number(b[0]) - lng) * lngScale;
-    const by = (Number(b[1]) - lat) * latScale;
-    const dx = bx - ax, dy = by - ay;
-    const denom = dx * dx + dy * dy;
-    const t = denom ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / denom)) : 0;
-    const x = ax + t * dx, y = ay + t * dy;
-    return { distance: Math.hypot(x, y), lat: lat + y / latScale, lng: lng + x / lngScale };
+function getSegmentLengthMeters(a, b) {
+    const lat = (Number(a[1]) + Number(b[1])) / 2;
+    const dx = (Number(b[0]) - Number(a[0])) * 111320 * Math.cos(lat * Math.PI / 180);
+    const dy = (Number(b[1]) - Number(a[1])) * 111320;
+    return Math.hypot(dx, dy);
 }
 
-async function snapExpresswayPointToRoad(lat, lng, roadName = 'S17') {
-    const targetLat = Number(lat), targetLng = Number(lng);
-    if (!Number.isFinite(targetLat) || !Number.isFinite(targetLng)) return { lat: targetLat, lng: targetLng };
-    const roadNumbers = [...String(roadName).matchAll(/S(?:12|17|19)/g)].map(m => m[0]);
-    if (!roadNumbers.length) return { lat: targetLat, lng: targetLng };
-
-    const cacheKey = `${roadNumbers.join('/')}:${targetLat.toFixed(3)}:${targetLng.toFixed(3)}`;
-    try {
-        let geometryPromise = expresswayRoadGeometryCache.get(cacheKey);
-        if (!geometryPromise) {
-            const query = `[out:json][timeout:8];way(around:5000,${targetLat},${targetLng})["highway"~"^(motorway|trunk)$"]["ref"~"(${roadNumbers.join('|')})"];out geom;`;
-            geometryPromise = (async () => {
-                for (const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']) {
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 8500);
-                    try {
-                        const response = await fetch(`${endpoint}?data=${encodeURIComponent(query)}`, { signal: controller.signal, cache: 'force-cache' });
-                        if (!response.ok) continue;
-                        const data = await response.json();
-                        const ways = (data.elements || []).filter(el => {
-                            if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2) return false;
-                            const refs = String(el.tags?.ref || '').match(/S(?:12|17|19)/g) || [];
-                            return refs.some(ref => roadNumbers.includes(ref));
-                        });
-                        if (ways.length) return ways.flatMap(way => {
-                            const pts = way.geometry.map(p => [Number(p.lon), Number(p.lat)]);
-                            return pts.slice(1).map((point, i) => [pts[i], point]);
-                        });
-                    } catch (e) {
-                    } finally {
-                        clearTimeout(timeoutId);
+async function loadLubelskiExpresswaySegments() {
+    const cacheKey = 'powiat-lubelski-expressways-v2';
+    if (expresswayRoadGeometryCache.has(cacheKey)) return expresswayRoadGeometryCache.get(cacheKey);
+    const geometryPromise = (async () => {
+        // admin_level=6 oznacza granicę powiatu w polskim OSM.
+        const query = '[out:json][timeout:25];rel["boundary"="administrative"]["admin_level"="6"]["name"~"(?i)powiat lubelski"];map_to_area->.county;way(area.county)["highway"~"^(motorway|trunk)$"]["ref"~"^(S12|S17|S19)(;|/|$)"];out tags geom;';
+        for (const endpoint of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 18000);
+            try {
+                const response = await fetch(`${endpoint}?data=${encodeURIComponent(query)}`, {
+                    signal: controller.signal, cache: 'force-cache'
+                });
+                if (!response.ok) continue;
+                const data = await response.json();
+                const segments = [];
+                for (const way of (data.elements || [])) {
+                    if (way.type !== 'way' || !Array.isArray(way.geometry) || way.geometry.length < 2) continue;
+                    const refs = String(way.tags?.ref || '').match(/S(?:12|17|19)/g) || [];
+                    const road = refs[0];
+                    if (!road) continue;
+                    const points = way.geometry.map(point => [Number(point.lon), Number(point.lat)]);
+                    for (let i = 1; i < points.length; i++) {
+                        const length = getSegmentLengthMeters(points[i - 1], points[i]);
+                        if (length > 2 && length < 2000) segments.push({ a: points[i - 1], b: points[i], road, length });
                     }
                 }
-                return [];
-            })();
-            expresswayRoadGeometryCache.set(cacheKey, geometryPromise);
+                if (segments.length) return segments;
+            } catch (e) {
+            } finally {
+                clearTimeout(timeoutId);
+            }
         }
-        const segments = await geometryPromise;
-        let best = null;
-        for (const segment of segments) {
-            const candidate = distanceToSegmentPoint(targetLat, targetLng, segment[0], segment[1]);
-            if (!best || candidate.distance < best.distance) best = candidate;
-        }
-        if (best && best.distance <= 1500) return { lat: best.lat, lng: best.lng };
-    } catch (e) {}
-    return { lat: targetLat, lng: targetLng };
+        return [];
+    })();
+    expresswayRoadGeometryCache.set(cacheKey, geometryPromise);
+    return geometryPromise;
+}
+
+function getNearestCountyLocality(lat, lng) {
+    let nearest = null;
+    for (const [town, coords] of Object.entries(gpsCoords || {})) {
+        if (!Array.isArray(coords) || coords.length < 2) continue;
+        const administrativeInfo = String(locationsDatabase[town] || '').toLocaleLowerCase('pl-PL');
+        if (administrativeInfo.includes('miasto na prawach powiatu lublin')) continue;
+        const dLat = (Number(coords[0]) - lat) * 111320;
+        const dLng = (Number(coords[1]) - lng) * 111320 * Math.cos(lat * Math.PI / 180);
+        const distance = Math.hypot(dLat, dLng);
+        if (!nearest || distance < nearest.distance) nearest = { town, distance };
+    }
+    return nearest?.town || (COUNTY_PROFILES[currentCountyId]?.defaultTown || 'Lublin');
+}
+
+async function pickRandomExpresswayLocationInCounty() {
+    const segments = await loadLubelskiExpresswaySegments();
+    if (!segments.length) return null;
+    const totalLength = segments.reduce((sum, segment) => sum + segment.length, 0);
+    let target = Math.random() * totalLength;
+    let chosen = segments[segments.length - 1];
+    for (const segment of segments) {
+        target -= segment.length;
+        if (target <= 0) { chosen = segment; break; }
+    }
+    const t = Math.random();
+    const lng = chosen.a[0] + (chosen.b[0] - chosen.a[0]) * t;
+    const lat = chosen.a[1] + (chosen.b[1] - chosen.a[1]) * t;
+    const town = getNearestCountyLocality(lat, lng);
+    return {
+        road: chosen.road,
+        town,
+        area: `odcinek ${chosen.road} w rejonie ${town}`,
+        direction: '',
+        lat,
+        lng
+    };
 }
 async function simulateIncomingCPR() {
     startCprFormatkaAlarm();
@@ -2609,22 +2618,14 @@ async function simulateIncomingCPR() {
         randomTown = currentProfile.defaultTown || 'Lublin';
     }
     // Zdarzenia ekspresowe trafiają do tej samej kolejki CPR co zwykłe,
-    // ale korzystają wyłącznie z osobnej puli opisów i lokalizacji.
-    // Około 12% zgłoszeń CPR będzie dotyczyć dróg ekspresowych.
-    const expresswayLocations = currentCountyId === 'lubelski'
-        ? expresswayLocationsLubelski
-        : [];
-    const isExpresswayEvent = expresswayLocations.length > 0 && Math.random() < 0.12;
-    const expresswayLocation = isExpresswayEvent
-        ? { ...expresswayLocations[Math.floor(Math.random() * expresswayLocations.length)] }
-        : null;
-    // Przesuń punkt na najbliższą jezdnię w danych mapowych (OSRM).
-    // Miejscowość pozostaje osobnym polem do obsługi rejonów i dysponowania.
-    if (expresswayLocation) {
-        const snappedPoint = await snapExpresswayPointToRoad(expresswayLocation.lat, expresswayLocation.lng, expresswayLocation.road);
-        expresswayLocation.lat = snappedPoint.lat;
-        expresswayLocation.lng = snappedPoint.lng;
+    // ale korzystają z osobnej puli opisów. Lokalizacja jest losowana
+    // z rzeczywistej geometrii S12/S17/S19 wewnątrz granicy powiatu lubelskiego.
+    // Jeśli mapa nie zwróci geometrii, nie tworzymy fałszywego zdarzenia obok drogi.
+    let expresswayLocation = null;
+    if (currentCountyId === 'lubelski' && Math.random() < 0.12) {
+        expresswayLocation = await pickRandomExpresswayLocationInCounty();
     }
+    const isExpresswayEvent = !!expresswayLocation;
     if (expresswayLocation) randomTown = resolveTownKey(expresswayLocation.town) || expresswayLocation.town;
 
     const winterConditions = currentWeather && currentWeather.season === 'Zima';
@@ -2684,7 +2685,7 @@ async function simulateIncomingCPR() {
             { desc: 'Po burzy na jezdni leżą połamane gałęzie i konary, ruch odbywa się z utrudnieniami.', subtype: 'MZ - Atmosferyczne' }
         ];
         let stormAiTemplate = null;
-        if (Math.random() < 0.72) stormAiTemplate = await generateAIEventTemplate(stormType, randomTown);
+        if (Math.random() < 0.35) stormAiTemplate = await generateAIEventTemplate(stormType, randomTown);
         const stormAiDesc = String(stormAiTemplate?.desc || '');
         const forbiddenStormFire = stormType === 'P' && (
             /traw|pól|pole|las|nieużyt|upraw|zboż/i.test(stormAiDesc) ||
@@ -2698,7 +2699,46 @@ async function simulateIncomingCPR() {
         }
         incidentClassification = { type: stormType, subtype: chosenTemplate.subtype };
     } else if (isExpresswayEvent) {
-        chosenTemplate = expresswayEventTemplates[Math.floor(Math.random() * expresswayEventTemplates.length)];
+        // Na ekspresówkach większość zgłoszeń pochodzi z przygotowanej puli zdarzeń drogowych.
+        // Mniejsza część jest tworzona przez AI, z uwzględnieniem aktualnej pogody i realiów S12/S17/S19.
+        const highwayAIChance = 0.35;
+        let highwayAI = null;
+        let highwayType = 'MZ';
+        if (Math.random() < highwayAIChance) {
+            highwayType = Math.random() < 0.88 ? 'MZ' : 'P';
+            highwayAI = await generateAIEventTemplate(
+                highwayType,
+                randomTown,
+                `LOKALIZACJA: zdarzenie ma miejsce BEZPOŚREDNIO na drodze ekspresowej S12/S17/S19 w powiecie lubelskim. Opis musi dotyczyć jezdni, pasa awaryjnego, węzła, pojazdu lub infrastruktury ekspresówki. Nie generuj zdarzeń z pól, posesji ani dróg lokalnych. Preferuj kolizje i wypadki adekwatne do aktualnej pogody: zimą gołoledź/śnieg, podczas deszczu mokra nawierzchnia i aquaplaning, we mgle ograniczona widoczność, podczas silnego wiatru przeszkody na jezdni. Nie przesadzaj z liczbą poszkodowanych i nie zakładaj ich bez informacji.`
+            );
+        }
+        const highwayAIValid = highwayAI && /samoch|pojazd|ciężar|ciągnik|naczep|jezdni|pasie|barier|węź|ekspres|koliz|wypad|zderz|mgł|śnieg|oblodz|deszcz|wiatr|gałęz|przyczep/i.test(highwayAI.desc);
+        const highwayCondition = String(currentWeather?.condition || '').toLocaleLowerCase('pl-PL');
+        let weatherHighwayPattern = null;
+        if (/śnieg|śnieży|zamieć|oblodz|gołoledź|mróz/i.test(highwayCondition) || activeSeason === 'Zima') {
+            weatherHighwayPattern = /śnieg|oblodz|ślisk|poślizg|zimow/i;
+        } else if (/mgł/i.test(highwayCondition)) {
+            weatherHighwayPattern = /mgł|ograniczon.*widocznoś/i;
+        } else if (/deszcz|ulew|opad/i.test(highwayCondition)) {
+            weatherHighwayPattern = /deszcz|ulew|mokrej nawierzchni|woda zalega|poślizg/i;
+        } else if (/burz|wiatr|wichur/i.test(highwayCondition)) {
+            weatherHighwayPattern = /wiatr|gałęz|przeszkod|przyczep/i;
+        }
+        const weatherHighwayPool = weatherHighwayPattern
+            ? expresswayEventTemplates.filter(item => weatherHighwayPattern.test(item.desc))
+            : [];
+        const collisionHighwayPool = expresswayEventTemplates.filter(item => /koliz|zderz|wypad|poślizg|uderzył/i.test(item.desc));
+        let localHighwayTemplate;
+        if (weatherHighwayPool.length && Math.random() < 0.72) {
+            localHighwayTemplate = weatherHighwayPool[Math.floor(Math.random() * weatherHighwayPool.length)];
+        } else if (collisionHighwayPool.length && Math.random() < 0.68) {
+            localHighwayTemplate = collisionHighwayPool[Math.floor(Math.random() * collisionHighwayPool.length)];
+        } else {
+            localHighwayTemplate = expresswayEventTemplates[Math.floor(Math.random() * expresswayEventTemplates.length)];
+        }
+        chosenTemplate = highwayAIValid
+            ? { ...highwayAI, type: highwayType }
+            : localHighwayTemplate;
         incidentClassification = { type: chosenTemplate.type, subtype: chosenTemplate.subtype };
     } else if (isMonitoringEvent) {
         const monitoringNumber = Math.floor(Math.random() * 301) + 100;
@@ -2722,9 +2762,9 @@ async function simulateIncomingCPR() {
     } else {
         const cprTemplates = cprEventTemplates[chosenType] || cprEventTemplates.P;
         const assistantTemplates = assistantEventTemplates[chosenType] || assistantEventTemplates.P;
-        // Większość nowych zgłoszeń tworzy AI; dotychczasowe listy użytkownika
-        // pozostają zachowane i stanowią pewny fallback, gdy AI jest niedostępne.
-        const aiShare = winterConditions ? 0.82 : 0.75;
+        // 65% zgłoszeń pochodzi z oryginalnej puli CPR użytkownika, 35% tworzy AI.
+        // Oryginalnych opisów użytkownika nie modyfikujemy ani nie zastępujemy.
+        const aiShare = 0.35;
         let aiTemplate = null;
         if (Math.random() < aiShare) aiTemplate = await generateAIEventTemplate(chosenType, randomTown);
         const isLublinUrban = String(randomTown).toLocaleLowerCase('pl-PL') === 'lublin';
@@ -2776,11 +2816,13 @@ async function simulateIncomingCPR() {
             };
             const isLublinUrban = String(randomTown).toLocaleLowerCase('pl-PL') === 'lublin';
             const isRuralIncident = item => /\b(pole|pola|polu|zboże|zboża|kombajn|ciągnik|prasa rolnicza|gospodarstw|stodoł|obora|pastwisk|łąk|nieużyt|ściernisk|torfowisk|trzcin|poszycie leśne|skraj lasu|za wsią|droga gminna)\b/i.test(String(item.desc || ''));
-            const basePoolAll = [...cprTemplates, ...assistantTemplates];
+            // Główna pula awaryjna to wyłącznie oryginalne zgłoszenia użytkownika.
+            // Dodatkowe assistantEventTemplates nie mogą zdominować zapisanych zgłoszeń.
+            const basePoolAll = cprTemplates;
             const basePool = isLublinUrban ? basePoolAll.filter(item => !isRuralIncident(item)) : basePoolAll;
             const seasonPool = (seasonalTemplates[activeSeason] || []).filter(item => !isLublinUrban || !isRuralIncident(item));
             // Sezonowe zgłoszenia są częstym dodatkiem, ale zwykłe zdarzenia nadal pozostają w puli.
-            if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.78 : activeSeason === 'Wiosna' ? 0.62 : 0.48)) {
+            if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.72 : activeSeason === 'Wiosna' ? 0.58 : activeSeason === 'Lato' ? 0.58 : 0.62)) {
                 const eligible = seasonPool.filter(item => item.subtype.startsWith(chosenType + ' -'));
                 const pool = eligible.length ? eligible : basePool;
                 chosenTemplate = pool[Math.floor(Math.random() * pool.length)];
