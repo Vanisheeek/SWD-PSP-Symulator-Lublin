@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 4.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 4.1 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -1061,8 +1061,43 @@ function loadSimulationState() {
         if (!data || !Array.isArray(data.events)) return false;
 
         events = data.events;
-        if (Array.isArray(data.unitsPSP) && data.unitsPSP.length > 0) unitsPSP = data.unitsPSP;
-        if (Array.isArray(data.unitsOSP) && data.unitsOSP.length > 0) unitsOSP = data.unitsOSP;
+
+        // Aktualna lista jednostek zawsze pochodzi z profiles.js.
+        // Zapis służby może zawierać starszą listę, sprzed dodania nowych jednostek.
+        // Zachowujemy jednak zapisane statusy/obsady pojazdów, dopasowując je po nazwie
+        // jednostki i identyfikatorze pojazdu.
+        const mergeSavedUnitState = (profileUnits, savedUnits) => {
+            if (!Array.isArray(profileUnits)) return [];
+            if (!Array.isArray(savedUnits)) return profileUnits;
+
+            const savedByName = new Map(
+                savedUnits.filter(u => u && u.name).map(u => [String(u.name), u])
+            );
+
+            return profileUnits.map(profileUnit => {
+                const savedUnit = savedByName.get(String(profileUnit.name));
+                if (!savedUnit) return profileUnit;
+
+                const savedVehicles = new Map(
+                    (Array.isArray(savedUnit.vehicles) ? savedUnit.vehicles : [])
+                        .filter(v => v && v.id !== undefined)
+                        .map(v => [String(v.id), v])
+                );
+
+                return {
+                    ...profileUnit,
+                    vehicles: (Array.isArray(profileUnit.vehicles) ? profileUnit.vehicles : []).map(profileVehicle => {
+                        const savedVehicle = savedVehicles.get(String(profileVehicle.id));
+                        return savedVehicle
+                            ? { ...profileVehicle, ...savedVehicle, id: profileVehicle.id, name: profileVehicle.name }
+                            : profileVehicle;
+                    })
+                };
+            });
+        };
+
+        unitsPSP = mergeSavedUnitState(unitsPSP, data.unitsPSP);
+        unitsOSP = mergeSavedUnitState(unitsOSP, data.unitsOSP);
         if (data.unitExactLocations) {
             Object.keys(data.unitExactLocations).forEach(k => {
                 if (!unitExactLocations[k]) unitExactLocations[k] = data.unitExactLocations[k];
