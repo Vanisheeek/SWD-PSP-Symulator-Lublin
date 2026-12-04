@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 5.5 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 6.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -95,7 +95,7 @@ function playOspAlarmRepeated(ospVehicles) {
 // --- SILNIK AI (bez kluczy API zapisanych w publicznym kodzie strony) ---
 async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
     const combinedPrompt = `${systemPrompt}\n\nPolecenie:\n${userPrompt}`;
-    const timeoutMs = 9000;
+    const timeoutMs = 14000;
 
     // Główny endpoint zgodny z formatem OpenAI.
     try {
@@ -112,8 +112,8 @@ async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
                         { role: 'system', content: systemPrompt },
                         { role: 'user', content: userPrompt }
                     ],
-                    temperature: 0.45,
-                    max_tokens: jsonMode ? 260 : 360,
+                    temperature: jsonMode ? 0.55 : 0.62,
+                    max_tokens: jsonMode ? 420 : 620,
                     jsonMode: jsonMode
                 })
             });
@@ -132,7 +132,7 @@ async function callUniversalAI(systemPrompt, userPrompt, jsonMode = false) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            const url = `https://text.pollinations.ai/${encodeURIComponent(combinedPrompt)}?model=openai&temperature=0.45`;
+            const url = `https://text.pollinations.ai/${encodeURIComponent(combinedPrompt)}?model=openai&temperature=0.58`;
             const response = await fetch(url, { method: 'GET', signal: controller.signal, cache: 'no-store' });
             if (response.ok) {
                 const content = (await response.text()).trim();
@@ -916,10 +916,10 @@ async function generateAIEventTemplate(type, townName = '', extraRules = '') {
     const stormRule = isStormWeather()
         ? 'AKTUALNIE TRWA BURZA. Preferuj zdarzenia burzowe: powalone drzewa, zerwane przewody energetyczne, uszkodzone dachy, zalane posesje/piwnice/ulice, lokalne podtopienia i skutki silnego wiatru. Dopuszczalny jest pożar budynku po uderzeniu pioruna. BEZWZGLĘDNIE NIE GENERUJ pożarów traw, pól, lasów, nieużytków ani upraw. Nie twierdź, że piorun na pewno uderzył, jeśli zgłaszający tego nie widział.'
         : '';
-    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${extraRules} ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. Aktualna pogoda: ${getWeatherIncidentContext()}. ${weatherIncidentRules} ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${extraRules} ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. Aktualna pogoda: ${getWeatherIncidentContext()}. ${weatherIncidentRules} ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Za każdym razem zmieniaj okoliczności i mechanizm zdarzenia. Uwzględnij logicznie typ obiektu, porę dnia, dostęp do miejsca i charakter zagrożenia, ale nie twórz sztucznych szczegółów. Dla pożaru opisz co się pali i skąd wydobywa się dym; dla MZ opisz co się stało, gdzie i jakie zagrożenie zauważył świadek. Nie podawaj liczby poszkodowanych, jeśli zgłaszający jej nie zna. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
     try {
         const raw = await callUniversalAI(
-            "Jesteś generatorem realistycznych zgłoszeń CPR dla symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Nie powtarzaj ogólników i nie dodawaj fikcyjnych nazwisk ani adresów.",
+            "Jesteś doświadczonym dyspozytorem i autorem realistycznych zgłoszeń CPR do symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Każde zgłoszenie ma mieć logiczny przebieg, wiarygodną skalę, konkretny rodzaj obiektu lub zagrożenia i brzmieć inaczej niż poprzednie. Nie powtarzaj tych samych schematów, nie dopisuj fikcyjnych nazwisk, numerów domów, nazw ulic ani służb już zadysponowanych. Nie mieszaj kategorii P i MZ. Treść zgłoszenia ma opisywać wyłącznie to, co może wiedzieć zgłaszający, a nie rozpoznanie straży pożarnej.",
             prompt,
             true
         );
@@ -1478,7 +1478,7 @@ Pozostałe aktywne przypisania jednostki: ${activeAssignments.join('; ') || 'Bra
 Ostatnia korespondencja kanału: ${recentMainHistory || 'Brak wcześniejszej korespondencji.'}
 Nowy komunikat dyspozytora: ${message}
 Jeżeli pytanie dotyczy marki, modelu, podwozia, zabudowy lub typu samochodu, odczytaj to z pola nazwy pojazdu. Nie zgaduj i nie zastępuj danych innym pojazdem. Jeśli informacji nie ma w profilu, powiedz, że nie masz jej potwierdzonej.`;
-    const system = `Jesteś dowódcą/radiotelefonistą jednostki ${isPSP ? 'PSP' : 'OSP'} ${unit.name}, obsługujesz zastęp ${vehicle.id} w realistycznym symulatorze SKKM PSP. Odpowiadasz wyłącznie w imieniu tej jednostki. Rozpoznaj intencję: samo wywołanie (zgłoś się), pytanie o gotowość, dysponowanie, pytanie o status lub polecenie. Na samo wywołanie zgłoś się krótko. Na dysponowanie potwierdź odbiór i rozpoczęcie alarmowania/przygotowania; nie meldować wyjazdu, dopóki symulator nie potwierdzi statusu TRAVEL. Nie meldować dojazdu bez statusu ONSITE. Jeśli pojazd ma aktywne przypisanie, nie udawaj, że jest wolny. O marce, modelu, podwoziu, zabudowie, typie pojazdu i obsadzie odpowiadaj na podstawie dokładnej nazwy pojazdu i danych profilu. Rozróżniaj markę podwozia od producenta zabudowy (np. MAN TGM/MotoTruck). Nie wymyślaj wyposażenia ani parametrów, których nie ma w danych. O obsadzie, dostępności i statusie mów tylko na podstawie podanych danych; brak danych oznacza brak potwierdzenia. Odpowiadaj naturalnie po polsku, maksymalnie 1-3 zdania, bez narracji i didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru."`;
+    const system = `Jesteś dowódcą/radiotelefonistą jednostki ${isPSP ? 'PSP' : 'OSP'} ${unit.name}, obsługujesz zastęp ${vehicle.id} w realistycznym symulatorze SKKM PSP. Odpowiadasz wyłącznie w imieniu tej jednostki. Rozpoznaj intencję: samo wywołanie (zgłoś się), pytanie o gotowość, dysponowanie, pytanie o status lub polecenie. Na samo wywołanie zgłoś się krótko. Na dysponowanie potwierdź odbiór i rozpoczęcie alarmowania/przygotowania; nie meldować wyjazdu, dopóki symulator nie potwierdzi statusu TRAVEL. Nie meldować dojazdu bez statusu ONSITE. Jeśli pojazd ma aktywne przypisanie, nie udawaj, że jest wolny. O marce, modelu, podwoziu, zabudowie, typie pojazdu i obsadzie odpowiadaj na podstawie dokładnej nazwy pojazdu i danych profilu. Rozróżniaj markę podwozia od producenta zabudowy (np. MAN TGM/MotoTruck). Nie wymyślaj wyposażenia ani parametrów, których nie ma w danych. O obsadzie, dostępności i statusie mów tylko na podstawie podanych danych; brak danych oznacza brak potwierdzenia. Odpowiadaj naturalnie po polsku, maksymalnie 1-3 zdania, bez narracji i didaskaliów. Używaj krótkiej, realistycznej frazeologii radiowej. Rozróżniaj potwierdzenie odbioru, alarmowanie, wyjazd i dojazd; nigdy nie przeskakuj etapu. Gdy dyspozytor poda kilka zastępów, potwierdzaj tylko ten zastęp, który faktycznie odpowiada. Nie twórz numerów radiowych, nazwisk ani dodatkowych pojazdów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru."`;
     let reply = '';
     try {
         reply = String(await callUniversalAI(system, context, false) || '').replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').replace(/\s+/g, ' ').trim();
@@ -2498,7 +2498,7 @@ async function triggerArrivalRadioReport(ev, vehicle) {
     // jest opóźniony o 60–120 s; termin zapisujemy w stanie zdarzenia, aby
     // nie zerował się po odświeżeniu strony.
     if (!ev.recognitionDueAt && !ev.recognitionReported) {
-        ev.recognitionDueAt = Date.now() + (60 + Math.floor(Math.random() * 61)) * 1000;
+        ev.recognitionDueAt = Date.now() + (30 + Math.floor(Math.random() * 31)) * 1000;
         ev.recognitionPending = true;
         ev.recognitionVehicleId = vehicle.id;
         saveSimulationState();
@@ -2550,12 +2550,12 @@ async function triggerArrivalRadioReport(ev, vehicle) {
         ev.resolution = 'Alarm fałszywy';
         ev.remainingSeconds = Math.min(Math.max(15, Number(ev.remainingSeconds) || 30), 30);
     } else {
-        const sysPrompt = `Jesteś dowódcą pierwszego zastępu ${vehicle.id} z ${vehicle.unitName || 'jednostki PSP/OSP'}. Prowadzisz realistyczny symulator SKKM PSP. Meldunek jest nadawany PO ROZPOZNANIU, około 1–2 minuty po dojeździe, a nie w chwili przyjazdu.
+        const sysPrompt = `Jesteś dowódcą pierwszego zastępu ${vehicle.id} z ${vehicle.unitName || 'jednostki PSP/OSP'}. Prowadzisz realistyczny symulator SKKM PSP. Meldunek jest nadawany PO ROZPOZNANIU, po około 30–60 sekundach od pierwszego dojazdu, a nie w chwili przyjazdu.
 MIEJSCE: ${getSafePlace(ev)}. ${ev.highway ? `DROGA: ${ev.highway}, ${ev.highwayArea || ''}, kierunek ${ev.highwayDirection || 'nieustalony'}.` : ''}
 ZGŁOSZENIE CPR (to tylko relacja zgłaszającego): ${ev.desc || 'brak opisu'}. KATEGORIA: ${ev.type || 'nieustalona'}; PODTYP: ${ev.subtype || 'nieustalony'}.
 POGODA NA MIEJSCU: ${weatherAtScene}. Uwzględnij ją tylko, jeśli realnie wpływa na warunki działań.
 ZADYSPONOWANE SIŁY: ${vehiclesListStr}. POJAZD I OBSADA: ${vehicle.name || 'brak danych'}, ${vehicle.obsada ?? 'brak danych'} osób w profilu.
-ZADANIE: napisz szczegółowy meldunek rozpoznania (6–8 zdań, około 550–850 znaków), naturalny i profesjonalny, w języku polskim. Nie powtarzaj samego zgłoszenia. Opisz: (1) co zastęp faktycznie zastał po sprawdzeniu, (2) dokładne miejsce/obszar zagrożenia w obrębie podanego adresu lub drogi, (3) charakter i orientacyjną skalę zdarzenia, (4) czy i jak sprawdzono obecność osób poszkodowanych — jeśli brak danych, wyraźnie zaznacz brak potwierdzenia, (5) najważniejsze zagrożenia wtórne i zabezpieczenie miejsca, (6) wykonane pierwsze czynności, (7) czy potrzebne są dodatkowe siły, ZRM lub Policja, ale nie twierdź, że służby dojechały, jeśli nie ma takiej informacji. Dopasuj rozpoznanie do typu zdarzenia: pożar — źródło i zasięg ognia/dymu, zagrożone pomieszczenia/obiekty, ewakuacja tylko jeśli wynika; wypadek — liczba pojazdów z opisu, ich położenie, blokada drogi, wycieki i osoby tylko w granicach danych; zalanie — obszar i poziom wody, zagrożone pomieszczenia/instalacje; wiatr — drzewa, dachy, przewody i strefa niebezpieczna; substancje — miejsce wycieku, rozlewisko i odizolowanie bez zgadywania składu.
+ZADANIE: napisz szczegółowy meldunek rozpoznania (6–8 zdań, około 550–850 znaków), naturalny i profesjonalny, w języku polskim. Nie powtarzaj samego zgłoszenia. Opisz: (1) co zastęp faktycznie zastał po sprawdzeniu, (2) dokładne miejsce/obszar zagrożenia w obrębie podanego adresu lub drogi, (3) charakter i orientacyjną skalę zdarzenia, (4) czy i jak sprawdzono obecność osób poszkodowanych — jeśli brak danych, wyraźnie zaznacz brak potwierdzenia, (5) najważniejsze zagrożenia wtórne i zabezpieczenie miejsca, (6) wykonane pierwsze czynności, (7) jakie czynności wykonuje obecny zastęp i jaki jest aktualny stan rozpoznania. Nie oceniaj za dyspozytora potrzeby zadysponowania Policji ani ZRM i nie dopisuj automatycznie kolejnych jednostek. Dopasuj rozpoznanie do typu zdarzenia: pożar — źródło i zasięg ognia/dymu, zagrożone pomieszczenia/obiekty, ewakuacja tylko jeśli wynika; wypadek — liczba pojazdów z opisu, ich położenie, blokada drogi, wycieki i osoby tylko w granicach danych; zalanie — obszar i poziom wody, zagrożone pomieszczenia/instalacje; wiatr — drzewa, dachy, przewody i strefa niebezpieczna; substancje — miejsce wycieku, rozlewisko i odizolowanie bez zgadywania składu.
 Możesz wygenerować wiarygodne szczegóły sceny jako fikcyjny przebieg symulacji, ale nie przeczyć opisowi CPR, nie zmieniać miejscowości, nie wymyślać numerów adresowych, liczby poszkodowanych ani przyjazdu służb. Jeśli czegoś nie wiadomo, zaznacz to i napisz, że trwa sprawdzanie. Nie dopisuj warunków pogodowych do samego zdarzenia, jeśli nie mają znaczenia. Nie używaj nagłówków ani listy. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." Zakończ "Bez odbioru."`;
         try {
             reportText = String(await callUniversalAI(sysPrompt, 'Przekaż pełne rozpoznanie po sprawdzeniu miejsca zdarzenia.', false) || '');
@@ -2567,8 +2567,8 @@ Możesz wygenerować wiarygodne szczegóły sceny jako fikcyjny przebieg symulac
             const isRoad = /koliz|wypad|samoch|pojazd|ciężar|motocyk|jezdni|ekspres/i.test(desc);
             const isWater = /zalew|wod|podtop|piwnic|ulew/i.test(desc);
             const isWind = /wiatr|drzew|konar|dach|przewod|gałęz/i.test(desc);
-            if (isFire) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zdarzenie pożarowe w rejonie wskazanego obiektu. Źródło zagrożenia znajduje się w obrębie miejsca wskazanego w zgłoszeniu; sprawdziliśmy dostępne od zewnątrz pomieszczenia i kierunek rozprzestrzeniania się dymu. Na tę chwilę nie mamy potwierdzonej informacji o osobach poszkodowanych, trwa sprawdzenie dostępnych pomieszczeń i otoczenia. Zabezpieczyliśmy bezpośredni rejon działań i przystępujemy do ograniczenia zagrożenia. O potrzebie dodatkowych sił zameldujemy po dalszej ocenie sytuacji. Bez odbioru.`;
-            else if (isRoad) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zdarzenie drogowe w podanej lokalizacji. Pojazdy znajdują się w obrębie jezdni lub pobocza i wymagają zabezpieczenia miejsca; sprawdzamy, czy występują wycieki płynów eksploatacyjnych oraz inne zagrożenia wtórne. Ruch w rejonie zdarzenia jest utrudniony, dlatego wyznaczyliśmy strefę bezpieczną i zabezpieczamy miejsce do czasu przejęcia go przez właściwe służby. Liczba i stan osób poszkodowanych nie są jeszcze potwierdzone. W razie potrzeby wystąpimy o dodatkowe siły i służby. Bez odbioru.`;
+            if (isFire) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zdarzenie pożarowe w rejonie wskazanego obiektu. Źródło zagrożenia znajduje się w obrębie miejsca wskazanego w zgłoszeniu; sprawdziliśmy dostępne od zewnątrz pomieszczenia i kierunek rozprzestrzeniania się dymu. Na tę chwilę nie mamy potwierdzonej informacji o osobach poszkodowanych, trwa sprawdzenie dostępnych pomieszczeń i otoczenia. Zabezpieczyliśmy bezpośredni rejon działań i przystępujemy do ograniczenia zagrożenia. Kontynuujemy działania i przekażemy kolejny meldunek po sprawdzeniu sytuacji. Bez odbioru.`;
+            else if (isRoad) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zdarzenie drogowe w podanej lokalizacji. Pojazdy znajdują się w obrębie jezdni lub pobocza i wymagają zabezpieczenia miejsca; sprawdzamy, czy występują wycieki płynów eksploatacyjnych oraz inne zagrożenia wtórne. Ruch w rejonie zdarzenia jest utrudniony, dlatego wyznaczyliśmy strefę bezpieczną i zabezpieczamy miejsce do czasu przejęcia go przez właściwe służby. Liczba i stan osób poszkodowanych nie są jeszcze potwierdzone. Kontynuujemy zabezpieczenie miejsca i sprawdzamy dalsze zagrożenia. Bez odbioru.`;
             else if (isWater) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zalanie w rejonie wskazanej posesji lub obiektu. Woda gromadzi się w najniżej położonej części terenu i może obejmować pomieszczenia użytkowe; sprawdzamy poziom wody oraz możliwość bezpiecznego dostępu do instalacji elektrycznej. Zabezpieczyliśmy miejsce i ustalamy zakres zalania oraz możliwość odpompowania wody. Nie ma potwierdzenia osób poszkodowanych. O dalszych potrzebach zameldujemy po sprawdzeniu całego obiektu. Bez odbioru.`;
             else if (isWind) reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zagrożenie związane z uszkodzeniem drzewa, dachu lub elementów infrastruktury w podanym miejscu. Sprawdziliśmy bezpośrednie otoczenie i wyznaczyliśmy strefę, do której nie powinny wchodzić osoby postronne. Oceniana jest stabilność pozostałych elementów oraz możliwość bezpiecznego usunięcia zagrożenia. Nie stwierdziliśmy potwierdzonych osób poszkodowanych; sytuacja wymaga dalszego zabezpieczenia. Bez odbioru.`;
             else reportText = `${currentCountyCallsign}, tu ${vehicle.id}. Po rozpoznaniu potwierdzamy zdarzenie w miejscu wskazanym w zgłoszeniu. Sprawdziliśmy bezpośrednie otoczenie, możliwe źródło zagrożenia oraz dostęp do obszaru działań. Na tę chwilę nie ma potwierdzonej informacji o osobach poszkodowanych ani o zagrożeniu wykraczającym poza wskazany rejon. Miejsce zostało wstępnie zabezpieczone, prowadzimy dalsze czynności i ocenę potrzeby wsparcia. Bez odbioru.`;
@@ -3608,12 +3608,12 @@ function isPspVehicleEntry(vehicle) {
 
 function getJrgRadioCallsign(unitName) {
     const name = String(unitName || '').toLocaleLowerCase('pl-PL');
-    if (/jrg.*bełżyce|jrg.*belzyce|jrg\s*5\b/.test(name)) return '5-10';
-    if (/jrg.*bychawa|jrg\s*6\b/.test(name)) return '6-10';
+    if (/jrg.*bełżyce|jrg.*belzyce|jrg\s*5\b/.test(name)) return '305-10';
+    if (/jrg.*bychawa|jrg\s*6\b/.test(name)) return '306-10';
     const numbered = name.match(/jrg\s*(\d+)/i);
     if (numbered) {
         const number = Number(numbered[1]);
-        return number >= 2 && number <= 4 ? `${number}-10` : '';
+        return number >= 2 && number <= 4 ? `30${number}-10` : '';
     }
     return '';
 }
@@ -3644,7 +3644,7 @@ function logPspDispatchAcknowledgements(newlyDispatchedVehicles) {
             }).join(' i ')} wyjazd zaraz.`
         ];
         const response = variants[Math.floor(Math.random() * variants.length)];
-        logToMainRadio(group.unitName, response, '#7CFC00', true);
+        logToMainRadio(`${group.callsign} (${group.unitName}) ➔ ${currentCountyCallsign}`, response, '#7CFC00', true);
 
         const selectedIds = group.vehicles.map(v => String(v.id)).join(', ');
         logToMainRadio(
@@ -3707,7 +3707,7 @@ async function openDispatchModal() {
         const isClosest = targetCity !== '' && closestAvailableByType[isPSP ? 'PSP' : 'OSP'] === u.name;
         const closestLabel = isClosest ? (isPSP ? '⭐ NAJBLIŻSZA JRG' : '⭐ NAJBLIŻSZA OSP') : '';
         const isKSRG = cleanUnitName.toUpperCase().includes("KSRG");
-        const prepRange = isPSP ? "Wyjazd: 4-10s" : (isKSRG ? "Wyjazd: 30-60s" : "Wyjazd: 30-90s");
+        const prepRange = isPSP ? "Wyjazd: 5-10s" : (isKSRG ? "Wyjazd: 30-60s" : "Wyjazd: 30-90s");
         const groupDiv = document.createElement('div');
         groupDiv.className = 'dispatch-unit-group';
 
