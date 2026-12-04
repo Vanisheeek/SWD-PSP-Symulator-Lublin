@@ -1,9 +1,10 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 4.1 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 4.5 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
 const audioSelektKSRG = new Audio('selektksrg.wav'); // OSP KSRG
+const audioSelektWybrane = new Audio('selektospwybrane.wav'); // wybrane jednostki OSP
 const audioCpr = new Audio('nowe zdarzenie odbierz.mp3');
 audioCpr.loop = true;
 const audioMotorola = new Audio('motorola.ogg');
@@ -24,6 +25,36 @@ function playSound(type) {
     else if (type === 'motorola') { audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {}); }
 }
 
+// Wybrane jednostki OSP korzystają z osobnego, wspólnego selektu.
+const OSP_CUSTOM_SELECT_UNITS = new Set([
+    'moszenki',
+    'swidnik duzy',
+    'konopnica',
+    'niemce',
+    'garbow',
+    'dys',
+    'lublin glusk',
+    'bystrzyca',
+    'zemborzyce',
+    'zagorze',
+    'stasin',
+    'jablonna',
+    'kreznica jara',
+    'piotrowice wielkie'
+]);
+
+function normalizeOspSelectUnitName(name) {
+    return String(name || '')
+        .normalize('NFD')
+        .replace(/[łŁ]/g, 'l')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/^\s*\.\s*osp\s*/i, '')
+        .replace(/^ksrg\s*/i, '')
+        .replace(/[^a-z0-9]+/gi, ' ')
+        .trim()
+        .toLowerCase();
+}
+
 function playOspAlarmRepeated(ospVehicles) {
     if (!Array.isArray(ospVehicles) || ospVehicles.length === 0) return;
 
@@ -35,6 +66,9 @@ function playOspAlarmRepeated(ospVehicles) {
             candidate.name === vehicle.unitName ||
             (Array.isArray(candidate.vehicles) && candidate.vehicles.some(v => String(v.id) === String(vehicle.id)))
         );
+        if (unit && OSP_CUSTOM_SELECT_UNITS.has(normalizeOspSelectUnitName(unit.name))) {
+            return audioSelektWybrane;
+        }
         return unit && /KSRG/i.test(String(unit.name || '')) ? audioSelektKSRG : audioSelekt;
     });
 
@@ -2645,23 +2679,46 @@ async function simulateIncomingCPR() {
         ? townsList.filter(t => locationsDatabase[t])
         : [];
 
-    // Rozkład zgłoszeń CPR: 55% miasto Lublin, 45% miejscowości wiejskie.
-    // Podział jest oparty na danych profilu, a nie na losowaniu z całej listy,
-    // ponieważ wtedy Lublin (jedna pozycja) pojawiałby się bardzo rzadko.
+    // Rozkład zgłoszeń CPR: Lublin 50%, Bełżyce 15%, Bychawa 15%,
+    // pozostałe miejscowości powiatu 20%. Każda pula losuje równomiernie
+    // spośród swoich miejscowości, a brakująca pula nie blokuje generatora.
+    const normalizeTownName = name => String(name || '')
+        .normalize('NFD')
+        .replace(/[łŁ]/g, 'l')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/gi, ' ')
+        .trim()
+        .toLowerCase();
+
     const lublinCityTowns = validTowns.filter(t =>
-        t.toLocaleLowerCase('pl-PL') === 'lublin' ||
+        normalizeTownName(t) === 'lublin' ||
         String(locationsDatabase[t] || '').toLocaleLowerCase('pl-PL').includes('miasto na prawach powiatu lublin')
     );
-    const ruralTowns = validTowns.filter(t => !lublinCityTowns.includes(t));
+    const belzyceTowns = validTowns.filter(t => normalizeTownName(t) === 'belzyce');
+    const bychawaTowns = validTowns.filter(t => normalizeTownName(t) === 'bychawa');
+    const priorityTowns = [...lublinCityTowns, ...belzyceTowns, ...bychawaTowns];
+    const remainingTowns = validTowns.filter(t => !priorityTowns.includes(t));
+
+    const weightedTownPools = [
+        { towns: lublinCityTowns, weight: 50 },
+        { towns: belzyceTowns, weight: 15 },
+        { towns: bychawaTowns, weight: 15 },
+        { towns: remainingTowns, weight: 20 }
+    ].filter(pool => pool.towns.length > 0);
 
     let randomTown;
-    const chooseCity = Math.random() < 0.55;
-    if (chooseCity && lublinCityTowns.length > 0) {
-        randomTown = lublinCityTowns[Math.floor(Math.random() * lublinCityTowns.length)];
-    } else if (ruralTowns.length > 0) {
-        randomTown = ruralTowns[Math.floor(Math.random() * ruralTowns.length)];
-    } else if (lublinCityTowns.length > 0) {
-        randomTown = lublinCityTowns[Math.floor(Math.random() * lublinCityTowns.length)];
+    if (weightedTownPools.length > 0) {
+        const totalAvailableWeight = weightedTownPools.reduce((sum, pool) => sum + pool.weight, 0);
+        let roll = Math.random() * totalAvailableWeight;
+        let selectedPool = weightedTownPools[weightedTownPools.length - 1];
+        for (const pool of weightedTownPools) {
+            roll -= pool.weight;
+            if (roll < 0) {
+                selectedPool = pool;
+                break;
+            }
+        }
+        randomTown = selectedPool.towns[Math.floor(Math.random() * selectedPool.towns.length)];
     } else {
         randomTown = currentProfile.defaultTown || 'Lublin';
     }
