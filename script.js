@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 6.1 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 7.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -365,7 +365,8 @@ function applyCountyProfile(countyId) {
     shiftStats = { cprTotalGenerated: 0, cprAccepted: 0, cprRefused: 0, refusalReasons: {} };
     Object.keys(openRadioWindows).forEach(k => closeRadioWindow(k));
 
-    loadSimulationState();
+    const restoredShift = loadSimulationState();
+    if (!restoredShift) initializeSimulationCalendar(selectedSeasonOverride);
     updateJrgSelectOptions();
     renderUnits();
     renderEvents();
@@ -1043,20 +1044,41 @@ function setSimulationSeason(value) {
     selectedSeasonOverride = allowed.includes(value) ? value : 'auto';
     try { localStorage.setItem('swdSelectedSeason', selectedSeasonOverride); } catch (e) {}
     selectedWeatherOverride = 'auto';
+    initializeSimulationCalendar(selectedSeasonOverride);
     updateWeatherDisplay(true);
     scheduleNextAutoCPR(false);
 }
-function getSeasonInfo(date = new Date()) {
+function getSeasonNameForDate(date = new Date()) {
     const month = date.getMonth() + 1;
-    if (selectedSeasonOverride !== 'auto') {
-        const ranges = { 'Wiosna': [4, 19], 'Lato': [16, 32], 'Jesień': [2, 17], 'Zima': [-12, 5] };
-        const range = ranges[selectedSeasonOverride];
-        return { name: selectedSeasonOverride, min: range[0], max: range[1] };
-    }
-    if (month >= 3 && month <= 5) return { name: 'Wiosna', min: 4, max: 19 };
-    if (month >= 6 && month <= 8) return { name: 'Lato', min: 16, max: 32 };
-    if (month >= 9 && month <= 11) return { name: 'Jesień', min: 2, max: 17 };
-    return { name: 'Zima', min: -12, max: 5 };
+    if (month >= 3 && month <= 5) return 'Wiosna';
+    if (month >= 6 && month <= 8) return 'Lato';
+    if (month >= 9 && month <= 11) return 'Jesień';
+    return 'Zima';
+}
+function getSeasonInfo(date = new Date()) {
+    const name = selectedSeasonOverride !== 'auto' ? selectedSeasonOverride : getSeasonNameForDate(date);
+    const ranges = { 'Wiosna': [4, 19], 'Lato': [16, 32], 'Jesień': [2, 17], 'Zima': [-12, 5] };
+    const range = ranges[name];
+    return { name, min: range[0], max: range[1] };
+}
+function getSeasonDateBounds(season, year) {
+    const leap = new Date(year, 1, 29).getMonth() === 1;
+    const bounds = {
+        'Wiosna': [new Date(year, 2, 1), new Date(year, 4, 31)],
+        'Lato': [new Date(year, 5, 1), new Date(year, 7, 31)],
+        'Jesień': [new Date(year, 8, 1), new Date(year, 10, 30)],
+        'Zima': [new Date(year, 0, 1), new Date(year, 1, leap ? 29 : 28)]
+    };
+    if (season === 'Zima') return [new Date(year - 1, 11, 1), new Date(year, 1, leap ? 29 : 28)];
+    return bounds[season] || bounds[getSeasonNameForDate(new Date())];
+}
+function randomDateForSeason(season) {
+    const year = new Date().getFullYear();
+    const [start, end] = getSeasonDateBounds(season, year);
+    const days = Math.round((end - start) / 86400000);
+    const date = new Date(start);
+    date.setDate(start.getDate() + Math.floor(Math.random() * (days + 1)));
+    return date.toLocaleDateString('sv-SE');
 }
 function getWeatherSnapshot(date = new Date()) {
     const season = getSeasonInfo(date);
@@ -1134,11 +1156,17 @@ function getWeatherIncidentContext() {
     return `${w.season}, ${w.temperature}°C, ${w.condition}`;
 }
 
-// --- ZEGAR SYMULACJI: 45 minut dnia + 15 minut nocy przy prędkości 1x ---
-// Jeden krok symulacji (1 s czasu rzeczywistego przy 1x) przesuwa zegar o 24 s.
-// Daje to 18 godzin dnia (45 min) i 6 godzin nocy (15 min).
-let simClockSeconds = 6 * 60 * 60;
+// --- ZEGAR SYMULACJI: czas rzeczywisty 1:1, z naturalnym cyklem słonecznym Lublina ---
+let simClockSeconds = 8 * 3600 + 15 * 60;
 let simClockBaseDate = new Date().toLocaleDateString('sv-SE');
+function initializeSimulationCalendar(season = selectedSeasonOverride) {
+    const chosenSeason = season === 'auto' ? getSeasonNameForDate(new Date()) : season;
+    simClockBaseDate = randomDateForSeason(chosenSeason);
+    simClockSeconds = 8 * 3600 + 15 * 60;
+    const clockEl = document.getElementById('clock-box');
+    if (clockEl) clockEl.textContent = getSimulationClockLabel();
+    saveSimulationState();
+}
 function getSimulationClockParts() {
     const total = Math.max(0, Math.floor(Number(simClockSeconds) || 0));
     const dayOffset = Math.floor(total / 86400);
@@ -1146,22 +1174,53 @@ function getSimulationClockParts() {
     const hour = Math.floor(secondsOfDay / 3600);
     const minute = Math.floor((secondsOfDay % 3600) / 60);
     const second = secondsOfDay % 60;
-    const phase = hour >= 6 && hour < 24 ? 'Dzień' : 'Noc';
     const date = new Date(`${simClockBaseDate}T00:00:00`);
     date.setDate(date.getDate() + dayOffset);
-    return { dayOffset, hour, minute, second, phase, date };
+    const sun = getLublinSunTimes(date);
+    const phase = secondsOfDay >= sun.sunrise && secondsOfDay < sun.sunset ? 'Dzień' : 'Noc';
+    return { dayOffset, hour, minute, second, phase, date, sun };
 }
 function getSimulationClockLabel() {
     const t = getSimulationClockParts();
     const pad = n => String(n).padStart(2, '0');
-    return `${t.date.toLocaleDateString('pl-PL')} ${pad(t.hour)}:${pad(t.minute)}:${pad(t.second)} • ${t.phase === 'Dzień' ? '☀️ DZIEŃ' : '🌙 NOC'}`;
+    const dateLabel = t.date.toLocaleDateString('pl-PL', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const season = getSeasonNameForDate(t.date);
+    return `${dateLabel.charAt(0).toLocaleUpperCase('pl-PL') + dateLabel.slice(1)} • ${season}\n${pad(t.hour)}:${pad(t.minute)}:${pad(t.second)}\n${t.phase === 'Dzień' ? '☀ Dzień' : '🌙 Noc'} | Prędkość ${simSpeed}×`;
+}
+// Przybliżone czasy wschodu i zachodu słońca wg położenia Lublina (51.2465 N, 22.5684 E).
+function getLublinSunTimes(date) {
+    const lat = 51.2465, lon = 22.5684;
+    const day = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / 86400000);
+    const calc = isSunrise => {
+        const lngHour = lon / 15;
+        const t = day + ((isSunrise ? 6 : 18) - lngHour) / 24;
+        const meanAnomaly = 0.9856 * t - 3.289;
+        let trueLong = meanAnomaly + 1.916 * Math.sin(meanAnomaly * Math.PI / 180) + 0.020 * Math.sin(2 * meanAnomaly * Math.PI / 180) + 282.634;
+        trueLong = (trueLong + 360) % 360;
+        let rightAscension = Math.atan(0.91764 * Math.tan(trueLong * Math.PI / 180)) * 180 / Math.PI;
+        rightAscension = (rightAscension + 360) % 360;
+        rightAscension += Math.floor(trueLong / 90) * 90 - Math.floor(rightAscension / 90) * 90;
+        rightAscension /= 15;
+        const sinDec = 0.39782 * Math.sin(trueLong * Math.PI / 180);
+        const cosDec = Math.cos(Math.asin(sinDec));
+        const cosH = (Math.cos(90.833 * Math.PI / 180) - sinDec * Math.sin(lat * Math.PI / 180)) / (cosDec * Math.cos(lat * Math.PI / 180));
+        if (cosH > 1) return 12 * 3600;
+        if (cosH < -1) return 0;
+        const hourAngle = (isSunrise ? 360 - Math.acos(cosH) * 180 / Math.PI : Math.acos(cosH) * 180 / Math.PI) / 15;
+        const utcHours = hourAngle + rightAscension - 0.06571 * t - 6.622 - lngHour;
+        const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) + ((utcHours % 24 + 24) % 24) * 3600000);
+        const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(utcDate);
+        const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+        return Number(values.hour) * 3600 + Number(values.minute) * 60 + Number(values.second);
+    };
+    return { sunrise: calc(true), sunset: calc(false) };
 }
 function advanceSimulationClock() {
-    simClockSeconds += 24;
+    simClockSeconds += 1;
     const clockEl = document.getElementById('clock-box');
     if (clockEl) {
         clockEl.textContent = getSimulationClockLabel();
-        clockEl.title = 'Cykl symulacji: dzień 45 min, noc 15 min przy prędkości 1x';
+        clockEl.title = 'Czas symulacji płynie 1:1; wschód i zachód słońca dla Lublina';
         clockEl.classList.toggle('simulation-night', getSimulationClockParts().phase === 'Noc');
     }
 }
@@ -1321,8 +1380,9 @@ function injectSpeedAndSaveControls() {
         bar.style.flexWrap = 'wrap';
         const speedBox = document.createElement('div');
         speedBox.id = 'swd-speed-controls';
-        speedBox.style.cssText = 'display: inline-flex; align-items: center; gap: 3px; background: #d4d0c8; border: 1px solid #808080; padding: 2px 6px; border-radius: 2px; margin-left: auto;';
+        speedBox.style.cssText = 'display: inline-flex; flex-direction: column; align-items: stretch; gap: 4px; background: #d4d0c8; border: 1px solid #808080; padding: 3px 6px; border-radius: 2px; margin-left: auto;';
         speedBox.innerHTML = `
+          <div id="swd-speed-buttons" style="display:flex; align-items:center; gap:3px; flex-wrap:wrap;">
             <span style="font-weight:bold; color:#000; margin-right:2px;">⏩ Tempo:</span>
             <button id="btn-speed-1x" class="btn-win" style="padding: 1px 7px; font-weight: bold; background: #0a246a; color: #fff;" onclick="setSimulationSpeed(1)">1x</button>
             <button id="btn-speed-2x" class="btn-win" style="padding: 1px 7px; font-weight: bold;" onclick="setSimulationSpeed(2)">2x</button>
@@ -1332,7 +1392,14 @@ function injectSpeedAndSaveControls() {
             <button class="btn-win" style="padding: 1px 6px; font-weight: bold;" onclick="exportShiftStateToFile()">💾 Eksportuj</button>
             <button class="btn-win" style="padding: 1px 6px;" onclick="importShiftStateFromFile()">📂 Wczytaj</button>
             <button class="btn-win" style="padding: 1px 6px; background:#ffe6e6; color:#800000;" onclick="resetShiftState()">🗑️ Reset</button>
+          </div>
         `;
+        const clockEl = document.getElementById('clock-box');
+        if (clockEl) {
+            clockEl.style.cssText = 'white-space:pre-line; text-align:center; line-height:1.35; min-width:190px; font-weight:bold; background:#f7f7f7;';
+            speedBox.appendChild(clockEl);
+            clockEl.textContent = getSimulationClockLabel();
+        }
         bar.appendChild(speedBox);
     }
 }
@@ -2932,7 +2999,7 @@ async function simulateIncomingCPR() {
     const winterConditions = currentWeather && currentWeather.season === 'Zima';
     // Zimą częściej pojawiają się miejscowe zagrożenia drogowe i atmosferyczne.
     const activeSeason = currentWeather?.season || getSeasonInfo().name;
-    const fireChance = activeSeason === 'Zima' ? 0.24 : activeSeason === 'Wiosna' ? 0.58 : activeSeason === 'Lato' ? 0.56 : 0.46;
+    const fireChance = (activeSeason === 'Wiosna' || activeSeason === 'Lato') ? 0.50 : 0.45;
     const chosenType = Math.random() < fireChance ? 'P' : 'MZ';
 
     // --- 2. POBRANIE ULIC DLA WYLOSOWANEJ MIEJSCOWOŚCI ---
@@ -2962,11 +3029,11 @@ async function simulateIncomingCPR() {
 
     let chosenTemplate;
     let incidentClassification;
-    const isMonitoringEvent = !isExpresswayEvent && !isStormWeather() && Math.random() < 0.08;
+    const isMonitoringEvent = chosenType === 'P' && !isExpresswayEvent && !isStormWeather() && Math.random() < 0.08;
     if (isStormWeather()) {
         // Podczas burzy nie generujemy pożarów traw, pól ani lasów.
         // Większość zgłoszeń to MZ; rzadziej pożar budynku po możliwym uderzeniu pioruna.
-        const stormFire = Math.random() < 0.16;
+        const stormFire = Math.random() < fireChance;
         const stormType = stormFire ? 'P' : 'MZ';
         const stormTemplates = stormFire ? [
             { desc: 'Zgłoszenie pożaru poddasza budynku mieszkalnego. Zgłaszający podejrzewa, że wcześniej w dach uderzył piorun; widoczny jest dym.', subtype: 'P - Obiekty mieszkalne' },
@@ -3006,7 +3073,7 @@ async function simulateIncomingCPR() {
         let highwayAI = null;
         let highwayType = 'MZ';
         if (Math.random() < highwayAIChance) {
-            highwayType = Math.random() < 0.88 ? 'MZ' : 'P';
+            highwayType = chosenType;
             highwayAI = await generateAIEventTemplate(
                 highwayType,
                 randomTown,
@@ -3025,17 +3092,18 @@ async function simulateIncomingCPR() {
         } else if (/burz|wiatr|wichur/i.test(highwayCondition)) {
             weatherHighwayPattern = /wiatr|gałęz|przeszkod|przyczep/i;
         }
+        const typeHighwayTemplates = expresswayEventTemplates.filter(item => item.type === chosenType);
         const weatherHighwayPool = weatherHighwayPattern
-            ? expresswayEventTemplates.filter(item => weatherHighwayPattern.test(item.desc))
+            ? typeHighwayTemplates.filter(item => weatherHighwayPattern.test(item.desc))
             : [];
-        const collisionHighwayPool = expresswayEventTemplates.filter(item => /koliz|zderz|wypad|poślizg|uderzył/i.test(item.desc));
+        const collisionHighwayPool = typeHighwayTemplates.filter(item => /koliz|zderz|wypad|poślizg|uderzył/i.test(item.desc));
         let localHighwayTemplate;
         if (weatherHighwayPool.length && Math.random() < 0.72) {
             localHighwayTemplate = weatherHighwayPool[Math.floor(Math.random() * weatherHighwayPool.length)];
         } else if (collisionHighwayPool.length && Math.random() < 0.68) {
             localHighwayTemplate = collisionHighwayPool[Math.floor(Math.random() * collisionHighwayPool.length)];
         } else {
-            localHighwayTemplate = expresswayEventTemplates[Math.floor(Math.random() * expresswayEventTemplates.length)];
+            localHighwayTemplate = typeHighwayTemplates[Math.floor(Math.random() * typeHighwayTemplates.length)] || expresswayEventTemplates[Math.floor(Math.random() * expresswayEventTemplates.length)];
         }
         chosenTemplate = highwayAIValid
             ? { ...highwayAI, type: highwayType }
@@ -3679,7 +3747,7 @@ function getOspTurnoutRefusal(unit, vehicle) {
     if (!unit || !vehicle || /JRG|KP PSP|KM PSP/i.test(String(unit.name || ''))) return null;
     // Losowanie wykonywane jest dopiero po zakończeniu czasu alarmowania w runSimulationTick.
     // Progi zależą od ZEGARA SYMULACJI (a więc także od przyspieszenia gry):
-    // 08:00–11:59: KSRG 5%, poza KSRG 15%; poza tym przedziałem: 3% / 13%.
+    // 08:00–12:00: KSRG 5%, poza KSRG 15%; poza tym przedziałem: 3% / 13%.
     const isKSRG = /KSRG/i.test(String(unit.name || ''));
     const simulationHour = getSimulationClockParts().hour;
     const daytimePeak = simulationHour >= 8 && simulationHour < 12;
