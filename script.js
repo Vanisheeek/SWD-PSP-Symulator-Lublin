@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 7.1 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 7.2 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -3001,7 +3001,7 @@ async function simulateIncomingCPR() {
     const winterConditions = currentWeather && currentWeather.season === 'Zima';
     // Zimą częściej pojawiają się miejscowe zagrożenia drogowe i atmosferyczne.
     const activeSeason = currentWeather?.season || getSeasonInfo().name;
-    const fireChance = (activeSeason === 'Wiosna' || activeSeason === 'Lato') ? 0.50 : 0.45;
+    const fireChance = activeSeason === 'Wiosna' ? 0.55 : (activeSeason === 'Lato' ? 0.50 : 0.45);
     const chosenType = Math.random() < fireChance ? 'P' : 'MZ';
 
     // --- 2. POBRANIE ULIC DLA WYLOSOWANEJ MIEJSCOWOŚCI ---
@@ -3268,7 +3268,12 @@ async function simulateIncomingCPR() {
             const seasonPool = (seasonalTemplates[activeSeason] || []).filter(item => (!(isLublinUrban || isBychawaUrban) || !isRuralIncident(item)) && !isWinterGrassFire(item) && !isSeasonIncompatible(item));
             // Sezonowe zgłoszenia są częstym dodatkiem, ale zwykłe zdarzenia nadal pozostają w puli.
             const safeWeatherPool = weatherEligiblePool.filter(item => !isWinterGrassFire(item) && !isSeasonIncompatible(item) && (!(isLublinUrban || isBychawaUrban) || !isRuralIncident(item)));
-            if (safeWeatherPool.length && Math.random() < 0.62) {
+            // Zdarzenia pogodowe mają być dodatkiem do zwykłych interwencji.
+            // Przy zwykłej pogodzie pojawiają się sporadycznie; podczas burz,
+            // nawałnic, ulew i wichur ich udział wyraźnie rośnie.
+            const severeWeatherNow = /burz|nawałnic|wichur|ulew|oberwan\w* chmur|gwałtown\w* opad|intensywn\w* opad|siln\w* wiatr|śnieżyc|zamieć|gołoledź|oblodz/i.test(weatherConditionNow);
+            const weatherEventChance = severeWeatherNow ? 0.38 : 0.05;
+            if (safeWeatherPool.length && Math.random() < weatherEventChance) {
                 chosenTemplate = safeWeatherPool[Math.floor(Math.random() * safeWeatherPool.length)];
             } else if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.76 : activeSeason === 'Wiosna' ? 0.64 : activeSeason === 'Lato' ? 0.64 : 0.68)) {
                 const eligible = seasonPool.filter(item => item.subtype.startsWith(chosenType + ' -'));
