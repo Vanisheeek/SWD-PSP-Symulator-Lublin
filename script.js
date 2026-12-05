@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 7.3 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 7.5 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -919,7 +919,7 @@ async function generateAIEventTemplate(type, townName = '', extraRules = '') {
     const stormRule = isStormWeather()
         ? 'AKTUALNIE TRWA BURZA. Preferuj zdarzenia burzowe: powalone drzewa, zerwane przewody energetyczne, uszkodzone dachy, zalane posesje/piwnice/ulice, lokalne podtopienia i skutki silnego wiatru. Dopuszczalny jest pożar budynku po uderzeniu pioruna. BEZWZGLĘDNIE NIE GENERUJ pożarów traw, pól, lasów, nieużytków ani upraw. Nie twierdź, że piorun na pewno uderzył, jeśli zgłaszający tego nie widział.'
         : '';
-    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${extraRules} ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. Czas symulacji: ${getSimulationClockLabel()} (${isSimulationNight() ? 'noc — ograniczona widoczność, brak typowych prac polowych' : 'dzień'}). Aktualna pogoda: ${getWeatherIncidentContext()}. ${weatherIncidentRules} ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. W MZ rotuj między wypadkami i kolizjami, otwarciami mieszkań, pomocą osobom, zagrożeniami infrastruktury, zdarzeniami atmosferycznymi, wyciekami i pomocą innym służbom; nie dominuj burzami ani deszczem. Dodawaj nowe, wiarygodne warianty okoliczności i mechanizmu zdarzenia, bez powtarzania szablonów. Za każdym razem zmieniaj okoliczności i mechanizm zdarzenia. Uwzględnij logicznie typ obiektu, porę dnia (${isSimulationNight() ? 'noc — nie generuj typowych dziennych prac polowych ani ruchu szkolnego' : 'dzień'}), dostęp do miejsca i charakter zagrożenia, ale nie twórz sztucznych szczegółów. Dla pożaru opisz co się pali i skąd wydobywa się dym; dla MZ opisz co się stało, gdzie i jakie zagrożenie zauważył świadek. Nie podawaj liczby poszkodowanych, jeśli zgłaszający jej nie zna. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${extraRules} ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo(getSimulationClockParts().date).name}. Czas symulacji: ${getSimulationClockLabel()} (${isSimulationNight() ? 'noc — ograniczona widoczność, brak typowych prac polowych' : 'dzień'}). Aktualna pogoda: ${getWeatherIncidentContext()}. ${weatherIncidentRules} ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. W MZ rotuj między wypadkami i kolizjami, otwarciami mieszkań, pomocą osobom, zagrożeniami infrastruktury, zdarzeniami atmosferycznymi, wyciekami i pomocą innym służbom; nie dominuj burzami ani deszczem. Dodawaj nowe, wiarygodne warianty okoliczności i mechanizmu zdarzenia, bez powtarzania szablonów. Za każdym razem zmieniaj okoliczności i mechanizm zdarzenia. Uwzględnij logicznie typ obiektu, porę dnia (${isSimulationNight() ? 'noc — nie generuj typowych dziennych prac polowych ani ruchu szkolnego' : 'dzień'}), dostęp do miejsca i charakter zagrożenia, ale nie twórz sztucznych szczegółów. Dla pożaru opisz co się pali i skąd wydobywa się dym; dla MZ opisz co się stało, gdzie i jakie zagrożenie zauważył świadek. Nie podawaj liczby poszkodowanych, jeśli zgłaszający jej nie zna. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
     try {
         const raw = await callUniversalAI(
             "Jesteś doświadczonym dyspozytorem i autorem realistycznych zgłoszeń CPR do symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Każde zgłoszenie ma mieć logiczny przebieg, wiarygodną skalę, konkretny rodzaj obiektu lub zagrożenia i brzmieć inaczej niż poprzednie. Nie powtarzaj tych samych schematów, nie dopisuj fikcyjnych nazwisk, numerów domów, nazw ulic ani służb już zadysponowanych. Nie mieszaj kategorii P i MZ. Treść zgłoszenia ma opisywać wyłącznie to, co może wiedzieć zgłaszający, a nie rozpoznanie straży pożarnej.",
@@ -931,7 +931,7 @@ async function generateAIEventTemplate(type, townName = '', extraRules = '') {
         const desc = stripWeatherFromCPRDescription(parsed.desc);
         const aiSubtype = String(parsed.subtype || '').trim();
         if (desc.length >= 15 && desc.length <= 240) {
-            const winterGrassFire = (currentWeather?.season || getSeasonInfo().name) === 'Zima' && type === 'P' &&
+            const winterGrassFire = (currentWeather?.season || getSeasonInfo(getSimulationClockParts().date).name) === 'Zima' && type === 'P' &&
                 /pożar|pali się|płonie|ogień/i.test(desc) && /traw|łąk|pól|nieużyt|trzcin|torfow|ściernisk|pozostałości roślin/i.test(desc);
             if (winterGrassFire) return null;
             // Klasyfikacja wynika z treści zgłoszenia. Nazwa podtypu zwrócona
@@ -1044,8 +1044,10 @@ function setSimulationSeason(value) {
     selectedSeasonOverride = allowed.includes(value) ? value : 'auto';
     try { localStorage.setItem('swdSelectedSeason', selectedSeasonOverride); } catch (e) {}
     selectedWeatherOverride = 'auto';
+    clearTimeout(weatherAlertTimeoutId); clearTimeout(weatherEpisodeEndTimeoutId); activeWeatherEpisode = null;
     initializeSimulationCalendar(selectedSeasonOverride);
     updateWeatherDisplay(true);
+    scheduleAutomaticWeatherChange();
     scheduleNextAutoCPR(false);
 }
 function getSeasonNameForDate(date = new Date()) {
@@ -1056,7 +1058,7 @@ function getSeasonNameForDate(date = new Date()) {
     return 'Zima';
 }
 function getSeasonInfo(date = new Date()) {
-    const name = selectedSeasonOverride !== 'auto' ? selectedSeasonOverride : getSeasonNameForDate(date);
+    const name = getSeasonNameForDate(date);
     const ranges = { 'Wiosna': [4, 19], 'Lato': [16, 32], 'Jesień': [2, 17], 'Zima': [-12, 5] };
     const range = ranges[name];
     return { name, min: range[0], max: range[1] };
@@ -1086,7 +1088,7 @@ function getWeatherSnapshot(date = new Date()) {
     // Wiosną i latem stanem bazowym jest pogoda słoneczna. Zjawiska gwałtowne
     // są uruchamiane osobnym, losowym epizodem, a nie losowane jako codzienna pogoda.
     if (season.name === 'Wiosna' || season.name === 'Lato') {
-        const calm = choices.filter(x => /słonecznie|bezchmurnie|zachmurzenie/i.test(x.name));
+        const calm = choices.filter(x => /słonecznie/i.test(x.name));
         const condition = calm[Math.floor(Math.random() * calm.length)] || {name:'słonecznie',icon:'☀️'};
         const temp = Math.floor(Math.random() * (season.max - season.min + 1)) + season.min;
         return { season: season.name, condition: condition.name, icon: condition.icon, temperature: temp };
@@ -1095,7 +1097,7 @@ function getWeatherSnapshot(date = new Date()) {
     const condition = choices[Math.floor(Math.random() * choices.length)];
     return { season: season.name, condition: condition.name, icon: condition.icon, temperature: temp };
 }
-let currentWeather = getWeatherSnapshot();
+let currentWeather = getWeatherSnapshot(new Date(randomDateForSeason(selectedSeasonOverride === 'auto' ? getSeasonNameForDate(new Date()) : selectedSeasonOverride) + 'T12:00:00'));
 let weatherRefreshTimeoutId = null;
 let weatherEpisodeEndTimeoutId = null;
 let weatherAlertTimeoutId = null;
@@ -1136,7 +1138,7 @@ function weatherWarningText(kind, degree, durationMinutes) {
 function startWeatherEpisode() {
     if (!isSpringOrSummer() || !getWeatherWarningWindowOpen() || activeWeatherEpisode) return false;
     // Burze, wichury i ulewy są możliwe, ale nie są obowiązkowe każdego dnia.
-    if (Math.random() > (getSeasonInfo().name === 'Lato' ? 0.24 : 0.16)) return false;
+    if (Math.random() > (getSeasonInfo(getSimulationClockParts().date).name === 'Lato' ? 0.24 : 0.16)) return false;
     const kinds = ['burza', 'wiatr', 'deszcz'];
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
     const degree = Math.random() < 0.68 ? 1 : Math.random() < 0.82 ? 2 : 3;
@@ -1156,7 +1158,7 @@ function startWeatherEpisode() {
         logToMainRadio('SKKM', `Rozpoczęło się prognozowane zjawisko: ${condition}. Ostrzeżenie pozostaje w mocy.`, '#ffb347', false);
         weatherEpisodeEndTimeoutId = setTimeout(() => {
             activeWeatherEpisode = null;
-            currentWeather = getWeatherSnapshot();
+            currentWeather = getWeatherSnapshot(getSimulationClockParts().date);
             updateWeatherDisplay(false);
             scheduleNextAutoCPR(false);
             logToMainRadio('SKKM', 'Zjawisko pogodowe ustąpiło. Warunki pogodowe wracają do typowych dla pory roku.', '#7CFC00', false);
@@ -1173,11 +1175,11 @@ function scheduleAutomaticWeatherChange() {
             if (!activeWeatherEpisode) startWeatherEpisode();
             // Wiosna/lato pozostają słoneczne, jeśli nie rozpoczął się epizod.
             if (!activeWeatherEpisode) {
-                currentWeather = getWeatherSnapshot();
+                currentWeather = getWeatherSnapshot(getSimulationClockParts().date);
                 updateWeatherDisplay(false);
             }
         } else {
-            currentWeather = getWeatherSnapshot();
+            currentWeather = getWeatherSnapshot(getSimulationClockParts().date);
             updateWeatherDisplay(false);
         }
         scheduleNextAutoCPR(false);
@@ -1218,7 +1220,7 @@ function updateWeatherDisplay(force = false) {
     if (oldWeatherPicker) oldWeatherPicker.remove();
 
     if ((force || !display.dataset.initialized) && !activeWeatherEpisode) {
-        currentWeather = getWeatherSnapshot();
+        currentWeather = getWeatherSnapshot(getSimulationClockParts().date);
         display.dataset.initialized = '1';
     }
     display.title = 'Automatycznie losowana pogoda; ręcznie można zmienić tylko porę roku';
@@ -1232,7 +1234,7 @@ function getWeatherIncidentContext() {
 
 // --- ZEGAR SYMULACJI: 1 godzina gry = 5 minut rzeczywistych przy 1x; naturalny cykl słoneczny Lublina ---
 let simClockSeconds = 8 * 3600 + 15 * 60;
-let simClockBaseDate = new Date().toLocaleDateString('sv-SE');
+let simClockBaseDate = randomDateForSeason(selectedSeasonOverride === 'auto' ? getSeasonNameForDate(new Date()) : selectedSeasonOverride);
 function initializeSimulationCalendar(season = selectedSeasonOverride) {
     const chosenSeason = season === 'auto' ? getSeasonNameForDate(new Date()) : season;
     simClockBaseDate = randomDateForSeason(chosenSeason);
@@ -1292,7 +1294,7 @@ function getLublinSunTimes(date) {
 function advanceSimulationClock() {
     // Przy 1x upływa 12 sekund gry na sekundę rzeczywistą (1 godzina gry = 5 minut).
     // Przyspieszenia 2x i 5x mnożą tę wartość proporcjonalnie.
-    simClockSeconds += 12 * simSpeed;
+    simClockSeconds += 12;
     const clockEl = document.getElementById('clock-box');
     if (clockEl) {
         clockEl.textContent = getSimulationClockLabel();
@@ -2685,18 +2687,34 @@ function sendCustomInputRadio(evId) {
     sendRadioReplyDynamic(evId, val);
 }
 
+function incidentMatchesWeather(item, season) {
+    if (!item) return false;
+    const d = String(item.desc || '').toLowerCase();
+    const w = String(currentWeather?.condition || '').toLowerCase();
+    const checks = [ [/burz|piorun|wyładowan|gradobic/, /burz/], [/siln\w* wiatr|wichur|nawałnic|powalon|powalił|zerw[a-ząćęłńóśźż]* przewod/, /wiatr|burz|wichur/], [/ulew|zalani|zalewa|podtop|intensywn\w* opad|woda opadowa|mokrej nawierzchni/, /deszcz|burz|ulew/], [/gołoledź|oblodz|marzną|śliskiej jezdni/, /gołoledź|marzną|przymrozk|śnieg/], [/śnieg|śnieży|zamieć|sople|odśnież/, /śnieg|śnieży|zamieć|marzną/], [/mgła|mgle/, /mgł/] ];
+    if (checks.some(([a,b]) => a.test(d) && !b.test(w))) return false;
+    if (/^P/.test(item.subtype || '') && /traw|torfow|ściernisk|poszyci|nieużyt|zboż/.test(d) && (season === 'Zima' || /burz|ulew|deszcz/.test(w))) return false;
+    return true;
+}
+
 function getCommandRank(vehicle) {
-    const uName = (vehicle.unitName || "").toUpperCase();
-    const vId = (vehicle.id || "").toUpperCase();
-    if (uName.includes("KP PSP") || uName.includes("KM PSP")) return 4.0;
-    if (uName.includes("JRG")) {
-        if (vId.includes("90")) return 3.3;
-        if (vId.includes("21")) return 3.2;
-        if (vId.includes("25")) return 3.1;
-        return 3.0;
-    }
-    if (uName.includes("KSRG")) return 2.0;
-    return 1.0;
+    const uName = String(vehicle.unitName || '').toUpperCase();
+    if (uName.includes('JRG') || uName.includes('PSP')) return 3;
+    return uName.includes('KSRG') ? 2 : 1;
+}
+function updateIncidentCommand(ev, vehicle) {
+    if (ev.type === 'PZR') return;
+    const rank = getCommandRank(vehicle);
+    if (ev.kdrVehicleId && rank <= (ev.kdrRank || 0)) return;
+    const previous = ev.kdrVehicleId;
+    ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = rank;
+    ev.commandHistory = ev.commandHistory || [];
+    const message = `${previous ? 'Przejmuję' : 'Obejmuję'} dowodzenie na miejscu zdarzenia — ${rank === 3 ? vehicle.id : vehicle.unitName}.`;
+    ev.commandHistory.push({time:getSimulationTimeOnly(), vehicleId:vehicle.id, unitName:vehicle.unitName, reason:message});
+    ev.radioLogs = ev.radioLogs || [];
+    ev.radioLogs.push(`<div>[${getSimulationTimeOnly()}] ${vehicle.id}: ${message}</div>`);
+    updateRadioChatDynamic(ev.id);
+    logToMainRadio(vehicle.id, message, '#ffaa00', false);
 }
 
 function queueEventRadioFollowups(ev) {
@@ -2722,34 +2740,34 @@ function processEventRadioFollowups(ev) {
         let text = '';
         if (item.type === 'service') {
             if (item.service === 'police') {
-                text = 'Stanowisko Kierowania, na miejscu patrol Policji. Funkcjonariusze przejmują czynności w zakresie zabezpieczenia i organizacji ruchu.';
+                text = 'na miejscu patrol Policji. Funkcjonariusze przejmują czynności w zakresie zabezpieczenia i organizacji ruchu.';
                 ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.police = true;
             } else if (item.service === 'prm') {
-                text = 'Stanowisko Kierowania, na miejscu zespół ratownictwa medycznego. Ratownicy przejmują ocenę stanu osób poszkodowanych; przekazujemy im informacje z rozpoznania.';
+                text = 'na miejscu zespół ratownictwa medycznego. Ratownicy przejmują ocenę stanu osób poszkodowanych; przekazujemy im informacje z rozpoznania.';
                 ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.prm = true;
                 const desc = String(ev.desc || '').toLocaleLowerCase('pl-PL');
                 if (/poszkod|rann|nieprzytom|zakleszcz|wypad|potrącen/i.test(desc)) ev.aiFollowups.push({ type:'handover', dueAt:now + 25000 + Math.floor(Math.random()*25000) });
             } else if (item.service === 'gas') {
-                text = 'Stanowisko Kierowania, na miejscu pogotowie gazowe. Przedstawiciel służby został poinformowany o ustaleniach rozpoznania; wspólnie weryfikujemy instalację i bezpieczeństwo rejonu.';
+                text = 'na miejscu pogotowie gazowe. Przedstawiciel służby został poinformowany o ustaleniach rozpoznania; wspólnie weryfikujemy instalację i bezpieczeństwo rejonu.';
                 ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.gas = true;
             } else if (item.service === 'energy') {
-                text = 'Stanowisko Kierowania, na miejscu pogotowie energetyczne. Przekazaliśmy informacje o zagrożeniu; do czasu potwierdzenia odłączenia zasilania utrzymujemy wyznaczoną strefę bezpieczeństwa.';
+                text = 'na miejscu pogotowie energetyczne. Przekazaliśmy informacje o zagrożeniu; do czasu potwierdzenia odłączenia zasilania utrzymujemy wyznaczoną strefę bezpieczeństwa.';
                 ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.energy = true;
             } else if (item.service === 'municipal') {
-                text = 'Stanowisko Kierowania, na miejscu Straż Miejska. Funkcjonariusze pomagają w zabezpieczeniu i organizacji terenu działań.';
+                text = 'na miejscu Straż Miejska. Funkcjonariusze pomagają w zabezpieczeniu i organizacji terenu działań.';
                 ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.municipal = true;
             }
         } else if (item.type === 'handover') {
-            text = 'Stanowisko Kierowania, osoby wymagające pomocy medycznej zostały przekazane pod opiekę zespołu ratownictwa medycznego. Kontynuujemy zabezpieczenie miejsca zdarzenia.';
+            text = 'osoby wymagające pomocy medycznej zostały przekazane pod opiekę zespołu ratownictwa medycznego. Kontynuujemy zabezpieczenie miejsca zdarzenia.';
         } else if (item.type === 'progress') {
             const subtype = String(ev.subtype || '').toLowerCase();
             if (/atmosferycz|wiatr|burz|zalani|podtop|drzew|dach/i.test(subtype + ' ' + ev.desc))
-                text = 'Stanowisko Kierowania, zagrożenie zostało ograniczone. Sprawdzamy jeszcze bezpośrednie otoczenie i usuwamy pozostałe niebezpieczeństwa; po zakończeniu kontroli przekażemy meldunek końcowy.';
+                text = 'zagrożenie zostało ograniczone. Sprawdzamy jeszcze bezpośrednie otoczenie i usuwamy pozostałe niebezpieczeństwa; po zakończeniu kontroli przekażemy meldunek końcowy.';
             else if (/wypad|koliz|drog/i.test(subtype + ' ' + ev.desc))
-                text = 'Stanowisko Kierowania, miejsce zdarzenia jest zabezpieczone. Prowadzimy końcowe czynności porządkowe i sprawdzamy, czy na jezdni nie pozostały elementy stwarzające zagrożenie.';
+                text = 'miejsce zdarzenia jest zabezpieczone. Prowadzimy końcowe czynności porządkowe i sprawdzamy, czy na jezdni nie pozostały elementy stwarzające zagrożenie.';
             else if (/pożar|p -/i.test(subtype + ' ' + ev.desc))
-                text = 'Stanowisko Kierowania, sytuacja pożarowa została opanowana. Prowadzimy dogaszanie i kontrolę pogorzeliska, aby wykluczyć ponowne pojawienie się ognia.';
-            else text = 'Stanowisko Kierowania, działania przebiegają zgodnie z rozpoznaniem. Wykonujemy końcowe sprawdzenie miejsca i przekażemy informację po zakończeniu czynności.';
+                text = 'sytuacja pożarowa została opanowana. Prowadzimy dogaszanie i kontrolę pogorzeliska, aby wykluczyć ponowne pojawienie się ognia.';
+            else text = 'działania przebiegają zgodnie z rozpoznaniem. Wykonujemy końcowe sprawdzenie miejsca i przekażemy informację po zakończeniu czynności.';
         }
         if (text) {
             const kdr = ev.kdrVehicleId || (ev.vehicles || []).find(v => v.phase === 'ONSITE')?.id || 'Dowódca zastępu';
@@ -2788,19 +2806,7 @@ async function triggerArrivalRadioReport(ev, vehicle) {
     ev.recognitionAt = Date.now();
     createRadioWindow(ev.id);
 
-    const newRank = getCommandRank(vehicle);
-    const prevRank = ev.kdrRank || 0;
-    let takeoverText = '';
-    if (!ev.kdrVehicleId) {
-        ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = newRank;
-        ev.commandHistory = Array.isArray(ev.commandHistory) ? ev.commandHistory : [];
-        ev.commandHistory.push({ time: getSimulationTimeOnly(), vehicleId: vehicle.id, unitName: vehicle.unitName || '', reason: 'Pierwszy zastęp na miejscu obejmuje dowodzenie' });
-    } else if (newRank > prevRank) {
-        takeoverText = ` Dowodzenie na miejscu zdarzenia przejmuje dowódca zastępu ${vehicle.id} (${vehicle.unitName}).`;
-        ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = newRank;
-        ev.commandHistory = Array.isArray(ev.commandHistory) ? ev.commandHistory : [];
-        ev.commandHistory.push({ time: getSimulationTimeOnly(), vehicleId: vehicle.id, unitName: vehicle.unitName || '', reason: 'Przejęcie dowodzenia przez zastęp o wyższym priorytecie' });
-    }
+    const takeoverText = '';
 
     const vehiclesListStr = (ev.vehicles || []).map(v => `${v.id} (${v.unitName || 'jednostka'}, status: ${v.phase || 'nieustalony'})`).join(', ');
     const weatherAtScene = getWeatherIncidentContext();
@@ -3107,10 +3113,10 @@ async function simulateIncomingCPR() {
     const remainingTowns = validTowns.filter(t => !priorityTowns.includes(t));
 
     const weightedTownPools = [
-        { towns: lublinCityTowns, weight: 50 },
-        { towns: belzyceTowns, weight: 15 },
-        { towns: bychawaTowns, weight: 15 },
-        { towns: remainingTowns, weight: 20 }
+        { towns: lublinCityTowns, weight: 70 },
+        { towns: belzyceTowns, weight: 9 },
+        { towns: bychawaTowns, weight: 9 },
+        { towns: remainingTowns, weight: 12 }
     ].filter(pool => pool.towns.length > 0);
 
     let randomTown;
@@ -3134,7 +3140,7 @@ async function simulateIncomingCPR() {
     // z rzeczywistej geometrii S12/S17/S19 wewnątrz granicy powiatu lubelskiego.
     // Jeśli mapa nie zwróci geometrii, nie tworzymy fałszywego zdarzenia obok drogi.
     let expresswayLocation = null;
-    if (currentCountyId === 'lubelski' && Math.random() < 0.12) {
+    if (currentCountyId === 'lubelski' && !lublinCityTowns.includes(randomTown) && Math.random() < 0.12) {
         expresswayLocation = await pickRandomExpresswayLocationInCounty();
     }
     const isExpresswayEvent = !!expresswayLocation;
@@ -3142,7 +3148,7 @@ async function simulateIncomingCPR() {
 
     const winterConditions = currentWeather && currentWeather.season === 'Zima';
     // Zimą częściej pojawiają się miejscowe zagrożenia drogowe i atmosferyczne.
-    const activeSeason = currentWeather?.season || getSeasonInfo().name;
+    const activeSeason = currentWeather?.season || getSeasonInfo(getSimulationClockParts().date).name;
     const fireChance = activeSeason === 'Wiosna' ? 0.55 : (activeSeason === 'Lato' ? 0.50 : 0.45);
     const chosenType = Math.random() < fireChance ? 'P' : 'MZ';
 
@@ -3174,10 +3180,10 @@ async function simulateIncomingCPR() {
     let chosenTemplate;
     let incidentClassification;
     const isMonitoringEvent = chosenType === 'P' && !isExpresswayEvent && !isStormWeather() && Math.random() < 0.08;
-    if (isStormWeather()) {
+    if (isStormWeather() && chosenType === 'MZ' && Math.random() < 0.55) {
         // Podczas burzy nie generujemy pożarów traw, pól ani lasów.
         // Większość zgłoszeń to MZ; rzadziej pożar budynku po możliwym uderzeniu pioruna.
-        const stormFire = Math.random() < fireChance;
+        const stormFire = chosenType === 'P';
         const stormType = stormFire ? 'P' : 'MZ';
         const stormTemplates = stormFire ? [
             { desc: 'Zgłoszenie pożaru poddasza budynku mieszkalnego. Zgłaszający podejrzewa, że wcześniej w dach uderzył piorun; widoczny jest dym.', subtype: 'P - Obiekty mieszkalne' },
@@ -3284,7 +3290,7 @@ async function simulateIncomingCPR() {
         const isLublinUrban = townNormForFilter === 'lublin';
         const isBychawaUrban = townNormForFilter === 'bychawa' || townNormForFilter === 'm. bychawa';
         const ruralDescPattern = /\b(pole|pola|polu|zboże|zboża|kombajn|ciągnik|prasa rolnicza|gospodarstw|stodoł|obora|pastwisk|łąk|nieużyt|ściernisk|torfowisk|trzcin|poszycie leśne|skraj lasu|za wsią|droga gminna)\b/i;
-        const activeSeasonForAI = currentWeather?.season || getSeasonInfo().name;
+        const activeSeasonForAI = currentWeather?.season || getSeasonInfo(getSimulationClockParts().date).name;
         const winterGrassFire = activeSeasonForAI === 'Zima' && chosenType === 'P' && /traw|łąk|pól|nieużyt|trzcin|torfow|ściernisk|pozostałości roślin/i.test(aiTemplate?.desc || '');
         const incompatibleAISeason = activeSeasonForAI === 'Lato' && /śnieg|śnieży|zamieć|gołoledź|oblodz|sople|nawis śnieżn|odśnież|liście zatkały|opadłe liście|przymrozk/i.test(aiTemplate?.desc || '') || activeSeasonForAI === 'Wiosna' && /śnieg|śnieży|zamieć|gołoledź|oblodz|sople|nawis śnieżn|odśnież/i.test(aiTemplate?.desc || '');
         if (aiTemplate && !incompatibleAISeason && !(isLublinUrban && ruralDescPattern.test(aiTemplate.desc)) && !(isBychawaUrban && ruralDescPattern.test(aiTemplate.desc)) && !winterGrassFire) {
@@ -3414,7 +3420,7 @@ async function simulateIncomingCPR() {
             // Przy zwykłej pogodzie pojawiają się sporadycznie; podczas burz,
             // nawałnic, ulew i wichur ich udział wyraźnie rośnie.
             const severeWeatherNow = /burz|nawałnic|wichur|ulew|oberwan\w* chmur|gwałtown\w* opad|intensywn\w* opad|siln\w* wiatr|śnieżyc|zamieć|gołoledź|oblodz/i.test(weatherConditionNow);
-            const weatherEventChance = severeWeatherNow ? 0.38 : 0.05;
+            const weatherEventChance = severeWeatherNow ? 0.38 : 0;
             if (safeWeatherPool.length && Math.random() < weatherEventChance) {
                 chosenTemplate = safeWeatherPool[Math.floor(Math.random() * safeWeatherPool.length)];
             } else if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.76 : activeSeason === 'Wiosna' ? 0.64 : activeSeason === 'Lato' ? 0.64 : 0.68)) {
@@ -3447,15 +3453,14 @@ async function simulateIncomingCPR() {
         const availableFocusStreets = lublinKey
             ? lublinFocusStreets.filter(street => (streetsObj[lublinKey] || []).includes(street))
             : [];
-        const useWolkaMunicipality = wolkaAreaTowns.length > 0 &&
-            (!lublinKey || !availableFocusStreets.length || Math.random() < 0.52);
+        const useWolkaMunicipality = !lublinCityTowns.includes(randomTown) && wolkaAreaTowns.length > 0;
 
         if (useWolkaMunicipality) {
             randomTown = wolkaAreaTowns[Math.floor(Math.random() * wolkaAreaTowns.length)];
             baseStreet = '';
             const localNumber = Math.floor(Math.random() * 80) + 1;
             verifiedStreetAddress = String(localNumber);
-        } else if (lublinKey && availableFocusStreets.length) {
+        } else if (lublinCityTowns.includes(randomTown) && lublinKey && availableFocusStreets.length) {
             randomTown = lublinKey;
             baseStreet = availableFocusStreets[Math.floor(Math.random() * availableFocusStreets.length)];
             const localNumber = Math.floor(Math.random() * 80) + 1;
@@ -3464,6 +3469,15 @@ async function simulateIncomingCPR() {
         nearestJrg = autoSelectJRGByCity(randomTown, baseStreet) || nearestJrg;
     }
 
+    // Weryfikacja końcowa niezależna od źródła scenariusza.
+    if (!incidentMatchesWeather(chosenTemplate, activeSeason)) {
+        const urban = lublinCityTowns.includes(randomTown);
+        const fallback = incidentClassification.type === 'P'
+            ? (isExpresswayEvent ? {desc:'Pożar samochodu na pasie awaryjnym.', subtype:'P - Środki transportu'} : {desc:urban ? 'Dym wydobywa się z mieszkania w budynku wielorodzinnym.' : 'Zgłoszono pożar w domu jednorodzinnym.', subtype:'P - Obiekty mieszkalne'})
+            : (isExpresswayEvent ? {desc:'Zderzenie dwóch samochodów, jeden blokuje pas ruchu.', subtype:'MZ - Kolizja'} : {desc:urban ? 'Prośba o pomoc w otwarciu mieszkania, brak kontaktu z lokatorem.' : 'Kolizja dwóch pojazdów na drodze lokalnej.', subtype:urban ? 'MZ - Medyczne' : 'MZ - Kolizja'});
+        chosenTemplate = fallback;
+        incidentClassification.subtype = fallback.subtype;
+    }
     const generatedDesc = stripWeatherFromCPRDescription(chosenTemplate.desc);
     const expresswayStreet = expresswayLocation
         ? `${expresswayLocation.road}, ${expresswayLocation.area}, kierunek ${expresswayLocation.direction}`
@@ -4259,6 +4273,7 @@ function runSimulationTick() {
                     if (v.travelTime > 0) { v.travelTime--; needsRender = true; }
                     else {
                         v.phase = 'ONSITE';
+                        updateIncidentCommand(ev, v);
                         [...unitsPSP, ...unitsOSP].forEach(u => {
                             const veh = u.vehicles.find(vObj => vObj.id === v.id);
                             if (veh) {
