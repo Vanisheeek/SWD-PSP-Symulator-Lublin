@@ -3678,10 +3678,14 @@ function getCurrentIncidentCoordinates(city = '', street = '') {
 function getOspTurnoutRefusal(unit, vehicle) {
     if (!unit || !vehicle || /JRG|KP PSP|KM PSP/i.test(String(unit.name || ''))) return null;
     // Losowanie wykonywane jest dopiero po zakończeniu czasu alarmowania w runSimulationTick.
-    // Szansa ODMOWY wyjazdu: 3% dla OSP KSRG i 13% dla OSP spoza KSRG.
-    // Losowanie następuje dopiero po zakończeniu czasu alarmowania.
+    // Progi zależą od ZEGARA SYMULACJI (a więc także od przyspieszenia gry):
+    // 08:00–11:59: KSRG 5%, poza KSRG 15%; poza tym przedziałem: 3% / 13%.
     const isKSRG = /KSRG/i.test(String(unit.name || ''));
-    const refusalChance = isKSRG ? 0.03 : 0.13;
+    const simulationHour = getSimulationClockParts().hour;
+    const daytimePeak = simulationHour >= 8 && simulationHour < 12;
+    const refusalChance = daytimePeak
+        ? (isKSRG ? 0.05 : 0.15)
+        : (isKSRG ? 0.03 : 0.13);
     if (Math.random() >= refusalChance) return null;
     const reasons = [
         'brak kierowcy z uprawnieniami do prowadzenia tego pojazdu',
