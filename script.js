@@ -892,7 +892,7 @@ async function generateAIEventTemplate(type, townName = '', extraRules = '') {
     const allowed = subtypesData[type] || [];
     if (!allowed.length) return null;
     const seasonRules = {
-        'Zima': 'Zdecydowanie preferuj zdarzenia zimowe: kolizje i wypadki na gołoledzi, samochody w rowach, ciężarówki blokujące podjazdy, zaspy, zamiecie, intensywne opady śniegu, oblodzone chodniki, sople zwisające nad wejściami, nawisy śnieżne i konieczność usuwania śniegu z dachu, zagrożenie przeciążonym lub uszkodzonym dachem. Nie każde zgłoszenie musi być zimowe, ale mają dominować.',
+        'Zima': 'Preferuj zdarzenia zimowe: kolizje i wypadki na gołoledzi, samochody w rowach, ciężarówki blokujące podjazdy, zaspy, zamiecie, intensywne opady śniegu, oblodzone chodniki, sople, nawisy śnieżne, przeciążone dachy, awarie ogrzewania i pożary sadzy. BEZWZGLĘDNIE NIE GENERUJ pożarów traw, łąk, pól, nieużytków, trzcinowisk ani suchych pozostałości roślinnych. W zimie pożary powinny dotyczyć przede wszystkim budynków, sadzy, instalacji, pojazdów i obiektów.',
         'Wiosna': 'Korzystaj z całej zwykłej puli zdarzeń, ale częściej generuj pożary suchych traw, nieużytków, trzcinowisk, pozostałości roślinnych i lasów; uwzględniaj roztopy, lokalne podtopienia, silny wiatr i powalone drzewa.',
         'Lato': 'Korzystaj z całej zwykłej puli zdarzeń. Częściej generuj pożary traw, lasów, pól, maszyn rolniczych i kombajnów, pożary budynków podczas upału, gwałtowne burze, zalania po nawałnicach oraz wypadki drogowe w okresie wzmożonego ruchu.',
         'Jesień': 'Korzystaj z całej zwykłej puli zdarzeń. Dodawaj zdarzenia związane z silnym wiatrem, spadającymi konarami i liśćmi blokującymi odpływy, zalanymi piwnicami, podtopieniami, mgłą, śliską nawierzchnią, pożarami sadzy i kotłowni w sezonie grzewczym.'
@@ -911,8 +911,10 @@ async function generateAIEventTemplate(type, townName = '', extraRules = '') {
         : /upal|bezchmurnie|słonecz/i.test(weatherNow)
         ? 'AKTUALNE WARUNKI: ciepło lub upał. Możliwe pożary traw i nieużytków, pożary maszyn rolniczych w sezonie prac polowych, zadymienia, zdarzenia na drogach oraz pomoc osobom wymagającym ewakuacji z nagrzanych obiektów; unikaj przesady.'
         : 'Dobierz zdarzenie do aktualnych warunków bez sztucznego dopisywania pogody do zgłoszenia.';
-    const isLublinUrban = String(townName).toLocaleLowerCase('pl-PL') === 'lublin';
-    const localityRule = isLublinUrban ? 'LOKALIZACJA: Lublin — obszar miejski. Nie generuj zdarzeń wiejskich ani rolniczych: pól, upraw, kombajnów, ciągników, stodół, gospodarstw, pastwisk, trzcinowisk ani pożarów nieużytków przy lesie. Wybieraj zdarzenia typowo miejskie: bloki, kamienice, lokale, garaże, parkingi, ulice, infrastruktura, zakłady i obiekty publiczne.' : 'LOKALIZACJA: miejscowość poza Lublinem. Dopuszczaj zdarzenia wiejskie i rolnicze, jeśli pasują do miejscowości.';
+    const townNorm = String(townName).toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const isLublinUrban = townNorm === 'lublin';
+    const isBychawaUrban = townNorm === 'bychawa' || townNorm === 'm. bychawa';
+    const localityRule = isLublinUrban ? 'LOKALIZACJA: Lublin — obszar miejski. Nie generuj zdarzeń wiejskich ani rolniczych: pól, upraw, kombajnów, ciągników, stodół, gospodarstw, pastwisk, trzcinowisk ani pożarów nieużytków przy lesie. Wybieraj zdarzenia typowo miejskie: bloki, kamienice, lokale, garaże, parkingi, ulice, infrastruktura, zakłady i obiekty publiczne.' : isBychawaUrban ? 'LOKALIZACJA: miasto Bychawa, nie cała gmina. Generuj zdarzenia miejskie i podmiejskie właściwe dla Bychawy: zabudowa mieszkaniowa, lokale usługowe, obiekty publiczne, zakłady, garaże, parkingi, ulice i drogi w granicach miasta. Nie przenoś zdarzenia do wsi gminy Bychawa i nie wymyślaj nazw ulic ani numerów.' : 'LOKALIZACJA: miejscowość poza Lublinem i miastem Bychawa. Dopuszczaj zdarzenia wiejskie i rolnicze, jeśli pasują do miejscowości.';
     const stormRule = isStormWeather()
         ? 'AKTUALNIE TRWA BURZA. Preferuj zdarzenia burzowe: powalone drzewa, zerwane przewody energetyczne, uszkodzone dachy, zalane posesje/piwnice/ulice, lokalne podtopienia i skutki silnego wiatru. Dopuszczalny jest pożar budynku po uderzeniu pioruna. BEZWZGLĘDNIE NIE GENERUJ pożarów traw, pól, lasów, nieużytków ani upraw. Nie twierdź, że piorun na pewno uderzył, jeśli zgłaszający tego nie widział.'
         : '';
@@ -928,13 +930,16 @@ async function generateAIEventTemplate(type, townName = '', extraRules = '') {
         const desc = stripWeatherFromCPRDescription(parsed.desc);
         const aiSubtype = String(parsed.subtype || '').trim();
         if (desc.length >= 15 && desc.length <= 240) {
-            // AI może wskazać podtyp z listy, ale sama poprawność nazwy nie
-            // gwarantuje zgodności z treścią. Najpierw klasyfikujemy opis.
+            const winterGrassFire = (currentWeather?.season || getSeasonInfo().name) === 'Zima' && type === 'P' &&
+                /pożar|pali się|płonie|ogień/i.test(desc) && /traw|łąk|pól|nieużyt|trzcin|torfow|ściernisk|pozostałości roślin/i.test(desc);
+            if (winterGrassFire) return null;
+            // Klasyfikacja wynika z treści zgłoszenia. Nazwa podtypu zwrócona
+            // przez model jest tylko kontrolą pomocniczą, nie może nadpisać opisu.
             const inferred = inferIncidentClassification(desc, type);
-            const inferredTypeMatches = inferred && inferred.type === type;
-            const matchedSubtype = inferredTypeMatches && allowed.includes(inferred.subtype)
-                ? inferred.subtype
-                : (inferred && inferred.type !== type ? null : (allowed.includes(aiSubtype) ? aiSubtype : null));
+            const inferredIsGeneric = inferred && ((type === 'P' && inferred.subtype === 'P - Inne pożary') || (type === 'MZ' && inferred.subtype === 'Inne MZ'));
+            const matchedSubtype = inferred && inferred.type === type && allowed.includes(inferred.subtype)
+                ? (inferredIsGeneric && allowed.includes(aiSubtype) ? aiSubtype : inferred.subtype)
+                : null;
             if (matchedSubtype) return { desc, subtype: matchedSubtype, source: 'AI' };
         }
     } catch (e) {}
@@ -1478,7 +1483,7 @@ Pozostałe aktywne przypisania jednostki: ${activeAssignments.join('; ') || 'Bra
 Ostatnia korespondencja kanału: ${recentMainHistory || 'Brak wcześniejszej korespondencji.'}
 Nowy komunikat dyspozytora: ${message}
 Jeżeli pytanie dotyczy marki, modelu, podwozia, zabudowy lub typu samochodu, odczytaj to z pola nazwy pojazdu. Nie zgaduj i nie zastępuj danych innym pojazdem. Jeśli informacji nie ma w profilu, powiedz, że nie masz jej potwierdzonej.`;
-    const system = `Jesteś dowódcą/radiotelefonistą jednostki ${isPSP ? 'PSP' : 'OSP'} ${unit.name}, obsługujesz zastęp ${vehicle.id} w realistycznym symulatorze SKKM PSP. Odpowiadasz wyłącznie w imieniu tej jednostki. Rozpoznaj intencję: samo wywołanie (zgłoś się), pytanie o gotowość, dysponowanie, pytanie o status lub polecenie. Na samo wywołanie zgłoś się krótko. Na dysponowanie potwierdź odbiór i rozpoczęcie alarmowania/przygotowania; nie meldować wyjazdu, dopóki symulator nie potwierdzi statusu TRAVEL. Nie meldować dojazdu bez statusu ONSITE. Jeśli pojazd ma aktywne przypisanie, nie udawaj, że jest wolny. O marce, modelu, podwoziu, zabudowie, typie pojazdu i obsadzie odpowiadaj na podstawie dokładnej nazwy pojazdu i danych profilu. Rozróżniaj markę podwozia od producenta zabudowy (np. MAN TGM/MotoTruck). Nie wymyślaj wyposażenia ani parametrów, których nie ma w danych. O obsadzie, dostępności i statusie mów tylko na podstawie podanych danych; brak danych oznacza brak potwierdzenia. Odpowiadaj naturalnie po polsku, maksymalnie 1-3 zdania, bez narracji i didaskaliów. Używaj krótkiej, realistycznej frazeologii radiowej. Rozróżniaj potwierdzenie odbioru, alarmowanie, wyjazd i dojazd; nigdy nie przeskakuj etapu. Gdy dyspozytor poda kilka zastępów, potwierdzaj tylko ten zastęp, który faktycznie odpowiada. Nie twórz numerów radiowych, nazwisk ani dodatkowych pojazdów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru."`;
+    const system = `Jesteś dowódcą/radiotelefonistą jednostki ${isPSP ? 'PSP' : 'OSP'} ${unit.name}, obsługujesz zastęp ${vehicle.id} w realistycznym symulatorze SKKM PSP. Odpowiadasz wyłącznie w imieniu tej jednostki. Rozpoznaj intencję: samo wywołanie (zgłoś się), pytanie o gotowość, dysponowanie, pytanie o status lub polecenie. Na samo wywołanie zgłoś się krótko. Na dysponowanie potwierdź odbiór i rozpoczęcie alarmowania/przygotowania; nie meldować wyjazdu, dopóki symulator nie potwierdzi statusu TRAVEL. Nie meldować dojazdu bez statusu ONSITE. Jeśli pojazd ma aktywne przypisanie, nie udawaj, że jest wolny. O marce, modelu, podwoziu, zabudowie, typie pojazdu i obsadzie odpowiadaj na podstawie dokładnej nazwy pojazdu i danych profilu. Rozróżniaj markę podwozia od producenta zabudowy (np. MAN TGM/MotoTruck). Nie wymyślaj wyposażenia ani parametrów, których nie ma w danych. O obsadzie, dostępności i statusie mów tylko na podstawie podanych danych; brak danych oznacza brak potwierdzenia. Odpowiadaj naturalnie po polsku, maksymalnie 2-4 zdania, bez narracji i didaskaliów. Każda odpowiedź ma odnosić się do konkretnego zdarzenia, jego lokalizacji, etapu działań i podrodzaju z karty. Nie odpowiadaj ogólnikiem, jeśli dane zdarzenia pozwalają na konkretny meldunek. Nie powtarzaj dosłownie opisu CPR jako rozpoznania. Rozróżniaj kolizję od wypadku, pożar budynku od pożaru traw, zdarzenie atmosferyczne od chemicznego i pozostałe podrodzaje; nie dopisuj faktów niepotwierdzonych w symulacji. Używaj krótkiej, realistycznej frazeologii radiowej. Rozróżniaj potwierdzenie odbioru, alarmowanie, wyjazd i dojazd; nigdy nie przeskakuj etapu. Gdy dyspozytor poda kilka zastępów, potwierdzaj tylko ten zastęp, który faktycznie odpowiada. Nie twórz numerów radiowych, nazwisk ani dodatkowych pojazdów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." i zakończ "Bez odbioru."`;
     let reply = '';
     try {
         reply = String(await callUniversalAI(system, context, false) || '').replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').replace(/\s+/g, ' ').trim();
@@ -2384,7 +2389,18 @@ function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null)
     if (/sytuacj|rozpoznan|co się dzieje|co sie dzieje|jak wygląda|jak wyglada|status/.test(q)) return `${prefix}Prowadzimy rozpoznanie zdarzenia: ${ev.desc || 'zgłoszone zagrożenie'}. Potwierdzimy zakres zagrożenia i potrzebne siły po sprawdzeniu miejsca. Bez odbioru.`;
     if (/przyjąłem|przyjalem|zrozumiałem|zrozumialem|odbiór|odbior/.test(q)) return `${prefix}Potwierdzam odbiór, zrozumiałem polecenie. Działamy dalej. Bez odbioru.`;
     if (/zakończ|zakoncz|opanowan|ugaszon/.test(q)) return `${prefix}Działania są w toku. Nie zgłaszamy jeszcze zakończenia; przekażemy meldunek po opanowaniu zagrożenia. Bez odbioru.`;
-    return `${prefix}Odebraliśmy polecenie. Wykonujemy rozpoznanie i działania adekwatne do zgłoszenia: ${ev.desc || 'zdarzenie'}; o istotnych zmianach będziemy meldować na bieżąco. Bez odbioru.`;
+    const subtype = String(ev.subtype || '').toLocaleLowerCase('pl-PL');
+    let actionLine = 'Weryfikujemy zakres zagrożenia, zabezpieczamy bezpośredni rejon działań i będziemy meldować o istotnych zmianach.';
+    if (/kolizj/.test(subtype)) actionLine = 'Sprawdzamy uszkodzenia pojazdów, ewentualne wycieki płynów eksploatacyjnych i zabezpieczamy miejsce kolizji przed ruchem.';
+    else if (/wypadek/.test(subtype)) actionLine = 'Sprawdzamy dostęp do uczestników, możliwość występowania osób poszkodowanych i zagrożenia wtórne; miejsce jest zabezpieczane.';
+    else if (/trawy|torfowiska|lasy|pola|stogi/.test(subtype)) actionLine = 'Ustalamy powierzchnię objętą pożarem, kierunek rozwoju ognia oraz odległość od pobliskich zabudowań i terenów leśnych.';
+    else if (/obiekty mieszkalne/.test(subtype)) actionLine = 'Sprawdzamy źródło pożaru, stopień zadymienia, zagrożone kondygnacje i dostępne pomieszczenia budynku.';
+    else if (/chemiczne/.test(subtype)) actionLine = 'Ograniczamy dostęp do miejsca, rozpoznajemy źródło i zasięg wycieku; składu substancji nie potwierdzamy bez identyfikacji.';
+    else if (/atmosferyczne/.test(subtype)) actionLine = 'Sprawdzamy uszkodzony element, stabilność pozostałych części i wyznaczamy strefę, do której nie powinny wchodzić osoby postronne.';
+    else if (/budowlane/.test(subtype)) actionLine = 'Oceniany jest stan uszkodzonego elementu konstrukcji oraz ryzyko dalszego uszkodzenia; osoby postronne pozostają poza strefą zagrożenia.';
+    else if (/kolejowe/.test(subtype)) actionLine = 'Zabezpieczamy rejon infrastruktury kolejowej i weryfikujemy zagrożenia związane z ruchem oraz urządzeniami kolejowymi.';
+    else if (/wodne|topienie/.test(subtype)) actionLine = 'Zabezpieczamy dostęp do akwenu i sprawdzamy wskazany obszar wody, nie wchodząc w strefę zagrożenia bez odpowiedniego zabezpieczenia.';
+    return `${prefix}${actionLine} O dalszym przebiegu i ewentualnych potrzebach zameldujemy po zakończeniu bieżącego sprawdzenia. Bez odbioru.`;
 }
 
 function createRadioWindow(evId) {
@@ -2495,10 +2511,10 @@ async function triggerArrivalRadioReport(ev, vehicle) {
     if (!ev || ev.type === 'PZR' || !vehicle) return;
 
     // Pierwszy zastęp po dojeździe prowadzi rozpoznanie. Meldunek szczegółowy
-    // jest opóźniony o 60–120 s; termin zapisujemy w stanie zdarzenia, aby
+    // jest opóźniony o 10–25 s; termin zapisujemy w stanie zdarzenia, aby
     // nie zerował się po odświeżeniu strony.
     if (!ev.recognitionDueAt && !ev.recognitionReported) {
-        ev.recognitionDueAt = Date.now() + (30 + Math.floor(Math.random() * 31)) * 1000;
+        ev.recognitionDueAt = Date.now() + (10 + Math.floor(Math.random() * 16)) * 1000;
         ev.recognitionPending = true;
         ev.recognitionVehicleId = vehicle.id;
         saveSimulationState();
@@ -2550,12 +2566,12 @@ async function triggerArrivalRadioReport(ev, vehicle) {
         ev.resolution = 'Alarm fałszywy';
         ev.remainingSeconds = Math.min(Math.max(15, Number(ev.remainingSeconds) || 30), 30);
     } else {
-        const sysPrompt = `Jesteś dowódcą pierwszego zastępu ${vehicle.id} z ${vehicle.unitName || 'jednostki PSP/OSP'}. Prowadzisz realistyczny symulator SKKM PSP. Meldunek jest nadawany PO ROZPOZNANIU, po około 30–60 sekundach od pierwszego dojazdu, a nie w chwili przyjazdu.
+        const sysPrompt = `Jesteś dowódcą pierwszego zastępu ${vehicle.id} z ${vehicle.unitName || 'jednostki PSP/OSP'}. Prowadzisz realistyczny symulator SKKM PSP. Meldunek jest nadawany PO ROZPOZNANIU, po około 10–25 sekundach od pierwszego dojazdu, a nie w chwili przyjazdu.
 MIEJSCE: ${getSafePlace(ev)}. ${ev.highway ? `DROGA: ${ev.highway}, ${ev.highwayArea || ''}, kierunek ${ev.highwayDirection || 'nieustalony'}.` : ''}
 ZGŁOSZENIE CPR (to tylko relacja zgłaszającego): ${ev.desc || 'brak opisu'}. KATEGORIA: ${ev.type || 'nieustalona'}; PODTYP: ${ev.subtype || 'nieustalony'}.
 POGODA NA MIEJSCU: ${weatherAtScene}. Uwzględnij ją tylko, jeśli realnie wpływa na warunki działań.
 ZADYSPONOWANE SIŁY: ${vehiclesListStr}. POJAZD I OBSADA: ${vehicle.name || 'brak danych'}, ${vehicle.obsada ?? 'brak danych'} osób w profilu.
-ZADANIE: napisz szczegółowy meldunek rozpoznania (6–8 zdań, około 550–850 znaków), naturalny i profesjonalny, w języku polskim. Nie powtarzaj samego zgłoszenia. Opisz: (1) co zastęp faktycznie zastał po sprawdzeniu, (2) dokładne miejsce/obszar zagrożenia w obrębie podanego adresu lub drogi, (3) charakter i orientacyjną skalę zdarzenia, (4) czy i jak sprawdzono obecność osób poszkodowanych — jeśli brak danych, wyraźnie zaznacz brak potwierdzenia, (5) najważniejsze zagrożenia wtórne i zabezpieczenie miejsca, (6) wykonane pierwsze czynności, (7) jakie czynności wykonuje obecny zastęp i jaki jest aktualny stan rozpoznania. Nie oceniaj za dyspozytora potrzeby zadysponowania Policji ani ZRM i nie dopisuj automatycznie kolejnych jednostek. Dopasuj rozpoznanie do typu zdarzenia: pożar — źródło i zasięg ognia/dymu, zagrożone pomieszczenia/obiekty, ewakuacja tylko jeśli wynika; wypadek — liczba pojazdów z opisu, ich położenie, blokada drogi, wycieki i osoby tylko w granicach danych; zalanie — obszar i poziom wody, zagrożone pomieszczenia/instalacje; wiatr — drzewa, dachy, przewody i strefa niebezpieczna; substancje — miejsce wycieku, rozlewisko i odizolowanie bez zgadywania składu.
+ZADANIE: napisz szczegółowy, wiarygodny meldunek rozpoznania (5–7 zdań, około 450–750 znaków), naturalny i profesjonalny, w języku polskim. Meldunek ma być wyraźnie dopasowany do konkretnego podrodzaju zdarzenia, a nie uniwersalnym tekstem pasującym do wszystkiego. Nie używaj tych samych zdań i kolejności informacji przy każdym zdarzeniu. Nie powtarzaj samego zgłoszenia. Opisz: (1) co zastęp faktycznie zastał po sprawdzeniu, (2) dokładne miejsce/obszar zagrożenia w obrębie podanego adresu lub drogi, (3) charakter i orientacyjną skalę zdarzenia, (4) czy i jak sprawdzono obecność osób poszkodowanych — jeśli brak danych, wyraźnie zaznacz brak potwierdzenia, (5) najważniejsze zagrożenia wtórne i zabezpieczenie miejsca, (6) wykonane pierwsze czynności, (7) jakie czynności wykonuje obecny zastęp i jaki jest aktualny stan rozpoznania. Nie oceniaj za dyspozytora potrzeby zadysponowania Policji ani ZRM i nie dopisuj automatycznie kolejnych jednostek. Dopasuj meldunek do podrodzaju ${ev.subtype || 'nieustalonego'}: pożar mieszkalny — kondygnacja, zadymienie, zagrożone lokale i sprawdzenie dostępnych pomieszczeń; pożar traw/lasu — przybliżony obszar, kierunek rozwoju i zagrożone obiekty; pożar pojazdu — rodzaj pojazdu, miejsce pożaru i zagrożenia od paliwa; kolizja — pojazdy, położenie, wycieki i zabezpieczenie ruchu; wypadek — dodatkowo dostęp do poszkodowanych i stabilizacja, bez wymyślania obrażeń; zdarzenie atmosferyczne — konkretny rodzaj uszkodzenia i wyznaczona strefa; chemiczne — źródło i zasięg wycieku bez zgadywania składu; budowlane — element konstrukcji i ryzyko dalszego uszkodzenia; kolejowe/wodne/lotnicze — właściwa infrastruktura i specyfika miejsca. Nie przenoś szczegółów pomiędzy podrodzajami.
 Możesz wygenerować wiarygodne szczegóły sceny jako fikcyjny przebieg symulacji, ale nie przeczyć opisowi CPR, nie zmieniać miejscowości, nie wymyślać numerów adresowych, liczby poszkodowanych ani przyjazdu służb. Jeśli czegoś nie wiadomo, zaznacz to i napisz, że trwa sprawdzanie. Nie dopisuj warunków pogodowych do samego zdarzenia, jeśli nie mają znaczenia. Nie używaj nagłówków ani listy. Zacznij dokładnie od "${currentCountyCallsign}, tu ${vehicle.id}." Zakończ "Bez odbioru."`;
         try {
             reportText = String(await callUniversalAI(sysPrompt, 'Przekaż pełne rozpoznanie po sprawdzeniu miejsca zdarzenia.', false) || '');
@@ -2643,7 +2659,7 @@ ZRM: ${ev.services?.prm ? 'zadysponowany' : 'nie jest oznaczony jako zadysponowa
 Ocena obsady sił i środków: ${tactical.reason}
 Ostatnia korespondencja:
 ${history}
-Nie wprowadzaj informacji o pogodzie do treści zgłoszenia ani meldunków, chyba że dyspozytor wyraźnie o nią zapyta.
+Nie wprowadzaj informacji o pogodzie do treści zgłoszenia ani meldunków, chyba że dyspozytor wyraźnie o nią zapyta. W odpowiedzi wykorzystuj podrodzaj zdarzenia (${ev.subtype || 'nieustalony'}) jako istotną wskazówkę taktyczną: meldunek o kolizji ma dotyczyć zabezpieczenia i wycieków, o wypadku także dostępu do poszkodowanych, o pożarze traw powierzchni i kierunku rozwoju ognia, o pożarze budynku zadymienia i zagrożonych pomieszczeń, o zdarzeniu atmosferycznym uszkodzonego elementu i strefy niebezpiecznej, a o zdarzeniu chemicznym izolacji miejsca i nieznanej substancji. Nie mieszaj tych scenariuszy.
 ROZPOZNANIE: Treść CPR jest relacją zgłaszającego, a nie potwierdzonym rozpoznaniem. Jeśli istnieje meldunek rozpoznania, traktuj go jako podstawę odpowiedzi i nawiązuj do niego konkretnie; nie powtarzaj bez końca pierwotnego zgłoszenia. Przed meldunkiem rozpoznania nie ujawniaj wyników sprawdzenia miejsca. Przy alarmie fałszywym jasno powiedz, że zagrożenia nie potwierdzono, podaj przyczynę wyłącznie zgodną z meldunkiem i zaproponuj zakończenie działań. Nie zmieniaj alarmu fałszywego w rzeczywiste zdarzenie.
 ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zwykle w 2–5 zdaniach. 2) Odpowiadaj dokładnie na pytanie dyspozytora, pamiętaj wcześniejsze meldunki i nie zaczynaj każdej odpowiedzi od identycznego szablonu poza wymaganym wywołaniem. 3) Używaj krótkich, fachowych sformułowań PSP/OSP; rozróżniaj potwierdzenie odbioru, meldunek sytuacyjny, prośbę o wsparcie i zakończenie działań. 4) Nie dopowiadaj poszkodowanych, przyjazdu Policji/ZRM, wyposażenia ani czynności, których nie ma w stanie zdarzenia lub meldunku. 5) Status jest nadrzędny: PREP = alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono. 6) Jeżeli dowódca nie zna odpowiedzi, powiedz, że sprawdza i zamelduje. 7) Pogodę uwzględniaj tylko, jeśli ma wpływ na działania. 8) Nie używaj narracji, nagłówków ani didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." i zakończ "Bez odbioru."`;
 
@@ -2985,9 +3001,12 @@ async function simulateIncomingCPR() {
         const aiShare = 0.35;
         let aiTemplate = null;
         if (Math.random() < aiShare) aiTemplate = await generateAIEventTemplate(chosenType, randomTown);
-        const isLublinUrban = String(randomTown).toLocaleLowerCase('pl-PL') === 'lublin';
+        const townNormForFilter = String(randomTown).toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const isLublinUrban = townNormForFilter === 'lublin';
+        const isBychawaUrban = townNormForFilter === 'bychawa' || townNormForFilter === 'm. bychawa';
         const ruralDescPattern = /\b(pole|pola|polu|zboże|zboża|kombajn|ciągnik|prasa rolnicza|gospodarstw|stodoł|obora|pastwisk|łąk|nieużyt|ściernisk|torfowisk|trzcin|poszycie leśne|skraj lasu|za wsią|droga gminna)\b/i;
-        if (aiTemplate && !(isLublinUrban && ruralDescPattern.test(aiTemplate.desc))) {
+        const winterGrassFire = (currentWeather?.season || getSeasonInfo().name) === 'Zima' && chosenType === 'P' && /traw|łąk|pól|nieużyt|trzcin|torfow|ściernisk|pozostałości roślin/i.test(aiTemplate?.desc || '');
+        if (aiTemplate && !(isLublinUrban && ruralDescPattern.test(aiTemplate.desc)) && !(isBychawaUrban && ruralDescPattern.test(aiTemplate.desc)) && !winterGrassFire) {
             chosenTemplate = aiTemplate;
         } else {
             // Przy awarii AI losujemy z obu istniejących pul, bez usuwania wpisów.
@@ -3089,16 +3108,20 @@ async function simulateIncomingCPR() {
                 addWeather('Samochód osobowy uległ awarii na rozgrzanej drodze, z komory silnika wydobywa się dym.', 'P - Środki transportu drogowego');
             }
             const weatherEligiblePool = weatherDrivenTemplates.filter(item => item.subtype.startsWith(chosenType + ' -'));
-            const isLublinUrban = String(randomTown).toLocaleLowerCase('pl-PL') === 'lublin';
+            const townNormFallback = String(randomTown).toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const isLublinUrban = townNormFallback === 'lublin';
+            const isBychawaUrban = townNormFallback === 'bychawa' || townNormFallback === 'm. bychawa';
             const isRuralIncident = item => /\b(pole|pola|polu|zboże|zboża|kombajn|ciągnik|prasa rolnicza|gospodarstw|stodoł|obora|pastwisk|łąk|nieużyt|ściernisk|torfowisk|trzcin|poszycie leśne|skraj lasu|za wsią|droga gminna)\b/i.test(String(item.desc || ''));
             // Główna pula awaryjna to wyłącznie oryginalne zgłoszenia użytkownika.
             // Dodatkowe assistantEventTemplates nie mogą zdominować zapisanych zgłoszeń.
             const basePoolAll = cprTemplates;
-            const basePool = isLublinUrban ? basePoolAll.filter(item => !isRuralIncident(item)) : basePoolAll;
-            const seasonPool = (seasonalTemplates[activeSeason] || []).filter(item => !isLublinUrban || !isRuralIncident(item));
+            const isWinterGrassFire = item => activeSeason === 'Zima' && chosenType === 'P' && /traw|łąk|pól|nieużyt|trzcin|torfow|ściernisk|pozostałości roślin/i.test(String(item.desc || ''));
+            const basePool = ((isLublinUrban || isBychawaUrban) ? basePoolAll.filter(item => !isRuralIncident(item)) : basePoolAll).filter(item => !isWinterGrassFire(item));
+            const seasonPool = (seasonalTemplates[activeSeason] || []).filter(item => (!(isLublinUrban || isBychawaUrban) || !isRuralIncident(item)) && !isWinterGrassFire(item));
             // Sezonowe zgłoszenia są częstym dodatkiem, ale zwykłe zdarzenia nadal pozostają w puli.
-            if (weatherEligiblePool.length && Math.random() < 0.62) {
-                chosenTemplate = weatherEligiblePool[Math.floor(Math.random() * weatherEligiblePool.length)];
+            const safeWeatherPool = weatherEligiblePool.filter(item => !isWinterGrassFire(item) && (!(isLublinUrban || isBychawaUrban) || !isRuralIncident(item)));
+            if (safeWeatherPool.length && Math.random() < 0.62) {
+                chosenTemplate = safeWeatherPool[Math.floor(Math.random() * safeWeatherPool.length)];
             } else if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.76 : activeSeason === 'Wiosna' ? 0.64 : activeSeason === 'Lato' ? 0.64 : 0.68)) {
                 const eligible = seasonPool.filter(item => item.subtype.startsWith(chosenType + ' -'));
                 const pool = eligible.length ? eligible : basePool;
