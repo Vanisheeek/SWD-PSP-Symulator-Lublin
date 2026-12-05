@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 7.2 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 7.3 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -919,7 +919,7 @@ async function generateAIEventTemplate(type, townName = '', extraRules = '') {
     const stormRule = isStormWeather()
         ? 'AKTUALNIE TRWA BURZA. Preferuj zdarzenia burzowe: powalone drzewa, zerwane przewody energetyczne, uszkodzone dachy, zalane posesje/piwnice/ulice, lokalne podtopienia i skutki silnego wiatru. Dopuszczalny jest pożar budynku po uderzeniu pioruna. BEZWZGLĘDNIE NIE GENERUJ pożarów traw, pól, lasów, nieużytków ani upraw. Nie twierdź, że piorun na pewno uderzył, jeśli zgłaszający tego nie widział.'
         : '';
-    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${extraRules} ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. Czas symulacji: ${getSimulationClockLabel()} (${isSimulationNight() ? 'noc — ograniczona widoczność, brak typowych prac polowych' : 'dzień'}). Aktualna pogoda: ${getWeatherIncidentContext()}. ${weatherIncidentRules} ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. Za każdym razem zmieniaj okoliczności i mechanizm zdarzenia. Uwzględnij logicznie typ obiektu, porę dnia (${isSimulationNight() ? 'noc — nie generuj typowych dziennych prac polowych ani ruchu szkolnego' : 'dzień'}), dostęp do miejsca i charakter zagrożenia, ale nie twórz sztucznych szczegółów. Dla pożaru opisz co się pali i skąd wydobywa się dym; dla MZ opisz co się stało, gdzie i jakie zagrożenie zauważył świadek. Nie podawaj liczby poszkodowanych, jeśli zgłaszający jej nie zna. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
+    const prompt = `Wygeneruj jedno realistyczne zgłoszenie do polskiego stanowiska kierowania PSP. Typ zdarzenia: ${type === 'P' ? 'P – pożar' : 'MZ – miejscowe zagrożenie'}. Miejscowość: ${townName}. ${extraRules} ${localityRule} Pora roku: ${currentWeather?.season || getSeasonInfo().name}. Czas symulacji: ${getSimulationClockLabel()} (${isSimulationNight() ? 'noc — ograniczona widoczność, brak typowych prac polowych' : 'dzień'}). Aktualna pogoda: ${getWeatherIncidentContext()}. ${weatherIncidentRules} ${stormRule} ZASADY SEZONOWE: ${seasonRules[currentWeather?.season || 'Wiosna']}. Zdarzenia mają być różnorodne, konkretne i wiarygodne, jak zgłoszenie telefoniczne od świadka. W MZ rotuj między wypadkami i kolizjami, otwarciami mieszkań, pomocą osobom, zagrożeniami infrastruktury, zdarzeniami atmosferycznymi, wyciekami i pomocą innym służbom; nie dominuj burzami ani deszczem. Dodawaj nowe, wiarygodne warianty okoliczności i mechanizmu zdarzenia, bez powtarzania szablonów. Za każdym razem zmieniaj okoliczności i mechanizm zdarzenia. Uwzględnij logicznie typ obiektu, porę dnia (${isSimulationNight() ? 'noc — nie generuj typowych dziennych prac polowych ani ruchu szkolnego' : 'dzień'}), dostęp do miejsca i charakter zagrożenia, ale nie twórz sztucznych szczegółów. Dla pożaru opisz co się pali i skąd wydobywa się dym; dla MZ opisz co się stało, gdzie i jakie zagrożenie zauważył świadek. Nie podawaj liczby poszkodowanych, jeśli zgłaszający jej nie zna. Nie powtarzaj w kółko tych samych kolizji. Nie dopisuj jednostek ani sposobu rozwiązania. Nie wymyślaj adresu ani miejscowości. NIE UMIESZCZAJ w polu desc informacji o pogodzie, temperaturze ani warunkach atmosferycznych (np. 'Pogoda słoneczna, około 16°C'). Wybierz subtype dokładnie z listy: ${allowed.join(' | ')}. Zwróć wyłącznie JSON: {"desc":"...","subtype":"dokładna pozycja z listy"}.`;
     try {
         const raw = await callUniversalAI(
             "Jesteś doświadczonym dyspozytorem i autorem realistycznych zgłoszeń CPR do symulatora SWD-PSP. Zwracaj wyłącznie poprawny JSON. Każde zgłoszenie ma mieć logiczny przebieg, wiarygodną skalę, konkretny rodzaj obiektu lub zagrożenia i brzmieć inaczej niż poprzednie. Nie powtarzaj tych samych schematów, nie dopisuj fikcyjnych nazwisk, numerów domów, nazw ulic ani służb już zadysponowanych. Nie mieszaj kategorii P i MZ. Treść zgłoszenia ma opisywać wyłącznie to, co może wiedzieć zgłaszający, a nie rozpoznanie straży pożarnej.",
@@ -1025,13 +1025,13 @@ function getWeatherChoicesForSeason(seasonName) {
     if (seasonName === 'Wiosna') return [
         { name: 'słonecznie', icon: '☀️' }, { name: 'zachmurzenie', icon: '☁️' },
         { name: 'deszcz', icon: '🌧️' }, { name: 'ulewny deszcz', icon: '🌧️' },
-        { name: 'burze', icon: '⛈️' }, { name: 'silny wiatr', icon: '💨' }, { name: 'mgła', icon: '🌫️' }
+        { name: 'burze', icon: '⛈️' }, { name: 'silny wiatr', icon: '💨' }, { name: 'grad', icon: '🌨️' }, { name: 'mgła', icon: '🌫️' }
     ];
     if (seasonName === 'Lato') return [
         { name: 'słonecznie', icon: '☀️' }, { name: 'bezchmurnie i upalnie', icon: '🌡️' },
         { name: 'zachmurzenie', icon: '☁️' }, { name: 'deszcz', icon: '🌧️' },
         { name: 'ulewny deszcz', icon: '🌧️' }, { name: 'burze', icon: '⛈️' },
-        { name: 'gwałtowne burze', icon: '⛈️' }, { name: 'silny wiatr', icon: '💨' }
+        { name: 'gwałtowne burze', icon: '⛈️' }, { name: 'silny wiatr', icon: '💨' }, { name: 'grad', icon: '🌨️' }
     ];
     return [
         { name: 'zachmurzenie', icon: '☁️' }, { name: 'deszcz', icon: '🌧️' },
@@ -1083,31 +1083,105 @@ function randomDateForSeason(season) {
 function getWeatherSnapshot(date = new Date()) {
     const season = getSeasonInfo(date);
     let choices = getWeatherChoicesForSeason(season.name);
-    // Burze są możliwe, ale wyraźnie rzadsze niż zwykłe zachmurzenie/deszcz.
-    const stormChoices = choices.filter(item => /burz/i.test(item.name));
-    const calmChoices = choices.filter(item => !/burz/i.test(item.name));
-    const stormChance = season.name === 'Wiosna' ? 0.09 : season.name === 'Lato' ? 0.11 : 0;
-    const condition = stormChoices.length && Math.random() < stormChance
-        ? stormChoices[Math.floor(Math.random() * stormChoices.length)]
-        : calmChoices[Math.floor(Math.random() * calmChoices.length)];
+    // Wiosną i latem stanem bazowym jest pogoda słoneczna. Zjawiska gwałtowne
+    // są uruchamiane osobnym, losowym epizodem, a nie losowane jako codzienna pogoda.
+    if (season.name === 'Wiosna' || season.name === 'Lato') {
+        const calm = choices.filter(x => /słonecznie|bezchmurnie|zachmurzenie/i.test(x.name));
+        const condition = calm[Math.floor(Math.random() * calm.length)] || {name:'słonecznie',icon:'☀️'};
+        const temp = Math.floor(Math.random() * (season.max - season.min + 1)) + season.min;
+        return { season: season.name, condition: condition.name, icon: condition.icon, temperature: temp };
+    }
     const temp = Math.floor(Math.random() * (season.max - season.min + 1)) + season.min;
+    const condition = choices[Math.floor(Math.random() * choices.length)];
     return { season: season.name, condition: condition.name, icon: condition.icon, temperature: temp };
 }
 let currentWeather = getWeatherSnapshot();
 let weatherRefreshTimeoutId = null;
+let weatherEpisodeEndTimeoutId = null;
+let weatherAlertTimeoutId = null;
+let activeWeatherEpisode = null;
 
-// Burza jest rozpoznawana wyłącznie na podstawie aktualnie wylosowanych warunków.
 function isStormWeather() {
-    return /burz/i.test(String(currentWeather?.condition || ''));
+    return /burz|wiatr|wichur|grad|ulew/i.test(String(currentWeather?.condition || ''));
+}
+function isSpringOrSummer() {
+    const season = getSeasonInfo(getSimulationClockParts?.().date || new Date()).name;
+    return season === 'Wiosna' || season === 'Lato';
+}
+function getWeatherWarningWindowOpen() {
+    const hour = getSimulationClockParts().hour;
+    return hour >= 15 || hour < 3;
+}
+function weatherWarningText(kind, degree, durationMinutes) {
+    const descriptions = {
+        burza: {
+            1: 'Prognozowane są burze z opadami deszczu i lokalnie silniejszymi porywami wiatru. Możliwe pojedyncze wyładowania.',
+            2: 'Prognozowane są burze z intensywnymi opadami, silnymi porywami wiatru i częstymi wyładowaniami. Lokalnie możliwy grad.',
+            3: 'Prognozowane są gwałtowne burze, bardzo silne porywy wiatru i intensywne opady. Możliwy duży grad, podtopienia oraz lokalne uszkodzenia.'
+        },
+        wiatr: {
+            1: 'Prognozuje się okresami silniejszy wiatr, który może łamać drobne gałęzie i utrudniać poruszanie się.',
+            2: 'Prognozowane są silne porywy wiatru, mogące powodować łamanie konarów, uszkodzenia poszyć dachowych i utrudnienia komunikacyjne.',
+            3: 'Prognozowany jest bardzo silny, miejscami gwałtowny wiatr. Możliwe rozległe uszkodzenia dachów, powalone drzewa i przerwy w dostawie energii.'
+        },
+        deszcz: {
+            1: 'Prognozowane są okresami intensywniejsze opady deszczu. Lokalnie możliwe zastoiska wody.',
+            2: 'Prognozowane są intensywne opady deszczu, mogące powodować zalania ulic, posesji i piwnic.',
+            3: 'Prognozowane są bardzo intensywne opady deszczu. Możliwe gwałtowne podtopienia, zalania budynków i utrudnienia komunikacyjne.'
+        }
+    };
+    const type = descriptions[kind] ? kind : 'burza';
+    return `[SYMULACJA IMGW] OSTRZEŻENIE METEOROLOGICZNE NR ${String(Math.floor(Math.random()*90)+10).padStart(3,'0')}\nZjawisko: ${type === 'wiatr' ? 'SILNY WIATR' : type === 'deszcz' ? 'INTENSYWNE OPADY DESZCZU' : 'BURZE'}\nStopień: ${degree}\nObszar: Lublin i powiat lubelski\nWażność: od ${getSimulationTimeOnly()} przez około ${durationMinutes} min czasu symulacji\nTreść: ${descriptions[type][degree]}\nKomunikat wygenerowany na potrzeby symulatora.`;
+}
+function startWeatherEpisode() {
+    if (!isSpringOrSummer() || !getWeatherWarningWindowOpen() || activeWeatherEpisode) return false;
+    // Burze, wichury i ulewy są możliwe, ale nie są obowiązkowe każdego dnia.
+    if (Math.random() > (getSeasonInfo().name === 'Lato' ? 0.24 : 0.16)) return false;
+    const kinds = ['burza', 'wiatr', 'deszcz'];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    const degree = Math.random() < 0.68 ? 1 : Math.random() < 0.82 ? 2 : 3;
+    const durationMinutes = Math.floor(Math.random() * 90) + 30;
+    const icon = kind === 'wiatr' ? '💨' : kind === 'deszcz' ? '🌧️' : '⛈️';
+    activeWeatherEpisode = { kind, degree, durationMinutes, endsAt: Date.now() + durationMinutes * 60000 };
+    const alertText = weatherWarningText(kind, degree, durationMinutes);
+    logToMainRadio('IMGW ➔ SKKM', alertText, '#ffb347', false);
+    weatherAlertTimeoutId = setTimeout(() => {
+        if (!activeWeatherEpisode) return;
+        const condition = kind === 'burza'
+            ? (degree === 3 ? 'gwałtowne burze' : 'burze')
+            : kind === 'wiatr' ? 'silny wiatr' : 'ulewny deszcz';
+        currentWeather = { ...currentWeather, condition, icon };
+        updateWeatherDisplay(false);
+        scheduleNextAutoCPR(false);
+        logToMainRadio('SKKM', `Rozpoczęło się prognozowane zjawisko: ${condition}. Ostrzeżenie pozostaje w mocy.`, '#ffb347', false);
+        weatherEpisodeEndTimeoutId = setTimeout(() => {
+            activeWeatherEpisode = null;
+            currentWeather = getWeatherSnapshot();
+            updateWeatherDisplay(false);
+            scheduleNextAutoCPR(false);
+            logToMainRadio('SKKM', 'Zjawisko pogodowe ustąpiło. Warunki pogodowe wracają do typowych dla pory roku.', '#7CFC00', false);
+            scheduleAutomaticWeatherChange();
+        }, durationMinutes * 60000);
+    }, (60 + Math.floor(Math.random() * 61)) * 1000); // 1–2 min czasu rzeczywistego, niezależnie od prędkości gry
+    return true;
 }
 function scheduleAutomaticWeatherChange() {
     if (weatherRefreshTimeoutId) clearTimeout(weatherRefreshTimeoutId);
-    const delay = ((10 + Math.random() * 5) * 60 * 1000) / Math.max(1, simSpeed); // 10–15 min symulacji, przyspiesza razem z grą
+    const delay = (10 + Math.random() * 5) * 60 * 1000;
     weatherRefreshTimeoutId = setTimeout(() => {
-        currentWeather = getWeatherSnapshot();
-        updateWeatherDisplay(false);
+        if (isSpringOrSummer()) {
+            if (!activeWeatherEpisode) startWeatherEpisode();
+            // Wiosna/lato pozostają słoneczne, jeśli nie rozpoczął się epizod.
+            if (!activeWeatherEpisode) {
+                currentWeather = getWeatherSnapshot();
+                updateWeatherDisplay(false);
+            }
+        } else {
+            currentWeather = getWeatherSnapshot();
+            updateWeatherDisplay(false);
+        }
         scheduleNextAutoCPR(false);
-        scheduleAutomaticWeatherChange();
+        if (!activeWeatherEpisode) scheduleAutomaticWeatherChange();
     }, delay);
 }
 
@@ -1143,7 +1217,7 @@ function updateWeatherDisplay(force = false) {
     const oldWeatherPicker = document.getElementById('swd-weather-picker');
     if (oldWeatherPicker) oldWeatherPicker.remove();
 
-    if (force || !display.dataset.initialized) {
+    if ((force || !display.dataset.initialized) && !activeWeatherEpisode) {
         currentWeather = getWeatherSnapshot();
         display.dataset.initialized = '1';
     }
@@ -1232,7 +1306,7 @@ function getSimulationTimeOnly() {
 }
 function isSimulationNight() { return getSimulationClockParts().phase === 'Noc'; }
 
-let servicesState = { prm: false, police: false }, currentCPRData = null, cprCounter = 101;
+let servicesState = { prm: false, police: false, gas: false, energy: false, municipal: false }, currentCPRData = null, cprCounter = 101;
 // Współrzędne zgłoszenia ekspresowego przekazywane z CPR do karty zdarzenia.
 let pendingExpresswayEventLocation = null;
 let openRadioWindows = {}, mainRadioLogs = [], mainRadioModalEl = null;
@@ -2625,6 +2699,69 @@ function getCommandRank(vehicle) {
     return 1.0;
 }
 
+function queueEventRadioFollowups(ev) {
+    if (!ev || ev.aiFollowupsInitialized) return;
+    ev.aiFollowupsInitialized = true;
+    ev.aiFollowups = Array.isArray(ev.aiFollowups) ? ev.aiFollowups : [];
+    const services = ev.services || {};
+    // Przyjazd służb jest symulowany jako osobny etap czasowy; meldunek nigdy
+    // nie pojawia się w chwili zadysponowania.
+    if (services.police) ev.aiFollowups.push({ type:'service', service:'police', dueAt:Date.now() + (35000 + Math.floor(Math.random()*50000)) });
+    if (services.prm) ev.aiFollowups.push({ type:'service', service:'prm', dueAt:Date.now() + (45000 + Math.floor(Math.random()*65000)) });
+    if (services.gas) ev.aiFollowups.push({ type:'service', service:'gas', dueAt:Date.now() + (60000 + Math.floor(Math.random()*90000)) });
+    if (services.energy) ev.aiFollowups.push({ type:'service', service:'energy', dueAt:Date.now() + (55000 + Math.floor(Math.random()*85000)) });
+    if (services.municipal) ev.aiFollowups.push({ type:'service', service:'municipal', dueAt:Date.now() + (50000 + Math.floor(Math.random()*80000)) });
+    ev.aiFollowups.push({ type:'progress', dueAt:Date.now() + (90000 + Math.floor(Math.random()*60000)) });
+}
+function processEventRadioFollowups(ev) {
+    if (!ev || ev.status !== 'ACTIVE' || !Array.isArray(ev.aiFollowups) || !ev.aiFollowups.length) return;
+    const now = Date.now();
+    const due = ev.aiFollowups.filter(x => !x.done && Number(x.dueAt) <= now);
+    due.forEach(item => {
+        item.done = true;
+        let text = '';
+        if (item.type === 'service') {
+            if (item.service === 'police') {
+                text = 'Stanowisko Kierowania, na miejscu patrol Policji. Funkcjonariusze przejmują czynności w zakresie zabezpieczenia i organizacji ruchu.';
+                ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.police = true;
+            } else if (item.service === 'prm') {
+                text = 'Stanowisko Kierowania, na miejscu zespół ratownictwa medycznego. Ratownicy przejmują ocenę stanu osób poszkodowanych; przekazujemy im informacje z rozpoznania.';
+                ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.prm = true;
+                const desc = String(ev.desc || '').toLocaleLowerCase('pl-PL');
+                if (/poszkod|rann|nieprzytom|zakleszcz|wypad|potrącen/i.test(desc)) ev.aiFollowups.push({ type:'handover', dueAt:now + 25000 + Math.floor(Math.random()*25000) });
+            } else if (item.service === 'gas') {
+                text = 'Stanowisko Kierowania, na miejscu pogotowie gazowe. Przedstawiciel służby został poinformowany o ustaleniach rozpoznania; wspólnie weryfikujemy instalację i bezpieczeństwo rejonu.';
+                ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.gas = true;
+            } else if (item.service === 'energy') {
+                text = 'Stanowisko Kierowania, na miejscu pogotowie energetyczne. Przekazaliśmy informacje o zagrożeniu; do czasu potwierdzenia odłączenia zasilania utrzymujemy wyznaczoną strefę bezpieczeństwa.';
+                ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.energy = true;
+            } else if (item.service === 'municipal') {
+                text = 'Stanowisko Kierowania, na miejscu Straż Miejska. Funkcjonariusze pomagają w zabezpieczeniu i organizacji terenu działań.';
+                ev.serviceArrivals = ev.serviceArrivals || {}; ev.serviceArrivals.municipal = true;
+            }
+        } else if (item.type === 'handover') {
+            text = 'Stanowisko Kierowania, osoby wymagające pomocy medycznej zostały przekazane pod opiekę zespołu ratownictwa medycznego. Kontynuujemy zabezpieczenie miejsca zdarzenia.';
+        } else if (item.type === 'progress') {
+            const subtype = String(ev.subtype || '').toLowerCase();
+            if (/atmosferycz|wiatr|burz|zalani|podtop|drzew|dach/i.test(subtype + ' ' + ev.desc))
+                text = 'Stanowisko Kierowania, zagrożenie zostało ograniczone. Sprawdzamy jeszcze bezpośrednie otoczenie i usuwamy pozostałe niebezpieczeństwa; po zakończeniu kontroli przekażemy meldunek końcowy.';
+            else if (/wypad|koliz|drog/i.test(subtype + ' ' + ev.desc))
+                text = 'Stanowisko Kierowania, miejsce zdarzenia jest zabezpieczone. Prowadzimy końcowe czynności porządkowe i sprawdzamy, czy na jezdni nie pozostały elementy stwarzające zagrożenie.';
+            else if (/pożar|p -/i.test(subtype + ' ' + ev.desc))
+                text = 'Stanowisko Kierowania, sytuacja pożarowa została opanowana. Prowadzimy dogaszanie i kontrolę pogorzeliska, aby wykluczyć ponowne pojawienie się ognia.';
+            else text = 'Stanowisko Kierowania, działania przebiegają zgodnie z rozpoznaniem. Wykonujemy końcowe sprawdzenie miejsca i przekażemy informację po zakończeniu czynności.';
+        }
+        if (text) {
+            const kdr = ev.kdrVehicleId || (ev.vehicles || []).find(v => v.phase === 'ONSITE')?.id || 'Dowódca zastępu';
+            const safe = text.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+            ev.radioLogs.push(`<div style="margin-bottom:6px;color:#ffcc00;">[${getSimulationTimeOnly()}] ${kdr} ➔ ${currentCountyCallsign}:<br>"${safe}"</div>`);
+            updateRadioChatDynamic(ev.id);
+            logToMainRadio(`${kdr} ➔ ${currentCountyCallsign}`, text, '#ffcc00', true);
+        }
+    });
+    ev.aiFollowups = ev.aiFollowups.filter(x => !x.done);
+}
+
 async function triggerArrivalRadioReport(ev, vehicle) {
     if (!ev || ev.type === 'PZR' || !vehicle) return;
 
@@ -2656,9 +2793,13 @@ async function triggerArrivalRadioReport(ev, vehicle) {
     let takeoverText = '';
     if (!ev.kdrVehicleId) {
         ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = newRank;
+        ev.commandHistory = Array.isArray(ev.commandHistory) ? ev.commandHistory : [];
+        ev.commandHistory.push({ time: getSimulationTimeOnly(), vehicleId: vehicle.id, unitName: vehicle.unitName || '', reason: 'Pierwszy zastęp na miejscu obejmuje dowodzenie' });
     } else if (newRank > prevRank) {
-        takeoverText = ` Dowodzenie na miejscu zdarzenia przejmuje przybyły zastęp ${vehicle.id} (${vehicle.unitName}).`;
+        takeoverText = ` Dowodzenie na miejscu zdarzenia przejmuje dowódca zastępu ${vehicle.id} (${vehicle.unitName}).`;
         ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = newRank;
+        ev.commandHistory = Array.isArray(ev.commandHistory) ? ev.commandHistory : [];
+        ev.commandHistory.push({ time: getSimulationTimeOnly(), vehicleId: vehicle.id, unitName: vehicle.unitName || '', reason: 'Przejęcie dowodzenia przez zastęp o wyższym priorytecie' });
     }
 
     const vehiclesListStr = (ev.vehicles || []).map(v => `${v.id} (${v.unitName || 'jednostka'}, status: ${v.phase || 'nieustalony'})`).join(', ');
@@ -2716,6 +2857,7 @@ Możesz wygenerować wiarygodne szczegóły sceny jako fikcyjny przebieg symulac
     if (!/bez odbioru\.?$/i.test(reportText)) reportText += ' Bez odbioru.';
     if (reportText.length > 1100) reportText = reportText.slice(0, 1097).trim() + '...';
     ev.reconReport = reportText;
+    queueEventRadioFollowups(ev);
     const safeReportText = reportText.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
     const timeStr = getSimulationTimeOnly();
@@ -3477,12 +3619,10 @@ function formatMMSS(sec) {
 }
 
 function toggleService(service) {
+    if (!Object.prototype.hasOwnProperty.call(servicesState, service)) return;
     servicesState[service] = !servicesState[service];
-    const btn = document.getElementById(service === 'prm' ? 'btn-service-prm' : 'btn-service-police');
-    if (btn) {
-        if (servicesState[service]) btn.classList.add('active');
-        else btn.classList.remove('active');
-    }
+    const btn = document.getElementById(`btn-service-${service}`);
+    if (btn) btn.classList.toggle('active', !!servicesState[service]);
 }
 
 function renderUnits() {
@@ -3625,7 +3765,7 @@ function openNewEventModal() {
     eventJrgManualOverride = false;
     eventJrgLocationKey = '';
     selectedVehicles = [];
-    servicesState = { prm: false, police: false };
+    servicesState = { prm: false, police: false, gas: false, energy: false, municipal: false };
     updateJrgSelectOptions();
     const eventJrgSelect = document.getElementById('inp-ev-jrg');
     if (eventJrgSelect) eventJrgSelect.value = '';
@@ -3721,11 +3861,11 @@ function openEditEventModal(id) {
     const subSel = document.getElementById('inp-ev-subtype');
     if (ev.type !== 'PZR' && subSel) subSel.value = ev.subtype || "";
 
-    servicesState = { ...ev.services };
-    const btnPrm = document.getElementById('btn-service-prm');
-    const btnPol = document.getElementById('btn-service-police');
-    if (btnPrm) { if (servicesState.prm) btnPrm.classList.add('active'); else btnPrm.classList.remove('active'); }
-    if (btnPol) { if (servicesState.police) btnPol.classList.add('active'); else btnPol.classList.remove('active'); }
+    servicesState = { prm: false, police: false, gas: false, energy: false, municipal: false, ...(ev.services || {}) };
+    ['prm','police','gas','energy','municipal'].forEach(service => {
+        const btn = document.getElementById(`btn-service-${service}`);
+        if (btn) btn.classList.toggle('active', !!servicesState[service]);
+    });
 
     switchModalTab('dane');
     if(modalEl) modalEl.style.display = 'flex';
@@ -4057,6 +4197,7 @@ function runSimulationTick() {
 
     events.forEach(ev => {
         if (ev.status === 'ACTIVE') {
+            processEventRadioFollowups(ev);
             if (ev.recognitionPending && Date.now() >= Number(ev.recognitionDueAt || 0)) {
                 const firstOnScene = (ev.vehicles || []).find(v => v.id === ev.recognitionVehicleId && v.phase === 'ONSITE')
                     || (ev.vehicles || []).find(v => v.phase === 'ONSITE');
@@ -4259,7 +4400,10 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
     // może wejść krótka seria: łącznie maksymalnie 2–3 zgłoszenia.
     const normalDelay = Math.floor(Math.random() * (7 * 60 * 1000 - 4 * 60 * 1000 + 1)) + 4 * 60 * 1000;
     const burstDelay = Math.floor(Math.random() * (30 - 15 + 1)) + 15;
-    const stormDelay = Math.floor(Math.random() * (120000 - 2000 + 1)) + 2000;
+    const warningDegree = Number(activeWeatherEpisode?.degree || 1);
+    const stormMin = warningDegree === 3 ? 25000 : warningDegree === 2 ? 60000 : 150000;
+    const stormMax = warningDegree === 3 ? 90000 : warningDegree === 2 ? 180000 : 300000;
+    const stormDelay = Math.floor(Math.random() * (stormMax - stormMin + 1)) + stormMin;
     const delayMs = isStormWeather()
         ? Math.max(2000, Math.round(stormDelay / simSpeed))
         : (isBurstEvent
