@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 7.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 7.1 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -1156,7 +1156,7 @@ function getWeatherIncidentContext() {
     return `${w.season}, ${w.temperature}°C, ${w.condition}`;
 }
 
-// --- ZEGAR SYMULACJI: czas rzeczywisty 1:1, z naturalnym cyklem słonecznym Lublina ---
+// --- ZEGAR SYMULACJI: 1 godzina gry = 5 minut rzeczywistych przy 1x; naturalny cykl słoneczny Lublina ---
 let simClockSeconds = 8 * 3600 + 15 * 60;
 let simClockBaseDate = new Date().toLocaleDateString('sv-SE');
 function initializeSimulationCalendar(season = selectedSeasonOverride) {
@@ -1216,11 +1216,13 @@ function getLublinSunTimes(date) {
     return { sunrise: calc(true), sunset: calc(false) };
 }
 function advanceSimulationClock() {
-    simClockSeconds += 1;
+    // Przy 1x upływa 12 sekund gry na sekundę rzeczywistą (1 godzina gry = 5 minut).
+    // Przyspieszenia 2x i 5x mnożą tę wartość proporcjonalnie.
+    simClockSeconds += 12 * simSpeed;
     const clockEl = document.getElementById('clock-box');
     if (clockEl) {
         clockEl.textContent = getSimulationClockLabel();
-        clockEl.title = 'Czas symulacji płynie 1:1; wschód i zachód słońca dla Lublina';
+        clockEl.title = '1 godzina w grze trwa 5 minut rzeczywistych przy 1x; wschód i zachód słońca dla Lublina';
         clockEl.classList.toggle('simulation-night', getSimulationClockParts().phase === 'Noc');
     }
 }
