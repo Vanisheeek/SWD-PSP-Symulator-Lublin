@@ -264,15 +264,12 @@
 
                             <div class="form-box">
                                 <div class="form-title">Powiadomione służby</div>
-                                <div style="display: flex; gap: 6px; margin-bottom: 6px;">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
                                     <div class="service-btn" id="btn-service-prm" onclick="toggleService('prm')">⚕ PRM</div>
                                     <div class="service-btn" id="btn-service-police" onclick="toggleService('police')">🚔 Policja</div>
-                                </div>
-                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
-                                    <label><input type="checkbox"> Pogotowie Gazowe</label>
-                                    <label><input type="checkbox"> Pogotowie Energetyczne</label>
-                                    <label><input type="checkbox"> Straż Miejska</label>
-                                    <label><input type="checkbox"> Wojsko</label>
+                                    <div class="service-btn" id="btn-service-gas" onclick="toggleService('gas')">🔥 Pogotowie Gazowe</div>
+                                    <div class="service-btn" id="btn-service-energy" onclick="toggleService('energy')">⚡ Pogotowie Energetyczne</div>
+                                    <div class="service-btn" id="btn-service-municipal" onclick="toggleService('municipal')">🚧 Straż Miejska</div>
                                 </div>
                             </div>
 
