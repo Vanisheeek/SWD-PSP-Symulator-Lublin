@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 7.6 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 7.7 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -788,10 +788,6 @@ const regionalExtraTemplates = {
         "subtype": "P - Śmietniska, wysypiska"
       },
       {
-        "desc": "Pali się rozdzielnia średniego napięcia w zakładzie produkcyjnym.",
-        "subtype": "P - Obiekty produkcyjne, instalacje technologiczne"
-      },
-      {
         "desc": "Pali się trawa na niezabudowanej działce przy ulicy.",
         "subtype": "P - Trawy, torfowiska, lasy, pola, stogi"
       }
@@ -822,8 +818,8 @@ const regionalExtraTemplates = {
         "subtype": "MZ - Chemiczne"
       },
       {
-        "desc": "Podejrzenie tlenku węgla w łazience, lokator z zawrotami głowy",
-        "subtype": "MZ - Chemiczne"
+        "desc": "Fragment tynku odspoił się od elewacji nad chodnikiem.",
+        "subtype": "MZ - Budowlane"
       },
       {
         "desc": "Osoby utknęły w windzie między piętrami.",
@@ -1464,13 +1460,12 @@ function getLublinSunTimes(date) {
     return { sunrise: calc(true), sunset: calc(false) };
 }
 function advanceSimulationClock() {
-    // Przy 1x upływa 12 sekund gry na sekundę rzeczywistą (1 godzina gry = 5 minut).
-    // Przyspieszenia 2x i 5x mnożą tę wartość proporcjonalnie.
-    simClockSeconds += 12;
+    // Jeden tick to jedna sekunda symulacji; prędkość zmienia odstęp ticków.
+    simClockSeconds += 1;
     const clockEl = document.getElementById('clock-box');
     if (clockEl) {
         clockEl.textContent = getSimulationClockLabel();
-        clockEl.title = '1 godzina w grze trwa 5 minut rzeczywistych przy 1x; wschód i zachód słońca dla Lublina';
+        clockEl.title = '1 godzina w grze trwa 60 minut rzeczywistych przy 1x; wschód i zachód słońca dla Lublina';
         clockEl.classList.toggle('simulation-night', getSimulationClockParts().phase === 'Noc');
     }
 }
@@ -1608,7 +1603,7 @@ function resetShiftState() {
 
 function setSimulationSpeed(speed) {
     simSpeed = speed;
-    [1, 2, 5].forEach(s => {
+    [1, 2, 5, 10].forEach(s => {
         const btn = document.getElementById(`btn-speed-${s}x`);
         if (btn) {
             btn.style.background = s === speed ? '#0a246a' : '#e1e1e1';
@@ -1637,6 +1632,7 @@ function injectSpeedAndSaveControls() {
             <button id="btn-speed-1x" class="btn-win" style="padding: 1px 7px; font-weight: bold; background: #0a246a; color: #fff;" onclick="setSimulationSpeed(1)">1x</button>
             <button id="btn-speed-2x" class="btn-win" style="padding: 1px 7px; font-weight: bold;" onclick="setSimulationSpeed(2)">2x</button>
             <button id="btn-speed-5x" class="btn-win" style="padding: 1px 7px; font-weight: bold;" onclick="setSimulationSpeed(5)">5x</button>
+            <button id="btn-speed-10x" class="btn-win" style="padding: 1px 7px; font-weight: bold;" onclick="setSimulationSpeed(10)">10x</button>
             <span style="margin: 0 3px; color:#777;">|</span>
             <button class="btn-win" style="padding: 1px 6px; font-weight: bold; background:#eef4ff; color:#0a246a;" onclick="openLauncherModal()">👤 Komenda / Login</button>
             <button class="btn-win" style="padding: 1px 6px; font-weight: bold;" onclick="exportShiftStateToFile()">💾 Eksportuj</button>
@@ -2723,8 +2719,14 @@ function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null)
     const desc = String(ev.desc || '').toLocaleLowerCase('pl-PL');
     const tactical = evaluateTacticalForces(ev);
     const isSmall = /śmietnik|kosz|szerszeni|konar|mały pożar trawy/.test(desc);
-    const isOnScene = !vehicle || vehicle.phase === 'ONSITE';
+    const isOnScene = vehicle?.phase === 'ONSITE';
     const prefix = `${currentCountyCallsign}, tu ${kdrCallsign}. `;
+    const statusQuestion = /status|gdzie|dojazd|ile.*(minut|sekund)|kiedy|wyjazd|gotow/.test(q);
+    if (!vehicle) return `${prefix}Brak zastępu przypisanego do odpowiedzi. Bez odbioru.`;
+    if (vehicle.phase === 'PREP') return `${prefix}${vehicle.pzrEventId != null ? 'Jesteśmy na zabezpieczeniu rejonu, przygotowujemy wyjazd.' : 'Trwa alarmowanie i przygotowanie do wyjazdu.'} Dojazd i rozpoznanie zgłosimy później. Bez odbioru.`;
+    if (vehicle.phase === 'RETURN') return `${prefix}Jesteśmy w drodze powrotnej, pozostało około ${formatMMSS(vehicle.returnTime)}. Bez odbioru.`;
+    if (vehicle.phase === 'DONE') return `${prefix}${vehicle.refusalReason ? 'Nie wyjechaliśmy: ' + vehicle.refusalReason : 'Zakończyliśmy przypisanie do tego zdarzenia.'} Bez odbioru.`;
+    if (vehicle.phase === 'TRAVEL' && statusQuestion) return `${prefix}Jesteśmy w drodze do ${getSafePlace(ev)}, przewidywany dojazd za ${formatMMSS(vehicle.travelTime)}. Bez odbioru.`;
     if (ev.falseAlarmDetected) {
         if (/zakończ|zakoncz|odwoł|potwierd|alarm|fałsz|falsz/.test(q)) return `${prefix}Potwierdzamy, że po rozpoznaniu nie stwierdziliśmy zagrożenia. Zgłoszenie kwalifikujemy jako alarm fałszywy, prosimy o odwołanie pozostałych sił i zakończenie zdarzenia. Bez odbioru.`;
         if (/rozpoznan|sytuacj|co zastali|co zastal|co się dzieje|co sie dzieje|status/.test(q)) return `${prefix}${ev.reconReport || 'Rozpoznanie nie potwierdziło zagrożenia.'} Bez odbioru.`;
@@ -3084,7 +3086,7 @@ async function sendRadioReplyDynamic(evId, text) {
         ? (respondingVehicle.phase === 'ONSITE' ? 'na miejscu' : respondingVehicle.phase === 'TRAVEL' ? 'w drodze' : respondingVehicle.phase === 'PREP' ? 'alarmowanie / przygotowanie do wyjazdu' : respondingVehicle.phase === 'RETURN' ? 'w drodze powrotnej' : 'status nieustalony')
         : 'brak zadysponowanego zastępu';
     const vehiclesContext = vehicles.map(v => `${v.id} – ${v.unitName || 'jednostka'} – pojazd: ${v.name || 'brak danych'} – nominalna obsada: ${v.obsada ?? 'brak danych'} – status: ${v.phase || 'status nieustalony'}${v.refusalReason ? ` – odmowa wyjazdu: ${v.refusalReason}` : ''}`).join('\n') || 'Brak zadysponowanych zastępów.';
-    const history = (ev.radioLogs || []).slice(-8).map(line => String(line).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).join('\n').slice(-1800);
+    const history = (ev.radioLogs || []).slice(-20).map(line => String(line).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).join('\n').slice(-5000);
     const tactical = evaluateTacticalForces(ev);
     const systemPrompt = `Jesteś realistycznym dowódcą zastępu ${isOSP ? 'OSP' : 'PSP'} prowadzącym korespondencję radiową ze stanowiskiem kierowania. Mów wyłącznie w imieniu wskazanego zastępu.
 Zastęp: ${kdrName}, jednostka: ${unitName}. Aktualny status w symulatorze: ${vehicleState}.
@@ -3102,8 +3104,10 @@ ROZPOZNANIE: Treść CPR jest relacją zgłaszającego, a nie potwierdzonym rozp
 ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zwykle w 2–5 zdaniach. 2) Odpowiadaj dokładnie na pytanie dyspozytora, pamiętaj wcześniejsze meldunki i nie zaczynaj każdej odpowiedzi od identycznego szablonu poza wymaganym wywołaniem. 3) Używaj krótkich, fachowych sformułowań PSP/OSP; rozróżniaj potwierdzenie odbioru, meldunek sytuacyjny, prośbę o wsparcie i zakończenie działań. 4) Nie dopowiadaj poszkodowanych, przyjazdu Policji/ZRM, wyposażenia ani czynności, których nie ma w stanie zdarzenia lub meldunku. 5) Status jest nadrzędny: PREP = alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono. 6) Jeżeli dowódca nie zna odpowiedzi, powiedz, że sprawdza i zamelduje. 7) Pogodę uwzględniaj tylko, jeśli ma wpływ na działania. 8) Nie używaj narracji, nagłówków ani didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." i zakończ "Bez odbioru."`;
 
     let aiReply = '';
+    const phaseAtQuestion = respondingVehicle?.phase;
     try {
-        aiReply = await callUniversalAI(systemPrompt, question, false);
+        if (!respondingVehicle || phaseAtQuestion !== 'ONSITE') aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
+        else aiReply = await callUniversalAI(systemPrompt, question, false);
         aiReply = String(aiReply || '').replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').trim();
         aiReply = aiReply.replace(/^(odpowiedź|meldunek)\s*:\s*/i, '').replace(/\s+/g, ' ');
         if (aiReply.length > 650) aiReply = aiReply.slice(0, 647).trim() + '...';
@@ -3113,7 +3117,7 @@ ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zw
         if (aiReply && !/bez odbioru\.?$/i.test(aiReply)) aiReply += ' Bez odbioru.';
     } catch (err) {}
 
-    if (!aiReply) aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
+    if (!aiReply || respondingVehicle?.phase !== phaseAtQuestion) aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
     const safeReply = aiReply.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     audioMotorola.currentTime = 0;
     audioMotorola.play().catch(() => {});
@@ -3721,7 +3725,7 @@ function renderSelectedEventDetails() {
 
     sisBody.innerHTML = ev.vehicles.map(v => {
         let statusText = "";
-        if (v.phase === 'PREP') statusText = `<span style="color: #d35400; font-weight: bold;">Alarmowanie / Wyjazd za ${v.prepTime}s</span>`;
+        if (v.phase === 'PREP') statusText = `<span style="color: #d35400; font-weight: bold;">${v.pzrEventId != null ? 'Wyjazd z PZNR' : 'Alarmowanie / Wyjazd'} za ${v.prepTime}s</span>`;
         else if (v.phase === 'TRAVEL') statusText = `<span style="color: #b36b00; font-weight: bold;">W drodze drogą (${formatMMSS(v.travelTime)})</span>`;
         else if (v.phase === 'ONSITE') {
             statusText = ev.type === 'PZR'
@@ -4099,7 +4103,7 @@ async function openDispatchModal() {
                 } else if (retState) {
                     statusBadge = `<span style="margin-left:auto; background:#2980b9; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🔄 W POWROCIE (Dostępny z trasy)</span>`;
                 } else if (pzrEv) {
-                    statusBadge = `<span style="margin-left:auto; background:#f1c40f; color:#000; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🛡️ PZR (${pzrEv.city})</span>`;
+                    statusBadge = `<span style="margin-left:auto; background:#f1c40f; color:#000; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🛡️ PZNR (${pzrEv.city}) · Wyjazd: 4–10s</span>`;
                 }
 
                 return `
@@ -4188,7 +4192,7 @@ async function confirmDispatch() {
                             const routeSec = Math.max(5, Math.round(outbound.durationSec));
                             const returnSec = Math.max(5, Math.round(inbound.durationSec));
                             newSelection.push({
-                                ...v, unitName: u.name, phase: 'PREP', prepTime: prepSec, pzrEventId: pzrEv.id,
+                                ...v, unitName: u.name, phase: 'PREP', prepTime: 4 + Math.floor(Math.random() * 7), pzrEventId: pzrEv.id,
                                 recalledReturnTarget: { lat: Number(pzrEv.lat), lng: Number(pzrEv.lng), label: `PZR ${pzrEv.city}` },
                                 travelTime: routeSec, baseRouteSeconds: routeSec, returnTime: returnSec, returnRouteSeconds: returnSec,
                                 travelGeometry: outbound.coordinates || [],
@@ -4271,10 +4275,17 @@ function runSimulationTick() {
                     return;
                 }
                 if (v.phase === 'PREP') {
-                    if (v.prepTime > 0) { v.prepTime--; needsRender = true; }
+                    if (v.prepTime > 0) {
+                        v.prepTime--; needsRender = true;
+                        if (v.alarmQuestionAt != null && v.prepTime <= v.alarmQuestionAt) {
+                            delete v.alarmQuestionAt;
+                            const variants = ['Do jakiego zdarzenia jesteśmy alarmowani?', 'Proszę o informację, czego dotyczy alarmowanie.', 'Jaki rodzaj zdarzenia mamy w dyspozycji?'];
+                            logToMainRadio(`${v.id} (${v.unitName}) ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. ${variants[Math.floor(Math.random()*variants.length)]} Odbiór.`, '#ffcc00', true);
+                        }
+                    }
                     else {
                         const ospUnit = unitsOSP.find(u => u.name === v.unitName && u.vehicles.some(unitVehicle => unitVehicle.id === v.id));
-                        const refusalReason = ospUnit ? getOspTurnoutRefusal(ospUnit, v) : null;
+                        const refusalReason = ospUnit && v.pzrEventId == null ? getOspTurnoutRefusal(ospUnit, v) : null;
                         if (refusalReason) {
                             // Przy odmowie z powodu zbyt małej obsady zapisujemy faktycznie zebraną,
                             // niepełną liczbę osób; przy braku kierowcy/dowódcy pozostaje liczba zebranej załogi.
@@ -4438,7 +4449,7 @@ function renderEvents() {
 
 function startSimulationLoop() {
     if (simIntervalId) clearInterval(simIntervalId);
-    const intervalMs = Math.max(200, Math.round(1000 / simSpeed));
+    const intervalMs = Math.max(100, Math.round(1000 / simSpeed));
     simIntervalId = setInterval(runSimulationTick, intervalMs);
 }
 
@@ -4715,10 +4726,20 @@ ev.type = typeVal;
         // nowego zastępu uruchomi selekt ponownie.
         const newlyAddedOspVehicles = selectedVehicles.filter(vehicle =>
             !previouslyAssignedVehicleIds.has(String(vehicle.id)) &&
-            !vehicle.reassignedFromRoute &&
+            !vehicle.reassignedFromRoute && vehicle.pzrEventId == null &&
             isOspVehicleEntry(vehicle)
         );
         playOspAlarmRepeated(newlyAddedOspVehicles);
+        if (targetEventObj) {
+            const askedUnits = new Set();
+            for (const v of newlyAddedOspVehicles) {
+                if (askedUnits.has(v.unitName) || v.phase !== 'PREP') continue;
+                askedUnits.add(v.unitName);
+                if (Math.random() < (/KSRG/i.test(v.unitName) ? 0.20 : 0.50)) {
+                    v.alarmQuestionAt = Math.max(1, v.prepTime - 2 - Math.floor(Math.random()*5));
+                }
+            }
+        }
 
         // PSP: po zapisaniu karty JRG może zgłosić przyjęcie dysponowania
         // z 50% prawdopodobieństwem. Numery radiowe wynikają z nazwy JRG,
