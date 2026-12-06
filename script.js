@@ -788,6 +788,10 @@ const regionalExtraTemplates = {
         "subtype": "P - Śmietniska, wysypiska"
       },
       {
+        "desc": "Pali się rozdzielnia średniego napięcia w zakładzie produkcyjnym.",
+        "subtype": "P - Obiekty produkcyjne, instalacje technologiczne"
+      },
+      {
         "desc": "Pali się trawa na niezabudowanej działce przy ulicy.",
         "subtype": "P - Trawy, torfowiska, lasy, pola, stogi"
       }
@@ -818,8 +822,8 @@ const regionalExtraTemplates = {
         "subtype": "MZ - Chemiczne"
       },
       {
-        "desc": "Fragment tynku odspoił się od elewacji nad chodnikiem.",
-        "subtype": "MZ - Budowlane"
+        "desc": "Podejrzenie tlenku węgla w łazience, lokator z zawrotami głowy",
+        "subtype": "MZ - Chemiczne"
       },
       {
         "desc": "Osoby utknęły w windzie między piętrami.",
