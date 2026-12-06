@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 7.8 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 7.9 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -1080,7 +1080,7 @@ async function generateAIEventTemplate(type, townName = '', extraRules = '') {
         : /upal|bezchmurnie|słonecz/i.test(weatherNow)
         ? 'AKTUALNE WARUNKI: ciepło lub upał. Możliwe pożary traw i nieużytków, pożary maszyn rolniczych w sezonie prac polowych, zadymienia, zdarzenia na drogach oraz pomoc osobom wymagającym ewakuacji z nagrzanych obiektów; unikaj przesady.'
         : 'Dobierz zdarzenie do aktualnych warunków bez sztucznego dopisywania pogody do zgłoszenia.';
-    const townNorm = String(townName).toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const townNorm = String(townName).toLocaleLowerCase('pl-PL').replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const isLublinUrban = townNorm === 'lublin';
     const isBychawaUrban = townNorm === 'bychawa' || townNorm === 'm. bychawa';
     const localityRule = isLublinUrban ? 'LOKALIZACJA: Lublin — obszar miejski. Nie generuj zdarzeń wiejskich ani rolniczych: pól, upraw, kombajnów, ciągników, stodół, gospodarstw, pastwisk, trzcinowisk ani pożarów nieużytków przy lesie. Wybieraj zdarzenia typowo miejskie: bloki, kamienice, lokale, garaże, parkingi, ulice, infrastruktura, zakłady i obiekty publiczne.' : isBychawaUrban ? 'LOKALIZACJA: miasto Bychawa, nie cała gmina. Generuj zdarzenia miejskie i podmiejskie właściwe dla Bychawy: zabudowa mieszkaniowa, lokale usługowe, obiekty publiczne, zakłady, garaże, parkingi, ulice i drogi w granicach miasta. Nie przenoś zdarzenia do wsi gminy Bychawa i nie wymyślaj nazw ulic ani numerów.' : 'LOKALIZACJA: miejscowość poza Lublinem i miastem Bychawa. Dopuszczaj zdarzenia wiejskie i rolnicze, jeśli pasują do miejscowości.';
@@ -1776,6 +1776,14 @@ function minimizeMainRadio() {
 }
 
 function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = true) {
+    const sender = String(callsign).split(' ➔ ')[0];
+    const osp = unitsOSP.find(u => (u.vehicles || []).some(v => sender === v.id || sender.startsWith(v.id + ' (')));
+    if (osp) {
+        const id = osp.vehicles.find(v => sender === v.id || sender.startsWith(v.id + ' (')).id;
+        callsign = radioVehicleLabel(id) + String(callsign).slice(sender.length);
+        messageText = String(messageText).split(id).join(radioSpokenCallsign(id));
+    }
+    messageText = String(messageText).replace(/\s*Bez odbioru\.?$/i, '');
     ensureMainRadioWindow();
     if (playBeep) { audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {}); }
     const timeStr = getSimulationTimeOnly();
@@ -1800,20 +1808,44 @@ function normalizeRadioText(value) {
         .replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+function ospRadioName(unit) {
+    return 'OSP ' + String(unit.name || '').replace(/^\s*\.?\s*OSP\s*(KSRG\s*)?/i, '').trim();
+}
+function radioHasId(message, id) {
+    return (' ' + normalizeRadioText(message) + ' ').includes(' ' + normalizeRadioText(id) + ' ');
+}
 function findExplicitlyCalledOspUnit(message) {
-    const q = normalizeRadioText(message);
-    if (!q || !Array.isArray(unitsOSP)) return null;
-    // Dopasowanie po pełnej nazwie jednostki oraz po nazwie miejscowości,
-    // np. "OSP Krasienin" do profilu ".OSP KSRG Krasienin".
+    const q = ' ' + normalizeRadioText(message) + ' ';
     const candidates = unitsOSP.map(unit => {
-        const full = normalizeRadioText(unit.name);
-        const shortName = normalizeRadioText(unit.name.replace(/^\.\s*OSP\s*(KSRG\s*)?/i, ''));
-        const tokens = shortName.split(' ').filter(t => t.length >= 4);
-        const matched = (full && q.includes(full)) || (shortName && q.includes(shortName)) ||
-            (tokens.length && tokens.every(t => q.includes(t)) && /\bosp\b/i.test(message));
-        return matched ? { unit, score: Math.max(full.length, shortName.length) } : null;
-    }).filter(Boolean).sort((a,b) => b.score-a.score);
+        const name = normalizeRadioText(ospRadioName(unit)).replace(/^osp /, '');
+        const variants = [name];
+        if (name.endsWith('owice')) variants.push(name.slice(0,-1), name.slice(0,-1)+'om', name.slice(0,-1)+'ach');
+        if (name.endsWith('enki')) variants.push(name.slice(0,-2)+'ek');
+        if (name.endsWith('ka')) variants.push(name.slice(0,-1)+'i', name.slice(0,-1)+'e');
+        const matched = variants.some(n => n && q.includes(' '+n+' '));
+        return matched ? {unit, score: name.length} : null;
+    }).filter(Boolean).sort((a,b)=>b.score-a.score);
     return candidates[0]?.unit || null;
+}
+function radioSpokenCallsign(id) {
+    const unit = unitsOSP.find(u => (u.vehicles || []).some(v => v.id === id));
+    return unit && unit.vehicles.length === 1 ? ospRadioName(unit) : id;
+}
+function radioVehicleLabel(id) {
+    const unit = unitsOSP.find(u => (u.vehicles || []).some(v => v.id === id));
+    return unit ? (unit.vehicles.length === 1 ? ospRadioName(unit) : `${id} (${ospRadioName(unit)})`) : id;
+}
+function cleanRadioReply(reply, id, label) {
+    let body = String(reply || '').trim();
+    for (const name of [id, label]) {
+        const prefix = `${currentCountyCallsign}, tu ${name}.`;
+        while (body.toLowerCase().startsWith(prefix.toLowerCase())) body = body.slice(prefix.length).trim();
+    }
+    return `${label}, ${body}`.replace(/\s*Bez odbioru\.?$/i, '').trim();
+}
+function isSimpleRadioCall(message) {
+    const q = normalizeRadioText(message);
+    return /\b(zglos sie|zgloscie sie|odezwij sie|na nasluchu)\b/.test(q) && !/\b(jak|ile|gdzie|kiedy|czy|co|obsada|wyjazd|status)\b/.test(q);
 }
 
 async function answerMainRadioOspCall(message, unit) {
@@ -1821,8 +1853,13 @@ async function answerMainRadioOspCall(message, unit) {
     const vehicles = Array.isArray(unit.vehicles) ? unit.vehicles : [];
     if (!vehicles.length) return;
     const normalizedMessage = normalizeRadioText(message);
-    const calledVehicle = vehicles.find(v => v.id && normalizedMessage.includes(normalizeRadioText(v.id)));
-    const vehicle = calledVehicle || vehicles[0];
+    const calledVehicle = vehicles.find(v => v.id && radioHasId(message, v.id));
+    const vehicle = calledVehicle || vehicles.find(v => events.some(e => e.vehicles?.some(x => x.id === v.id && x.phase !== 'DONE'))) || vehicles[0];
+    const label = radioSpokenCallsign(vehicle.id);
+    if (isSimpleRadioCall(message)) {
+        logToMainRadio(`${radioVehicleLabel(vehicle.id)} ➔ ${currentCountyCallsign}`, `${label}, zgłaszam się.`, '#ffcc00', true);
+        return;
+    }
     const activeAssignments = (Array.isArray(events) ? events : []).flatMap(ev =>
         (Array.isArray(ev.vehicles) ? ev.vehicles : [])
             .filter(v => normalizeRadioText(v.unitName) === normalizeRadioText(unit.name))
@@ -1856,10 +1893,9 @@ Jeżeli pytanie dotyczy marki, modelu, podwozia, zabudowy lub typu samochodu, od
             ? `${currentCountyCallsign}, tu ${vehicle.id}. Przyjąłem dysponowanie, alarmujemy obsadę i przygotowujemy zastęp do wyjazdu. O gotowości i wyjeździe zameldujemy. Bez odbioru.`
             : `${currentCountyCallsign}, tu ${vehicle.id}. Zgłaszam się, ${isPSP ? 'PSP' : 'OSP'} ${unit.name.replace(/^\.\s*OSP\s*(KSRG\s*)?/i, '')} na nasłuchu. Proszę nadawać. Bez odbioru.`;
     }
-    if (!reply.toLocaleLowerCase('pl-PL').includes(normalizeRadioText(vehicle.id))) reply = `${currentCountyCallsign}, tu ${vehicle.id}. ${reply}`;
-    if (!/bez odbioru\.?$/i.test(reply)) reply += ' Bez odbioru.';
+    reply = cleanRadioReply(reply, vehicle.id, label);
     reply = reply.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-    logToMainRadio(`${vehicle.id} (${unit.name}) ➔ ${currentCountyCallsign}`, reply, '#ffcc00', true);
+    logToMainRadio(`${radioVehicleLabel(vehicle.id)} ➔ ${currentCountyCallsign}`, reply, '#ffcc00', true);
 }
 
 function sendMainRadioDispatchMsg(text) {
@@ -1868,16 +1904,16 @@ function sendMainRadioDispatchMsg(text) {
     const allUnits = [...unitsPSP, ...unitsOSP];
     const addressed = allUnits
         .flatMap(unit => (unit.vehicles || []).map(vehicle => ({ unit, vehicle })))
-        .find(item => item.vehicle.id && normalized.includes(normalizeRadioText(item.vehicle.id)));
+        .find(item => item.vehicle.id && radioHasId(text, item.vehicle.id));
+    const calledUnit = findExplicitlyCalledOspUnit(text);
     logToMainRadio(
-        `${currentCountyCallsign} ➔ ${addressed ? addressed.vehicle.id : 'WSZYSCY'}`,
+        `${currentCountyCallsign} ➔ ${addressed ? radioVehicleLabel(addressed.vehicle.id) : calledUnit ? ospRadioName(calledUnit) : 'WSZYSCY'}`,
         text, '#00ffff', true
     );
     if (addressed) {
         answerMainRadioOspCall(text, addressed.unit);
         return;
     }
-    const calledUnit = findExplicitlyCalledOspUnit(text);
     if (calledUnit) answerMainRadioOspCall(text, calledUnit);
 }
 
@@ -2883,10 +2919,10 @@ function updateIncidentCommand(ev, vehicle) {
     const previous = ev.kdrVehicleId;
     ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = rank;
     ev.commandHistory = ev.commandHistory || [];
-    const message = `${previous ? 'Przejmuję' : 'Obejmuję'} dowodzenie na miejscu zdarzenia — ${rank === 3 ? vehicle.id : vehicle.unitName}.`;
+    const message = `${previous ? 'Przejmuję' : 'Obejmuję'} dowodzenie na miejscu zdarzenia — ${radioSpokenCallsign(vehicle.id)}.`;
     ev.commandHistory.push({time:getSimulationTimeOnly(), vehicleId:vehicle.id, unitName:vehicle.unitName, reason:message});
     ev.radioLogs = ev.radioLogs || [];
-    ev.radioLogs.push(`<div>[${getSimulationTimeOnly()}] ${vehicle.id}: ${message}</div>`);
+    ev.radioLogs.push(`<div>[${getSimulationTimeOnly()}] ${radioVehicleLabel(vehicle.id)}: ${message}</div>`);
     updateRadioChatDynamic(ev.id);
     logToMainRadio(vehicle.id, message, '#ffaa00', false);
 }
@@ -2946,7 +2982,7 @@ function processEventRadioFollowups(ev) {
         if (text) {
             const kdr = ev.kdrVehicleId || (ev.vehicles || []).find(v => v.phase === 'ONSITE')?.id || 'Dowódca zastępu';
             const safe = text.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-            ev.radioLogs.push(`<div style="margin-bottom:6px;color:#ffcc00;">[${getSimulationTimeOnly()}] ${kdr} ➔ ${currentCountyCallsign}:<br>"${safe}"</div>`);
+            ev.radioLogs.push(`<div style="margin-bottom:6px;color:#ffcc00;">[${getSimulationTimeOnly()}] ${radioVehicleLabel(kdr)} ➔ ${currentCountyCallsign}:<br>"${safe}"</div>`);
             updateRadioChatDynamic(ev.id);
             logToMainRadio(`${kdr} ➔ ${currentCountyCallsign}`, text, '#ffcc00', true);
         }
@@ -3036,12 +3072,13 @@ Możesz wygenerować wiarygodne szczegóły sceny jako fikcyjny przebieg symulac
     }
     if (!/bez odbioru\.?$/i.test(reportText)) reportText += ' Bez odbioru.';
     if (reportText.length > 1100) reportText = reportText.slice(0, 1097).trim() + '...';
+    reportText = cleanRadioReply(reportText, vehicle.id, radioSpokenCallsign(vehicle.id));
     ev.reconReport = reportText;
     queueEventRadioFollowups(ev);
     const safeReportText = reportText.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
     const timeStr = getSimulationTimeOnly();
-    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${timeStr}] ${vehicle.id} ➔ ${currentCountyCallsign}:<br>"${safeReportText}"</div>`);
+    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${timeStr}] ${radioVehicleLabel(vehicle.id)} ➔ ${currentCountyCallsign}:<br>"${safeReportText}"</div>`);
     updateRadioChatDynamic(ev.id);
     renderEvents();
     saveSimulationState();
@@ -3055,17 +3092,16 @@ async function sendRadioReplyDynamic(evId, text) {
 
     const question = String(text).trim();
     const vehicles = Array.isArray(ev.vehicles) ? ev.vehicles : [];
-    const normalize = value => String(value || '').toLocaleLowerCase('pl-PL');
-    // Jeśli dyspozytor wywoła konkretny zastęp, odpowiada właśnie ten zastęp.
-    const mentionedVehicle = vehicles.find(v => {
-        const q = normalize(question);
-        return (v.id && q.includes(normalize(v.id))) || (v.unitName && q.includes(normalize(v.unitName)));
-    });
-    const explicitlyCallsOSP = /\bosp\b/i.test(question);
-    const ospVehicle = vehicles.find(v => !/JRG|KP PSP|KM PSP/i.test(v.unitName || '') && v.phase === 'ONSITE')
-        || vehicles.find(v => !/JRG|KP PSP|KM PSP/i.test(v.unitName || ''));
+    const calledUnit = findExplicitlyCalledOspUnit(question);
+    const mentionedVehicle = vehicles.find(v => v.id && radioHasId(question,v.id));
+    const namedVehicle = calledUnit && (vehicles.find(v => calledUnit.vehicles.some(x => x.id === v.id) && v.phase === 'ONSITE') || vehicles.find(v => calledUnit.vehicles.some(x => x.id === v.id) && v.phase !== 'DONE'));
+    if (calledUnit && !mentionedVehicle && !namedVehicle) {
+        if (!ev.radioLogs) ev.radioLogs = [];
+        ev.radioLogs.push(`<div>[${getSimulationTimeOnly()}] ${currentCountyCallsign} ➔ ${ospRadioName(calledUnit)}: brak zastępu tej jednostki na karcie zdarzenia.</div>`);
+        updateRadioChatDynamic(evId); return;
+    }
     const kdrVehicle = vehicles.find(v => v.id === ev.kdrVehicleId);
-    const respondingVehicle = mentionedVehicle || (explicitlyCallsOSP && ospVehicle) || kdrVehicle || vehicles.find(v => v.phase === 'ONSITE') || vehicles[0] || null;
+    const respondingVehicle = mentionedVehicle || namedVehicle || kdrVehicle || vehicles.find(v => v.phase === 'ONSITE') || vehicles[0] || null;
     const kdrName = respondingVehicle?.id || ev.kdrVehicleId || 'KDR';
     const unitName = respondingVehicle?.unitName || ev.kdrUnitName || 'zastęp';
     const isOSP = !/JRG|KP PSP|KM PSP/i.test(unitName);
@@ -3074,7 +3110,7 @@ async function sendRadioReplyDynamic(evId, text) {
 
     audioMotorola.currentTime = 0;
     audioMotorola.play().catch(() => {});
-    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #00ff00;">[${timeStr}] ${currentCountyCallsign} ➔ ${kdrName}:<br>"${question.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}"</div>`);
+    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #00ff00;">[${timeStr}] ${currentCountyCallsign} ➔ ${radioVehicleLabel(kdrName)}:<br>"${question.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}"</div>`);
 
     const chatBox = document.getElementById(`radio-chat-${evId}`);
     if (chatBox) {
@@ -3106,7 +3142,8 @@ ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zw
     let aiReply = '';
     const phaseAtQuestion = respondingVehicle?.phase;
     try {
-        if (!respondingVehicle || phaseAtQuestion !== 'ONSITE') aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
+        if (isSimpleRadioCall(question)) aiReply = `${currentCountyCallsign}, tu ${kdrName}. Zgłaszam się.`;
+        else if (!respondingVehicle || phaseAtQuestion !== 'ONSITE') aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
         else aiReply = await callUniversalAI(systemPrompt, question, false);
         aiReply = String(aiReply || '').replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').replace(/^['"“”]+|['"“”]+$/g, '').trim();
         aiReply = aiReply.replace(/^(odpowiedź|meldunek)\s*:\s*/i, '').replace(/\s+/g, ' ');
@@ -3118,10 +3155,11 @@ ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zw
     } catch (err) {}
 
     if (!aiReply || respondingVehicle?.phase !== phaseAtQuestion) aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
+    aiReply = cleanRadioReply(aiReply, kdrName, radioSpokenCallsign(kdrName));
     const safeReply = aiReply.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     audioMotorola.currentTime = 0;
     audioMotorola.play().catch(() => {});
-    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${getSimulationTimeOnly()}] ${kdrName} ➔ ${currentCountyCallsign}:<br>"${safeReply}"</div>`);
+    ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #ffcc00;">[${getSimulationTimeOnly()}] ${radioVehicleLabel(kdrName)} ➔ ${currentCountyCallsign}:<br>"${safeReply}"</div>`);
     updateRadioChatDynamic(evId);
     saveSimulationState();
 }
