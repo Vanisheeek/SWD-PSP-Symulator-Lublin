@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 7.5 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 7.6 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -763,6 +763,174 @@ const cprEventTemplates = {
 
 // Dodatkowa pula nowych, autorskich zgłoszeń. Nie zmieniamy ani jednego
 // wpisu w cprEventTemplates — to pozostaje dotychczasowa lista użytkownika.
+// Dodatkowe zdarzenia: edytuj osobno miasto (city) i powiat (rural).
+const regionalExtraTemplates = {
+  "city": {
+    "P": [
+      {
+        "desc": "Dym z mieszkania na trzecim piętrze bloku, lokatorzy wyszli na klatkę schodową.",
+        "subtype": "P - Obiekty mieszkalne"
+      },
+      {
+        "desc": "Pali się wyposażenie balkonu, ogień zbliża się do okna sąsiedniego mieszkania.",
+        "subtype": "P - Obiekty mieszkalne"
+      },
+      {
+        "desc": "Dym spod maski samochodu na parkingu podziemnym.",
+        "subtype": "P - Środki transportu drogowego"
+      },
+      {
+        "desc": "Zadymienie zaplecza sklepu, obsługa wyprowadza klientów.",
+        "subtype": "P - Instytucje, obiekty użyteczności publicznej"
+      },
+      {
+        "desc": "Pali się pojemnik na odpady przy osiedlowym parkingu.",
+        "subtype": "P - Śmietniska, wysypiska"
+      },
+      {
+        "desc": "Pali się trawa na niezabudowanej działce przy ulicy.",
+        "subtype": "P - Trawy, torfowiska, lasy, pola, stogi"
+      }
+    ],
+    "MZ": [
+      {
+        "desc": "Zderzenie trzech samochodów na skrzyżowaniu, zablokowany jeden pas.",
+        "subtype": "MZ - Kolizja"
+      },
+      {
+        "desc": "Potrącenie pieszego na przejściu, osoba leży na jezdni.",
+        "subtype": "MZ - Wypadek"
+      },
+      {
+        "desc": "Zderzenie rowerzysty z samochodem na skrzyżowaniu.",
+        "subtype": "MZ - Wypadek"
+      },
+      {
+        "desc": "ZRM prosi o otwarcie mieszkania, brak kontaktu z lokatorem.",
+        "subtype": "MZ - Pomoc w otwarciu mieszkania, podejrzenie zgonu"
+      },
+      {
+        "desc": "ZRM prosi o pomoc w zniesieniu pacjenta z bloku bez windy.",
+        "subtype": "MZ - Pomoc PRM"
+      },
+      {
+        "desc": "Plama oleju na rondzie, pojazdy mają utrudniony przejazd.",
+        "subtype": "MZ - Chemiczne"
+      },
+      {
+        "desc": "Fragment tynku odspoił się od elewacji nad chodnikiem.",
+        "subtype": "MZ - Budowlane"
+      },
+      {
+        "desc": "Osoby utknęły w windzie między piętrami.",
+        "subtype": "MZ - Inne miejscowe zagrożenia"
+      },
+      {
+        "desc": "Po ulewie woda zalewa garaż podziemny.",
+        "subtype": "MZ - Atmosferyczne"
+      },
+      {
+        "desc": "Silny wiatr uszkodził dach wiaty przystankowej.",
+        "subtype": "MZ - Atmosferyczne"
+      }
+    ]
+  },
+  "rural": {
+    "P": [
+      {
+        "desc": "Pali się siano w stodole, dym widoczny nad dachem.",
+        "subtype": "P - Obiekty gospodarcze i inne rolnicze"
+      },
+      {
+        "desc": "Pożar ciągnika rolniczego na podwórzu gospodarstwa.",
+        "subtype": "P - Obiekty gospodarcze i inne rolnicze"
+      },
+      {
+        "desc": "Pali się poddasze domu jednorodzinnego.",
+        "subtype": "P - Obiekty mieszkalne"
+      },
+      {
+        "desc": "Z komina domu wydobywają się iskry, podejrzenie pożaru sadzy.",
+        "subtype": "P - Obiekty mieszkalne"
+      },
+      {
+        "desc": "Pożar trawy na powierzchni około 30 arów przy zabudowaniach.",
+        "subtype": "P - Trawy, torfowiska, lasy, pola, stogi"
+      },
+      {
+        "desc": "Pali się poszycie leśne przy drodze gruntowej.",
+        "subtype": "P - Trawy, torfowiska, lasy, pola, stogi"
+      }
+    ],
+    "MZ": [
+      {
+        "desc": "Samochód osobowy dachował na drodze lokalnej, kierowca pozostaje w środku.",
+        "subtype": "MZ - Wypadek"
+      },
+      {
+        "desc": "Zderzenie samochodu osobowego z ciągnikiem rolniczym.",
+        "subtype": "MZ - Wypadek"
+      },
+      {
+        "desc": "Dwa samochody zderzyły się na wąskiej drodze powiatowej.",
+        "subtype": "MZ - Kolizja"
+      },
+      {
+        "desc": "ZRM prosi o pomoc w dotarciu do pacjenta na terenie gospodarstwa.",
+        "subtype": "MZ - Pomoc PRM"
+      },
+      {
+        "desc": "Wyciek oleju hydraulicznego z maszyny rolniczej na drodze.",
+        "subtype": "MZ - Chemiczne"
+      },
+      {
+        "desc": "Zwierzę gospodarskie wpadło do rowu i nie może się wydostać.",
+        "subtype": "MZ - Zwierzęta"
+      },
+      {
+        "desc": "Uszkodzona ściana budynku gospodarczego grozi zawaleniem.",
+        "subtype": "MZ - Budowlane"
+      },
+      {
+        "desc": "Silny wiatr powalił drzewo na drogę lokalną.",
+        "subtype": "MZ - Atmosferyczne"
+      },
+      {
+        "desc": "Po ulewie woda zalewa posesję i piwnicę domu.",
+        "subtype": "MZ - Atmosferyczne"
+      },
+      {
+        "desc": "Policja prosi o oświetlenie miejsca zdarzenia na drodze powiatowej.",
+        "subtype": "MZ - Pomoc Policji"
+      }
+    ]
+  }
+};
+// Tasowana kolejka 3:1 dla zwykłych zgłoszeń CPR.
+let cprSourceQueue = [];
+const recentCprDescriptions = [];
+function nextCprExtra() {
+    if (!cprSourceQueue.length) {
+        cprSourceQueue = [false,false,false,true];
+        for (let i=3;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [cprSourceQueue[i],cprSourceQueue[j]]=[cprSourceQueue[j],cprSourceQueue[i]]; }
+    }
+    return cprSourceQueue.pop();
+}
+function pickCprWithoutRepeat(pool, season, type) {
+    const unique = [...new Map(pool.map(x=>[x.desc,x])).values()];
+    const fresh = unique.filter(x=>!recentCprDescriptions.includes(x.desc));
+    let candidates = fresh.length ? fresh : unique;
+    if (type === 'P') {
+        const grass = candidates.filter(x=>/traw|ściernisk|nieużyt/i.test(x.desc));
+        const other = candidates.filter(x=>!grass.includes(x));
+        const chance = {Wiosna:0.45,Lato:0.30,Jesień:0.06,Zima:0}[season] || 0;
+        if (grass.length && other.length) candidates = Math.random()<chance ? grass : other;
+    }
+    const item = candidates[Math.floor(Math.random()*candidates.length)];
+    if (item) { recentCprDescriptions.push(item.desc); if(recentCprDescriptions.length>12) recentCprDescriptions.shift(); }
+    return item;
+}
+
 const assistantEventTemplates = {
     P: [
         { desc: "Zgłaszający widzi płomienie w garażu przy domu jednorodzinnym, w środku może znajdować się samochód", subtype: "P - Obiekty gospodarcze i inne rolnicze" },
@@ -3203,7 +3371,7 @@ async function simulateIncomingCPR() {
             { desc: 'Po burzy na jezdni leżą połamane gałęzie i konary, ruch odbywa się z utrudnieniami.', subtype: 'MZ - Atmosferyczne' }
         ];
         let stormAiTemplate = null;
-        if (Math.random() < 0.35) stormAiTemplate = await generateAIEventTemplate(stormType, randomTown);
+        if (Math.random() < 0.25) stormAiTemplate = await generateAIEventTemplate(stormType, randomTown);
         const stormAiDesc = String(stormAiTemplate?.desc || '');
         const forbiddenStormFire = stormType === 'P' && (
             /traw|pól|pole|las|nieużyt|upraw|zboż/i.test(stormAiDesc) ||
@@ -3219,7 +3387,7 @@ async function simulateIncomingCPR() {
     } else if (isExpresswayEvent) {
         // Na ekspresówkach większość zgłoszeń pochodzi z przygotowanej puli zdarzeń drogowych.
         // Mniejsza część jest tworzona przez AI, z uwzględnieniem aktualnej pogody i realiów S12/S17/S19.
-        const highwayAIChance = 0.35;
+        const highwayAIChance = 0.25;
         let highwayAI = null;
         let highwayType = 'MZ';
         if (Math.random() < highwayAIChance) {
@@ -3279,158 +3447,20 @@ async function simulateIncomingCPR() {
         };
         incidentClassification = { type: 'P', subtype: chosenTemplate.subtype };
     } else {
-        const cprTemplates = cprEventTemplates[chosenType] || cprEventTemplates.P;
-        const assistantTemplates = assistantEventTemplates[chosenType] || assistantEventTemplates.P;
-        // 65% zgłoszeń pochodzi z oryginalnej puli CPR użytkownika, 35% tworzy AI.
-        // Oryginalnych opisów użytkownika nie modyfikujemy ani nie zastępujemy.
-        const aiShare = 0.35;
-        let aiTemplate = null;
-        if (Math.random() < aiShare) aiTemplate = await generateAIEventTemplate(chosenType, randomTown);
-        const townNormForFilter = String(randomTown).toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const isLublinUrban = townNormForFilter === 'lublin';
-        const isBychawaUrban = townNormForFilter === 'bychawa' || townNormForFilter === 'm. bychawa';
-        const ruralDescPattern = /\b(pole|pola|polu|zboże|zboża|kombajn|ciągnik|prasa rolnicza|gospodarstw|stodoł|obora|pastwisk|łąk|nieużyt|ściernisk|torfowisk|trzcin|poszycie leśne|skraj lasu|za wsią|droga gminna)\b/i;
-        const activeSeasonForAI = currentWeather?.season || getSeasonInfo(getSimulationClockParts().date).name;
-        const winterGrassFire = activeSeasonForAI === 'Zima' && chosenType === 'P' && /traw|łąk|pól|nieużyt|trzcin|torfow|ściernisk|pozostałości roślin/i.test(aiTemplate?.desc || '');
-        const incompatibleAISeason = activeSeasonForAI === 'Lato' && /śnieg|śnieży|zamieć|gołoledź|oblodz|sople|nawis śnieżn|odśnież|liście zatkały|opadłe liście|przymrozk/i.test(aiTemplate?.desc || '') || activeSeasonForAI === 'Wiosna' && /śnieg|śnieży|zamieć|gołoledź|oblodz|sople|nawis śnieżn|odśnież/i.test(aiTemplate?.desc || '');
-        if (aiTemplate && !incompatibleAISeason && !(isLublinUrban && ruralDescPattern.test(aiTemplate.desc)) && !(isBychawaUrban && ruralDescPattern.test(aiTemplate.desc)) && !winterGrassFire) {
-            chosenTemplate = aiTemplate;
-        } else {
-            // Przy awarii AI losujemy z obu istniejących pul, bez usuwania wpisów.
-            // Zimą dodajemy osobną, częstszą pulę zdarzeń śnieżnych i oblodzeniowych.
-            const seasonalTemplates = {
-                'Zima': [
-                    { desc: 'Na oblodzonej jezdni doszło do zderzenia dwóch samochodów, jeden pojazd blokuje pas ruchu', subtype: 'MZ - Kolizja' },
-                    { desc: 'Samochód osobowy wpadł w poślizg na gołoledzi i uderzył w przydrożne drzewo', subtype: 'MZ - Wypadek' },
-                    { desc: 'Na drodze zalega warstwa śniegu, samochód ciężarowy zablokował przejazd na podjeździe', subtype: 'MZ - Drogowe' },
-                    { desc: 'Po intensywnych opadach śniegu konar drzewa zwisa nad jezdnią i stwarza zagrożenie', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Kilka pojazdów wpadło w poślizg na oblodzonym skrzyżowaniu, ruch jest utrudniony', subtype: 'MZ - Kolizja' },
-                    { desc: 'Samochód dostawczy zsunął się do rowu podczas opadów śniegu, kierowca prosi o pomoc', subtype: 'MZ - Wypadek' },
-                    { desc: 'Z powodu zamieci śnieżnej na drodze utknęło kilka samochodów, przejazd jest częściowo zablokowany', subtype: 'MZ - Drogowe' },
-                    { desc: 'Z dachu budynku zwisają duże sople lodu nad wejściem, administrator prosi o ich usunięcie', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Na dachu hali zalega gruba warstwa mokrego śniegu, konstrukcja zaczyna niepokojąco pracować', subtype: 'MZ - Budowlane' },
-                    { desc: 'Właściciel zgłasza konieczność usunięcia nawisu śnieżnego z dachu nad chodnikiem', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Po nocnych opadach śniegu trzeba odśnieżyć dach budynku użyteczności publicznej, śnieg zagraża przechodniom', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Na oblodzonym chodniku doszło do upadku pieszego, miejsce jest bardzo śliskie', subtype: 'MZ - Wypadek' }
-                ],
-                'Wiosna': [
-                    { desc: 'Pożar suchej trawy na nieużytkach, ogień szybko przesuwa się w kierunku pobliskich zabudowań', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Pali się trzcina przy rowie melioracyjnym, zadymienie ogranicza widoczność na drodze', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Pożar pozostałości roślinnych na działce, płomienie zbliżają się do drewnianej altany', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Po roztopach woda wdarła się do piwnic kilku budynków jednorodzinnych', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Silny wiatr przewrócił drzewo na drogę gminną i całkowicie zablokował przejazd', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Pożar suchej trawy przy lesie, zgłaszający obawia się przeniesienia ognia na drzewa', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Pali się sucha trawa na nieużytkowanej działce, płomienie obejmują pas roślinności przy ogrodzeniu', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Pożar traw i zeszłorocznych zarośli wzdłuż rowu melioracyjnego, widoczny gęsty dym', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Ogień objął suchą roślinność na skraju nieużytku, wiatr kieruje płomienie w stronę sąsiedniej posesji', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Zgłoszono pożar trawy przy drodze lokalnej, zadymienie okresowo ogranicza widoczność kierującym', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' }
-                ],
-                'Lato': [
-                    { desc: 'Podczas prac polowych zapaliła się prasa rolnicza, ogień obejmuje ściernisko', subtype: 'P - Obiekty gospodarcze i inne rolnicze' },
-                    { desc: 'Pożar zboża na pniu, ogień przesuwa się w kierunku sąsiedniego pola', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Pożar poszycia leśnego w pobliżu drogi, widoczny dym nad kompleksem leśnym', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Po gwałtownej burzy woda zalewa posesje i garaże w nisko położonej części miejscowości', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Silny wiatr podczas burzy powalił kilka drzew, jedno uszkodziło zaparkowany samochód', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Pożar kombajnu podczas żniw, maszyna stoi na polu i wydobywa się z niej gęsty dym', subtype: 'P - Obiekty gospodarcze i inne rolnicze' },
-                    { desc: 'Pożar suchej trawy na nieużytku, ogień obejmuje pas o długości kilkudziesięciu metrów', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Pali się wysuszona roślinność przy rowie i poboczu drogi, dym ogranicza widoczność', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Pożar traw na niezagospodarowanej działce, ogień zbliża się do drewnianego ogrodzenia', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' },
-                    { desc: 'Pali się sucha trawa i zarośla na skraju niewielkiego zagajnika, istnieje ryzyko przeniesienia ognia', subtype: 'P - Trawy, torfowiska, lasy, pola, stogi' }
-                ],
-                'Jesień': [
-                    { desc: 'Silny wiatr powalił drzewo na jezdnię, ruch na drodze powiatowej jest całkowicie zablokowany', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Liście zatkały kratki kanalizacji deszczowej, po opadach woda zalewa skrzyżowanie', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Po intensywnych opadach deszczu woda wdarła się do piwnicy budynku mieszkalnego', subtype: 'MZ - Atmosferyczne' },
-                    { desc: 'Samochód wpadł w poślizg na mokrej, pokrytej liśćmi jezdni i uderzył w barierę', subtype: 'MZ - Wypadek' },
-                    { desc: 'Zgłoszenie pożaru sadzy w kominie domu jednorodzinnego, z przewodu wydobywają się iskry', subtype: 'P - Obiekty mieszkalne' },
-                    { desc: 'Mgła ogranicza widoczność, doszło do kolizji dwóch samochodów na skrzyżowaniu', subtype: 'MZ - Kolizja' }
-                ]
-            };
-            const weatherConditionNow = String(currentWeather?.condition || '').toLocaleLowerCase('pl-PL');
-            const weatherDrivenTemplates = [];
-            const addWeather = (desc, subtype) => weatherDrivenTemplates.push({ desc, subtype });
-            if (/śnieg|śnieży|zamieć|oblodz|gołoledź|marznący|przymrozk/i.test(weatherConditionNow)) {
-                addWeather('Na oblodzonym skrzyżowaniu samochód osobowy uderzył w bok drugiego pojazdu, ruch jest utrudniony.', 'MZ - Kolizja');
-                addWeather('Samochód dostawczy zsunął się z oblodzonej jezdni do przydrożnego rowu, kierowca pozostał w pojeździe.', 'MZ - Wypadek');
-                addWeather('Ciężarówka nie może podjechać pod wzniesienie, zablokowała jeden pas drogi.', 'MZ - Drogowe');
-                addWeather('Na chodniku przy wejściu do budynku zwisają sople, administrator prosi o zabezpieczenie przejścia.', 'MZ - Atmosferyczne');
-                addWeather('Z dachu budynku zsuwa się ciężki, mokry śnieg, zagrożony jest chodnik przy wejściu.', 'MZ - Atmosferyczne');
-                addWeather('Po marznących opadach kilka pojazdów ma problem z pokonaniem stromego odcinka drogi, jeden z nich zsunął się na pobocze.', 'MZ - Drogowe');
-                addWeather('W wyniku oblodzenia pieszy przewrócił się na chodniku, świadkowie proszą o pomoc.', 'MZ - Wypadek');
-                addWeather('Na dachu wiaty zalega śnieg, konstrukcja ugięła się i może grozić zawaleniem.', 'MZ - Budowlane');
-            } else if (/mgł/i.test(weatherConditionNow)) {
-                addWeather('Na drodze doszło do najechania samochodu na tył poprzedzającego pojazdu, widoczność jest mocno ograniczona.', 'MZ - Kolizja');
-                addWeather('Samochód osobowy wypadł z jezdni na łuku drogi, kierowca oczekuje na pomoc.', 'MZ - Wypadek');
-                addWeather('Zgłoszono potrącenie pieszego na przejściu, świadkowie zabezpieczają miejsce.', 'MZ - Wypadek');
-                addWeather('Pojazd dostawczy zatrzymał się w poprzek pasa po kolizji, miejsce wymaga zabezpieczenia.', 'MZ - Kolizja');
-            } else if (/ulew|deszcz|opad/i.test(weatherConditionNow)) {
-                addWeather('Woda opadowa zalewa piwnicę budynku mieszkalnego, poziom wody stopniowo się podnosi.', 'MZ - Atmosferyczne');
-                addWeather('Studzienka kanalizacji deszczowej nie odbiera wody, zalane jest skrzyżowanie i fragment jezdni.', 'MZ - Atmosferyczne');
-                addWeather('Samochód osobowy wpadł w poślizg na mokrej nawierzchni i uderzył w barierę energochłonną.', 'MZ - Wypadek');
-                addWeather('Woda podmyła pobocze drogi, fragment nawierzchni osunął się do rowu.', 'MZ - Drogowe');
-                addWeather('W garażu podziemnym zbiera się woda opadowa, administrator prosi o wypompowanie.', 'MZ - Atmosferyczne');
-                addWeather('Na jezdni zalega woda, samochód utknął w zalanym obniżeniu drogi.', 'MZ - Drogowe');
-                addWeather('Woda przedostaje się przez nieszczelny dach do pomieszczeń budynku użyteczności publicznej.', 'MZ - Atmosferyczne');
-            } else if (/wiatr|wichur/i.test(weatherConditionNow)) {
-                addWeather('Drzewo przewróciło się na drogę powiatową i całkowicie blokuje przejazd.', 'MZ - Atmosferyczne');
-                addWeather('Nad chodnikiem zwisa nadłamany konar drzewa, pod nim przebiega trasa pieszych.', 'MZ - Atmosferyczne');
-                addWeather('Wiatr zerwał kilka dachówek z budynku, pozostałe elementy pokrycia są obluzowane.', 'MZ - Budowlane');
-                addWeather('Fragment blaszanej wiaty został przewrócony na zaparkowany samochód.', 'MZ - Atmosferyczne');
-                addWeather('Na przewodach energetycznych opiera się złamany konar, nie ma potwierdzenia, czy linia jest uszkodzona.', 'MZ - Atmosferyczne');
-                addWeather('Reklama wielkoformatowa została poluzowana przez wiatr i może spaść na chodnik.', 'MZ - Budowlane');
-                addWeather('Drzewo przewróciło się na zaparkowany samochód, nie ma informacji o osobach w pojeździe.', 'MZ - Atmosferyczne');
-            } else if (/burz/i.test(weatherConditionNow)) {
-                addWeather('Po gwałtownej burzy woda zalewa kilka posesji i pomieszczenia piwniczne.', 'MZ - Atmosferyczne');
-                addWeather('Silny wiatr powalił drzewo na drogę, przejazd w obu kierunkach jest zablokowany.', 'MZ - Atmosferyczne');
-                addWeather('Zgłoszono zerwane przewody leżące na poboczu, nie ma potwierdzenia ich napięcia.', 'MZ - Atmosferyczne');
-                addWeather('Fragment pokrycia dachowego został zerwany, elementy leżą na jezdni i chodniku.', 'MZ - Atmosferyczne');
-                addWeather('Po wyładowaniu atmosferycznym z rozdzielni elektrycznej wydobywa się dym.', 'P - Obiekty produkcyjne, instalacje technologiczne');
-                addWeather('Po burzy uszkodzona została elewacja budynku, obluzowane elementy mogą spaść na przechodniów.', 'MZ - Budowlane');
-                addWeather('Woda opadowa zalała przejazd pod wiaduktem, samochód osobowy nie może wyjechać.', 'MZ - Atmosferyczne');
-            } else if (/upal|bezchmurnie|słonecz/i.test(weatherConditionNow)) {
-                addWeather('Pożar suchej trawy na nieużytkach, ogień przesuwa się w kierunku pobliskich zabudowań.', 'P - Trawy, torfowiska, lasy, pola, stogi');
-                addWeather('Pożar pozostałości roślinnych na działce, zadymienie widoczne z sąsiedniej ulicy.', 'P - Trawy, torfowiska, lasy, pola, stogi');
-                addWeather('Podczas prac polowych zapaliła się prasa rolnicza, maszyna stoi na skraju pola.', 'P - Obiekty gospodarcze i inne rolnicze');
-                addWeather('Pożar poszycia leśnego, zgłaszający widzi niewielkie płomienie i dym między drzewami.', 'P - Trawy, torfowiska, lasy, pola, stogi');
-                addWeather('Samochód osobowy uległ awarii na rozgrzanej drodze, z komory silnika wydobywa się dym.', 'P - Środki transportu drogowego');
-            }
-            const weatherEligiblePool = weatherDrivenTemplates.filter(item => item.subtype.startsWith(chosenType + ' -'));
-            const townNormFallback = String(randomTown).toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            const isLublinUrban = townNormFallback === 'lublin';
-            const isBychawaUrban = townNormFallback === 'bychawa' || townNormFallback === 'm. bychawa';
-            const isRuralIncident = item => /\b(pole|pola|polu|zboże|zboża|kombajn|ciągnik|prasa rolnicza|gospodarstw|stodoł|obora|pastwisk|łąk|nieużyt|ściernisk|torfowisk|trzcin|poszycie leśne|skraj lasu|za wsią|droga gminna)\b/i.test(String(item.desc || ''));
-            // Główna pula awaryjna to wyłącznie oryginalne zgłoszenia użytkownika.
-            // Dodatkowe assistantEventTemplates nie mogą zdominować zapisanych zgłoszeń.
-            const basePoolAll = cprTemplates;
-            const isWinterGrassFire = item => activeSeason === 'Zima' && chosenType === 'P' && /traw|łąk|pól|nieużyt|trzcin|torfow|ściernisk|pozostałości roślin/i.test(String(item.desc || ''));
-            const isSeasonIncompatible = item => {
-                const d = String(item.desc || '').toLocaleLowerCase('pl-PL');
-                const winterTerms = /śnieg|śnieży|zamieć|gołoledź|oblodz|marznący|sople|nawis śnieżn|nisk[a-ząćęłńóśźż ]*temperatur|odśnież|zasp[ay]/i;
-                const autumnTerms = /liście zatkały|opadłe liście|mokre liście|sezon grzewczy|przymrozk/i;
-                if (activeSeason === 'Lato') return winterTerms.test(d) || autumnTerms.test(d);
-                if (activeSeason === 'Wiosna') return winterTerms.test(d);
-                if (activeSeason === 'Zima') return /żniw|kombajn|prasa rolnicza|zboże na pniu/i.test(d);
-                return false;
-            };
-            const basePool = ((isLublinUrban || isBychawaUrban) ? basePoolAll.filter(item => !isRuralIncident(item)) : basePoolAll).filter(item => !isWinterGrassFire(item) && !isSeasonIncompatible(item));
-            const seasonPool = (seasonalTemplates[activeSeason] || []).filter(item => (!(isLublinUrban || isBychawaUrban) || !isRuralIncident(item)) && !isWinterGrassFire(item) && !isSeasonIncompatible(item));
-            // Sezonowe zgłoszenia są częstym dodatkiem, ale zwykłe zdarzenia nadal pozostają w puli.
-            const safeWeatherPool = weatherEligiblePool.filter(item => !isWinterGrassFire(item) && !isSeasonIncompatible(item) && (!(isLublinUrban || isBychawaUrban) || !isRuralIncident(item)));
-            // Zdarzenia pogodowe mają być dodatkiem do zwykłych interwencji.
-            // Przy zwykłej pogodzie pojawiają się sporadycznie; podczas burz,
-            // nawałnic, ulew i wichur ich udział wyraźnie rośnie.
-            const severeWeatherNow = /burz|nawałnic|wichur|ulew|oberwan\w* chmur|gwałtown\w* opad|intensywn\w* opad|siln\w* wiatr|śnieżyc|zamieć|gołoledź|oblodz/i.test(weatherConditionNow);
-            const weatherEventChance = severeWeatherNow ? 0.38 : 0;
-            if (safeWeatherPool.length && Math.random() < weatherEventChance) {
-                chosenTemplate = safeWeatherPool[Math.floor(Math.random() * safeWeatherPool.length)];
-            } else if (seasonPool.length && Math.random() < (activeSeason === 'Zima' ? 0.76 : activeSeason === 'Wiosna' ? 0.64 : activeSeason === 'Lato' ? 0.64 : 0.68)) {
-                const eligible = seasonPool.filter(item => item.subtype.startsWith(chosenType + ' -'));
-                const pool = eligible.length ? eligible : basePool;
-                chosenTemplate = pool[Math.floor(Math.random() * pool.length)];
-            } else {
-                chosenTemplate = basePool[Math.floor(Math.random() * basePool.length)];
-            }
-        }
+        const urban = lublinCityTowns.includes(randomTown) || belzyceTowns.includes(randomTown) || bychawaTowns.includes(randomTown);
+        const ruralOnly = /gospodarstw|stodoł|obora|pastwisk|kombajn|prasa rolnicz|ciągnik rolnicz|suszarnia zbóż|za wsią|skraju lasu|ściernisk|torfowisk|droga gminna|krowa|ambona myśliwska/i;
+        const cityOnly = /trolejbus|komunikacji miejskiej|przejścia podziemnego|parkingu podziemnym|bloku|kamienic|rondzie|dworcu autobusowym|szpitala|lotnisk|lokomotyw|bocznic/i;
+        const suitable = item => incidentMatchesWeather(item, activeSeason) &&
+            !(urban && ruralOnly.test(item.desc)) && !(!urban && cityOnly.test(item.desc)) &&
+            !(activeSeason === 'Zima' && /traw|ściernisk|nieużyt|trzcin|torfow|żniw/i.test(item.desc)) &&
+            !(activeSeason !== 'Lato' && /żniw|kombajn|prasa rolnicz/i.test(item.desc));
+        const own = (cprEventTemplates[chosenType] || []).filter(suitable);
+        const extra = [...(regionalExtraTemplates[urban?'city':'rural'][chosenType] || []), ...(assistantEventTemplates[chosenType] || [])].filter(suitable);
+        const useExtra = nextCprExtra();
+        const preferred = useExtra ? extra : own;
+        chosenTemplate = pickCprWithoutRepeat(preferred.length ? preferred : (useExtra ? own : extra), activeSeason, chosenType);
+        if (!chosenTemplate) chosenTemplate = chosenType === 'P' ? {desc:'Dym wydobywa się z budynku mieszkalnego.',subtype:'P - Obiekty mieszkalne'} : {desc:'Zderzenie dwóch samochodów, utrudnienia w ruchu.',subtype:'MZ - Kolizja'};
+
         incidentClassification = { type: chosenType, subtype: chosenTemplate.subtype };
     }
 
