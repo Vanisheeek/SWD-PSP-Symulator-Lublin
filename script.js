@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.1 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.4 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -1687,6 +1687,7 @@ function getReturningVehicleState(vehId) {
 
 // Zastęp wracający do jednostki jest wolny operacyjnie i może dostać nowe wezwanie.
 function isVehicleInCombatAction(vehId) {
+    if ([...unitsPSP,...unitsOSP].some(u=>u.vehicles.some(v=>v.id===vehId && v.failureUntil>Date.now()))) return true;
     return events.some(ev => {
         if (ev.type === 'PZR' || ev.status !== 'ACTIVE') return false;
         return (ev.vehicles || []).some(v => v.id === vehId && v.phase !== 'DONE' && v.detachedReturn !== true);
@@ -1853,7 +1854,7 @@ function resolveRadioTarget(text, scope, key) {
     const from = r => {const x=r&&all.find(x=>x.vehicle.id===r.id);return x?{...x,alias:r.alias}:null;};
     if(radioAck(text)) return from(recent(radioLastSender))||from(recent(radioConversation));
     let target=null;
-    const head=q.replace(/^(?:lublin )?998(?: dla)? /,'').replace(/^(?:zglaszam|nadaje) dla /,'');
+    const head=q.replace(/^(?:lublin )?(?:998|98)(?: dla)? /,'').replace(/^(?:zglaszam|nadaje) dla /,'');
     const begins=n=>head===n||head.startsWith(n+' ');
     for(const x of all) {
         const alias=commanderForVehicle(x.vehicle.id);
@@ -1921,7 +1922,7 @@ function cleanRadioReply(reply, id, label) {
 }
 function isSimpleRadioCall(message) {
     const q = normalizeRadioText(message);
-    return /\b(zglos sie|zgloscie sie|odezwij sie|dla (?:lublin )?998)\b/.test(q)
+    return /\b(zglos sie|zgloscie sie|odezwij sie|dla (?:lublin )?(?:998|98))\b/.test(q)
         && !/\b(pozar|wypadek|kolizja|jedzie|jedz|udaj|udac|alarm|dysponuje|jak|ile|gdzie|kiedy|czy|co|obsada|wyjazd|status|rozpoznanie)\b/.test(q)
         && q.split(' ').length <= 9;
 }
@@ -2008,7 +2009,7 @@ function sendMainRadioDispatchMsg(text) {
     if (!text) return;
     const target=resolveRadioTarget(text,null,'main');
     logToMainRadio(`${currentCountyCallsign} ➔ ${target ? (target.alias ? target.alias+' ('+target.vehicle.id+')' : radioVehicleLabel(target.vehicle.id)) : 'WSZYSCY'}`,text,'#00ffff',true);
-    if(target && !radioAck(text)) answerMainRadioOspCall(text,target.unit,target.vehicle,target.alias);
+    if(target && !radioAck(text)) scheduleRadioAnswer(text,target.vehicle.id,()=>answerMainRadioOspCall(text,target.unit,target.vehicle,target.alias));
 }
 
 function sendMainRadioCustom() {
@@ -2596,7 +2597,7 @@ function renderSiSManagerList() {
     [...unitsPSP, ...unitsOSP].forEach(u => {
         const addr = unitExactLocations[u.name]?.address || "";
         u.vehicles.forEach(v => {
-            const stText = v.status === 'green' ? 'W bazie' : (v.status === 'yellow' ? 'Zabezpieczenie rejonu (PZR)' : (v.status === 'orange' ? 'W drodze / Powrót' : 'W akcji na miejscu'));
+            const stText = v.failureUntil>Date.now() ? 'Awaria – poza podziałem' : v.status === 'green' ? 'W bazie' : (v.status === 'yellow' ? 'Zabezpieczenie rejonu (PZR)' : (v.status === 'orange' ? 'W drodze / Powrót' : 'W akcji na miejscu'));
             const stColor = v.status === 'green' ? '#155724' : (v.status === 'yellow' ? '#b38600' : (v.status === 'orange' ? '#b36b00' : '#b30000'));
             html += `
                 <tr style="${v.status === 'yellow' ? 'background:#fff8c4;' : ''}">
@@ -3214,6 +3215,8 @@ async function sendRadioReplyDynamic(evId, text) {
         chatBox.scrollTop = chatBox.scrollHeight;
     }
 
+    if (!(await radioAnswerDelay(question, kdrName))) { updateRadioChatDynamic(evId); return; }
+    if (!events.includes(ev) || respondingVehicle.phase === "DONE") { updateRadioChatDynamic(evId); return; }
     const vehicleState = respondingVehicle
         ? (respondingVehicle.phase === 'ONSITE' ? 'na miejscu' : respondingVehicle.phase === 'TRAVEL' ? 'w drodze' : respondingVehicle.phase === 'PREP' ? 'alarmowanie / przygotowanie do wyjazdu' : respondingVehicle.phase === 'RETURN' ? 'w drodze powrotnej' : 'status nieustalony')
         : 'brak zadysponowanego zastępu';
@@ -3393,6 +3396,7 @@ async function simulateIncomingCPR() {
     saveSimulationState();
 
     const newCprId = `WCPR-2026-${cprCounter++}`;
+    if (generateRelatedCPR(newCprId)) return;
     
     // --- 1. POBRANIE MIEJSCOWOŚCI WYŁĄCZNIE DLA AKTUALNEGO POWIATU ---
     const currentProfile = COUNTY_PROFILES[currentCountyId] || {};
@@ -3587,7 +3591,7 @@ async function simulateIncomingCPR() {
         const monitoringObject = selectedMonitoringObject.name;
         const monitoringCode = `P-${monitoringNumber}`;
         chosenTemplate = {
-            desc: `Alarm z monitoringu pożarowego dla obiektu: ${monitoringNumber} [${monitoringCode}]\nObiekt: ${monitoringObject}\nOpis obiektu: ${monitoringCode}`,
+            desc: `Alarm z monitoringu pożarowego dla obiektu: ${monitoringNumber} [${monitoringCode}]\nObiekt: ${monitoringObject}\nOpis obiektu: ${monitoringCode}\nStrefa pożarowa: ${1+Math.floor(Math.random()*8)}`,
             subtype: selectedMonitoringObject.subtype
         };
         incidentClassification = { type: 'P', subtype: chosenTemplate.subtype };
@@ -3726,6 +3730,13 @@ function minimizeCPR() {
 
 function acceptCPRToEvent() {
     if (!currentCPRData) return;
+    const related = events.find(e=>e.status==='ACTIVE' && e.id===currentCPRData.relatedEventId);
+    if (related && confirm('Możliwe powiązanie ze zdarzeniem '+related.id+' – '+getSafePlace(related)+'. Dołączyć formatkę do tej karty?')) {
+        related.additionalCPR ||= []; related.additionalCPR.push({...currentCPRData});
+        related.desc += '\nDodatkowe zgłoszenie '+currentCPRData.id+': '+currentCPRData.desc;
+        shiftStats.cprAccepted++; stopCprFormatkaAlarm(); closeCPR(true); currentCPRData=null;
+        renderEvents(); renderSelectedEventDetails(); saveSimulationState(); return;
+    }
     shiftStats.cprAccepted++;
     // Po otwarciu karty zdarzenia alarm formatki CPR przestaje grać.
     stopCprFormatkaAlarm();
@@ -3799,6 +3810,7 @@ function closeCPR(accepted = false) {
     }
     const modal = document.getElementById('cpr-modal');
     if (modal) modal.style.display = 'none';
+    if (!accepted) currentCPRData=null;
 }
 
 function formatMMSS(sec) {
@@ -3833,7 +3845,7 @@ function createUnitHTML(unit) {
             return `
                 <div class="vehicle-row ${isYellowRow ? 'pzr-active' : ''}">
                     <span class="status-dot ${v.status}"></span>
-                    <span style="color:#000000;"><b>${v.id}</b> - ${v.name}${pzrBadge}</span>
+                    <span style="color:#000000;"><b>${v.id}</b> - ${v.name}${v.failureUntil>Date.now()?" [AWARIA]":""}${pzrBadge}</span>
                 </div>
             `;
         }).join('');
@@ -4381,11 +4393,13 @@ function buildDepartureRadioMessage(vehicle, ev) {
 function allDispatchedUnitsArrived(ev) {
     const assigned = ev && Array.isArray(ev.vehicles) ? ev.vehicles.filter(v => v.detachedReturn !== true && v.phase !== 'DONE' && !v.refusalReason) : [];
     // Gdy wszystkie OSP odmówiły i zostały zdjęte z karty, zdarzenie nie może wisieć bez końca.
+    if (ev.needsReplacement && !assigned.length) return false;
     return assigned.length === 0 || assigned.every(v => v.phase === 'ONSITE');
 }
 
 function runSimulationTick() {
     advanceSimulationClock();
+    processVehicleRepairs();
     let needsRender = false;
 
     events.forEach(ev => {
@@ -4395,6 +4409,7 @@ function runSimulationTick() {
                 if(next) updateIncidentCommand(ev,next); else {ev.kdrVehicleId=null;ev.kdrRank=0;ev.kdrCallsign=null;}
             }
             processEventRadioFollowups(ev);
+            processIncidentDevelopment(ev);
             if (ev.recognitionPending && Date.now() >= Number(ev.recognitionDueAt || 0)) {
                 const firstOnScene = (ev.vehicles || []).find(v => v.id === ev.recognitionVehicleId && v.phase === 'ONSITE')
                     || (ev.vehicles || []).find(v => v.phase === 'ONSITE');
@@ -4460,6 +4475,7 @@ function runSimulationTick() {
                     }
                 }
                 else if (v.phase === 'TRAVEL') {
+                    if (checkVehicleFailure(ev,v)) { needsRender=true; return; }
                     if (v.travelTime > 0) { v.travelTime--; needsRender = true; }
                     else {
                         v.phase = 'ONSITE';
@@ -4577,7 +4593,7 @@ function renderEvents() {
         tr.innerHTML = `
             <td>${ev.id}/???/2026</td>
             <td>${ev.time}</td>
-            <td>${ev.jrg}</td>
+            <td>KM PSP Lublin</td>
             <td>${ev.jrg}</td>
             <td>${fullPlace} <span style="cursor:pointer;" onclick="event.stopPropagation(); if(typeof focusEventOnMap==='function') focusEventOnMap(${ev.id});">📍</span></td>
             <td>${ev.vehicles.length}</td>
@@ -5017,4 +5033,59 @@ function openSiSModal() {
 function closeModal(id) { 
     const modal = document.getElementById(id);
     if(modal) modal.style.display = 'none'; 
+}
+
+// Rozszerzenia operacyjne – radio, rozwój zdarzeń, awarie i kolejne formatki.
+const missedRadioCalls = new Map();
+async function radioAnswerDelay(text,id) {
+    const now=Date.now(), missed=missedRadioCalls.get(id)||0;
+    if(isSimpleRadioCall(text) && now-missed>60000 && Math.random()<0.05) { missedRadioCalls.set(id,now); return false; }
+    missedRadioCalls.delete(id);
+    await new Promise(resolve=>setTimeout(resolve,2000+Math.random()*6000)); return true;
+}
+async function scheduleRadioAnswer(text,id,callback) { if(await radioAnswerDelay(text,id)) callback(); }
+function incidentUpdate(ev,v,text,recipient=currentCountyCallsign) {
+    const label=radioVehicleLabel(v.id), body=recipient===currentCountyCallsign?withDispatcherRadioPrefix(text):text;
+    ev.radioLogs ||= [];
+    const safe=body.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    ev.radioLogs.push(`<div style="color:#ffcc00">[${getSimulationTimeOnly()}] ${label} ➔ ${recipient}: ${safe}</div>`);
+    updateRadioChatDynamic(ev.id); logToMainRadio(`${v.id} ➔ ${recipient}`,text,'#ffcc00',true);
+}
+function processIncidentDevelopment(ev) {
+    if(ev.type==='PZR'||ev.falseAlarmDetected||ev.monitoringAlarm||ev.recognitionPending||!ev.reconReport) return;
+    const v=ev.vehicles.find(x=>x.id===ev.kdrVehicleId&&x.phase==='ONSITE'); if(!v)return;
+    if(!ev.developmentChecked){ev.developmentChecked=true;ev.developmentAt=Math.random()<.20?Date.now()+30000+Math.random()*60000:0;}
+    if(!ev.developmentAt||Date.now()<ev.developmentAt)return;
+    ev.developmentAt=0;
+    const d=normalizeRadioText(ev.desc), fire=ev.type==='P';
+    let text=fire&&/traw|las|pol/.test(d)?'Ogień rozprzestrzenia się poza pierwotny obszar. Potrzebny dodatkowy zastęp gaśniczy.':fire&&/mieszkan|budyn|stod|pustostan|blok/.test(d)?'Pożar rozwija się w kolejnej części obiektu. Proszę o dodatkowy zastęp gaśniczy.':/wypad|koliz/.test(d)?'Zabezpieczenie miejsca wymaga więcej czasu. Proszę o dodatkowy zastęp do zabezpieczenia.':null;
+    if(!text)return;
+    ev.developmentReport=text; ev.reconReport += ' Aktualizacja: '+text; ev.remainingSeconds=Math.max(60,Number(ev.remainingSeconds)||0)+120;
+    incidentUpdate(ev,v,text);
+    const other=ev.vehicles.find(x=>x.id!==v.id&&x.phase==='ONSITE');
+    if(other) {incidentUpdate(ev,v,'Proszę o wsparcie przy zabezpieczeniu miejsca działań.',radioVehicleLabel(other.id)); incidentUpdate(ev,other,'Przyjąłem polecenie.',radioVehicleLabel(v.id));}
+}
+function checkVehicleFailure(ev,v){
+    if(v.failureChecked||ev.type==='PZR')return false;
+    v.failureChecked=true;
+    const unit=[...unitsPSP,...unitsOSP].find(u=>u.vehicles.some(x=>x.id===v.id));
+    const base=unit?.vehicles.find(x=>x.id===v.id); if(!base)return false;
+    const chance=unitsPSP.includes(unit)?.003:/KSRG/i.test(unit.name)?.005:.01;
+    if(Math.random()>=chance)return false;
+    const reasons=['usterka silnika','uszkodzenie opony','usterka układu pneumatycznego'];
+    v.failureReason=reasons[Math.floor(Math.random()*reasons.length)]; v.phase='DONE'; ev.needsReplacement=true;
+    base.failureUntil=Date.now()+300000+Math.random()*600000; base.status='red';
+    incidentUpdate(ev,v,'Przerywamy dojazd – '+v.failureReason+'. Proszę o zastęp zastępczy.'); renderUnits(); return true;
+}
+function processVehicleRepairs(){
+    for(const u of [...unitsPSP,...unitsOSP])for(const v of u.vehicles)if(v.failureUntil&&Date.now()>=v.failureUntil){delete v.failureUntil;v.status='green';logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`,'Usterka usunięta, odzyskaliśmy gotowość bojową.','#00ff7f');renderUnits();}
+}
+function generateRelatedCPR(id){
+    const candidates=events.filter(e=>e.status==='ACTIVE'&&e.type!=='PZR'&&!e.isExpressway&&!e.falseAlarmDetected&&e.street&&(!e.additionalCPR||e.additionalCPR.length<2));
+    if(!candidates.length||Math.random()>.15)return false;
+    const e=candidates[Math.floor(Math.random()*candidates.length)];
+    const desc=e.monitoringAlarm?'Kolejne zgłoszenie z tego samego obiektu. Ochrona informuje o ponownym sygnale czujki; trwa sprawdzanie przyczyny.':'Kolejny zgłaszający potwierdza zdarzenie pod tym adresem. '+String(e.desc).split('\n')[0];
+    currentCPRData={id,city:e.city,street:e.street,type:e.type,subtype:e.subtype,desc,caller:generateRandomPolishCaller(),jrg:e.jrg,lat:e.lat,lng:e.lng,relatedEventId:e.id};
+    for(const [k,val] of Object.entries({id,city:e.city,street:e.street,caller:currentCPRData.caller,desc:desc+'\nMożliwe powiązanie z kartą '+e.id}))safeSetElementText('cpr-'+k,val);
+    updateMapMarkers();return true;
 }
