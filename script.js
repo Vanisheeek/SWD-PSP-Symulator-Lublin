@@ -1780,6 +1780,8 @@ function withDispatcherRadioPrefix(message) {
 var pendingRadioCalls;
 function clearPendingRadioCalls(){ if(!pendingRadioCalls)return; for(const q of pendingRadioCalls.values()) clearTimeout(q.timer); pendingRadioCalls.clear(); }
 function queueRadioCall(key,id,deliver){
+    // 60% wywołanie, 40% bezpośredni meldunek.
+    if(Math.random() >= 0.60){deliver();return;}
     pendingRadioCalls ||= new Map();
     let q=pendingRadioCalls.get(key);
     if(q){q.items.push({id,deliver});return;}
@@ -1813,7 +1815,9 @@ function acceptPendingRadio(key,text){
     return true;
 }
 function queueEventMeld(ev,id,html){
-    queueRadioCall(`event:${ev.id}`,id,()=>{if(!events.includes(ev))return;ev.radioLogs ||= [];ev.radioLogs.push(html);rememberRadioSender(`event:${ev.id}`,id);showIncomingEventRadio(ev.id);saveSimulationState();});
+    const deliver=()=>{if(!events.includes(ev))return;ev.radioLogs ||= [];ev.radioLogs.push(html);rememberRadioSender(`event:${ev.id}`,id);showIncomingEventRadio(ev.id);saveSimulationState();};
+    if(/pilne|bezpośrednie zagrożenie życia/i.test(html)){deliver();return;}
+    queueRadioCall(`event:${ev.id}`,id,deliver);
 }
 function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = true, direct = false) {
     const sender = String(callsign).split(' ➔ ')[0];
@@ -4446,22 +4450,37 @@ async function confirmDispatch() {
     closeModal('modal-dispatch');
 }
 
+function spokenVehicleNumber(n) {
+    const words=['','pierwszy','drugi','trzeci','czwarty','piąty','szósty','siódmy','ósmy','dziewiąty','dziesiąty','jedenasty','dwunasty','trzynasty','czternasty','piętnasty','szesnasty','siedemnasty','osiemnasty','dziewiętnasty'];
+    const tens=['','','dwudziesty','trzydziesty','czterdziesty','pięćdziesiąty','sześćdziesiąty','siedemdziesiąty','osiemdziesiąty','dziewięćdziesiąty'];
+    n=Number(n); return n<20?words[n]||String(n):[tens[Math.floor(n/10)],words[n%10]].filter(Boolean).join(' ');
+}
+function ospMovementWord(v, preferBrand=false) {
+    const k=ospVehicleKind(v), b=ospVehicleBrand(v);
+    const kind={'średni':'średnim','ciężki':'ciężkim','lekki':'lekkim','lekki techniczny':'lekkim technicznym','drabina':'drabiną','podnośnik':'podnośnikiem','operacyjny':'operacyjnym','kwatermistrzowski':'kwatermistrzowskim','techniczny':'technicznym'}[k];
+    const brand={'Mercedes':'Mercedesem','Mercedes-Benz':'Mercedesem','Renault':'Renault','MAN':'MAN-em','Scania':'Scanią','Iveco':'Iveco','Volvo':'Volvo','Ford':'Fordem','Star':'Starem','Jelcz':'Jelczem','Volkswagen':'Volkswagenem','Toyota':'Toyotą','Fiat':'Fiatem','Daf':'DAF-em'}[b];
+    return (preferBrand?brand||kind:kind||brand)||'zastępem';
+}
 function movementRadioLabel(vehicle) {
-    const unit = unitsOSP.find(u => u.vehicles.some(v => v.id === vehicle.id));
-    if (!unit) { const m = pspParts(vehicle.id); return m ? `${m[1]}-${m[2]}` : vehicle.id; }
-    const profile = unit.vehicles.find(v => v.id === vehicle.id);
-    const kind = ospVehicleKind(profile), brand = ospVehicleBrand(profile);
-    const same = unit.vehicles.filter(v => ospVehicleKind(v) === kind);
-    let detail = kind;
-    if (same.length > 1) detail = brand && same.filter(v => ospVehicleBrand(v) === brand).length === 1 ? `${kind} ${brand}`.trim() : `${kind} ${vehicle.id}`.trim();
-    return [ospRadioName(unit).replace(/^OSP /,''), detail].filter(Boolean).join(', ');
+    const unit=unitsOSP.find(u=>u.vehicles.some(v=>v.id===vehicle.id));
+    if(!unit){const m=pspParts(vehicle.id);return m?`${['','jeden','dwa','trzy','cztery','pięć','sześć'][Number(m[1])]} ${spokenVehicleNumber(m[2])}`:vehicle.id;}
+    const profile=unit.vehicles.find(v=>v.id===vehicle.id);
+    return `${ospRadioName(unit).replace(/^OSP /,'')}, ${ospMovementWord(profile,unit.vehicles.filter(v=>ospVehicleKind(v)===ospVehicleKind(profile)).length>1)}`;
 }
 function movementRadioMessage(vehicle, variants) {
     return `${movementRadioLabel(vehicle)}, ${variants[Math.floor(Math.random()*variants.length)]}`;
 }
-function buildDepartureRadioMessage(vehicle, ev) {
-    const dest = ev.type === 'PZR' ? 'na zabezpieczenie rejonu' : 'do zdarzenia';
-    return movementRadioMessage(vehicle, [`zgłaszamy wyjazd ${dest}, odbiór.`, `wyjeżdżamy ${dest}.`, `jesteśmy w drodze ${dest}, odbiór.`]);
+function reportDepartures(ev, departed) {
+    const groups=new Map();
+    for(const v of departed){const key=v.unitName||v.id;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(v);}
+    for(const group of groups.values()){
+        const first=group[0], m=pspParts(first.id), osp=unitsOSP.find(u=>u.vehicles.some(v=>v.id===first.id));
+        const dest=ev.type==='PZR'?'na zabezpieczenie rejonu w '+getSafePlace(ev):'do zdarzenia, '+getSafePlace(ev);
+        let sender=first, label=movementRadioLabel(first);
+        if(group.length>1&&osp){const profiles=group.map(v=>osp.vehicles.find(p=>p.id===v.id)||v);const same=new Set(profiles.map(ospVehicleKind)).size<profiles.length;label=ospRadioName(osp).replace(/^OSP /,'')+', '+profiles.map(v=>ospMovementWord(v,same)).join(' i ');}
+        else if(group.length>1&&m){const j=['','jedynki','dwójki','trójki','czwórki','piątki','szóstki'][Number(m[1])];sender=group.find(v=>pspParts(v.id)?.[2]==='13')||group.find(v=>commanderForVehicle(v.id)===`${m[1]}-13`)||first;label=group.length>=3?`zastępy z ${j}`:`z ${j} ${group.map(v=>spokenVehicleNumber(pspParts(v.id)?.[2])).join(' i ')}`;}
+        logToMainRadio(`${sender.id} ➔ ${currentCountyCallsign}`,`${label}, wyjazd ${dest}.`,'#7CFC00',true);
+    }
 }
 
 // Czas działań rusza dopiero po przyjeździe wszystkich zadysponowanych pojazdów.
@@ -4491,6 +4510,7 @@ function runSimulationTick() {
                     || (ev.vehicles || []).find(v => v.phase === 'ONSITE');
                 if (firstOnScene) triggerArrivalRadioReport(ev, firstOnScene);
             }
+            const departedThisTick=[];
             ev.vehicles.forEach(v => {
                 if (v.detachedReturn === true && v.phase === 'RETURN') {
                     if (v.returnTime > 0) { v.returnTime--; needsRender = true; }
@@ -4545,7 +4565,7 @@ function runSimulationTick() {
                             );
                         } else {
                             v.phase = 'TRAVEL';
-                            logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`, buildDepartureRadioMessage(v, ev), '#7CFC00', true);
+                            departedThisTick.push(v);
                         }
                         needsRender = true;
                     }
@@ -4580,6 +4600,7 @@ function runSimulationTick() {
                 }
             });
 
+            reportDepartures(ev, departedThisTick);
             // Po odmowie wyjazdu OSP usuń zastęp z listy SiS na karcie zdarzenia.
             // Meldunek odmowy pozostaje w korespondencji radiowej, a pojazd w remizie jest gotowy.
             const refusedVehicleIds = ev.vehicles.filter(v => v.refusalReason).map(v => String(v.id));
@@ -5041,6 +5062,10 @@ function triggerEventFinishAndReturn(ev) {
     ev.status = 'FINISHED';
     ev.remainingSeconds = 0;
     ev.recognitionPending = false;
+    const finishing=ev.vehicles.filter(v=>!v.detachedReturn&&['ONSITE','TRAVEL'].includes(v.phase));
+    const commander=finishing.find(v=>v.id===ev.kdrVehicleId)||finishing.find(v=>v.phase==='ONSITE');
+    const groupFinish=finishing.length>1&&commander&&finishing.every(v=>v.phase==='ONSITE');
+    if(groupFinish) logToMainRadio(`${commander.id} ➔ ${currentCountyCallsign}`,movementRadioMessage(commander,['działania zakończone, wszystkie zastępy powracają do jednostek lub na zabezpieczenie rejonu.']),'#ffcc00',true);
 
     ev.vehicles.forEach(sv => {
         const activePzr = (ev.type !== 'PZR') ? getActivePzrForVehicle(sv.id) : null;
@@ -5055,7 +5080,7 @@ function triggerEventFinishAndReturn(ev) {
                 if (veh) veh.status = 'orange';
             });
 
-            if (activePzr) {
+            if (groupFinish && finishing.includes(sv)) { /* meldunek przekazał KDR */ } else if (activePzr) {
                 logToMainRadio(
                     `${sv.id} ➔ ${currentCountyCallsign}`,
                     movementRadioMessage(sv, [`zakończyliśmy działania, wracamy na zabezpieczenie w ${activePzr.city}.`, `koniec działań, powrót na zabezpieczenie rejonu, odbiór.`]),
@@ -5221,7 +5246,7 @@ function processPlannedOutings(){
  const brandForm={'Mercedes':'Mercedesem','Mercedes-Benz':'Mercedesem','Renault':'Renault','MAN':'MAN-em','Scania':'Scanią','Iveco':'Iveco','Volvo':'Volvo','Ford':'Fordem','Star':'Starem','Jelcz':'Jelczem','Volkswagen':'Volkswagenem','Toyota':'Toyotą','Fiat':'Fiatem','Daf':'DAF-em'}[brand];
  const vehicleWord=(Math.random()<0.5?kindForm||brandForm:brandForm||kindForm)||'zastępem';
  const radioIntro=`${currentCountyCallsign}, ${p.unit.replace(/^OSP\s+(?:KSRG\s+)?/i,'')}, `;
- if(p.state==='scheduled'&&simClockSeconds>=p.departGame){if(v.status!=='green'||isVehicleInCombatAction(v.id)){p.state='cancelled';logToMainRadio('SKKM','Planowany wyjazd odwołany – zastęp niedostępny.','#ffb347',false);continue;}p.state='departed';v.status='orange';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}zgłaszam wyjazd ${vehicleWord} na ${p.kind}, ${p.city}, ${p.street}, ${p.venue}, obsada ${v.obsada||6}.`,'#ffcc00');renderUnits();}
+ if(p.state==='scheduled'&&simClockSeconds>=p.departGame){if(v.status!=='green'||isVehicleInCombatAction(v.id)){p.state='cancelled';logToMainRadio('SKKM','Planowany wyjazd odwołany – zastęp niedostępny.','#ffb347',false);continue;}p.state='departed';v.status='orange';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}zgłaszam wyjazd ${vehicleWord} na ${p.kind}, ${p.city}, ${p.street}, ${p.venue}.`,'#ffcc00');renderUnits();}
  if(p.state==='departed'&&!p.arrived&&simClockSeconds>=p.arriveGame){p.arrived=true;v.status='red';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}${vehicleWord} na miejscu, ${p.city}, ${p.street}. Rozpoczynamy ${p.kind}.`,'#ffcc00');renderUnits();}
  if(p.state==='departed'&&simClockSeconds>=p.endGame){p.state='returning';v.status='orange';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}${p.kind==='ćwiczenia'?'Ćwiczenia zakończone':'Zabezpieczenie zakończone'}, ${vehicleWord} wracamy do jednostki.`,'#ffcc00');renderUnits();}
  if(p.state==='returning'&&simClockSeconds>=p.endGame+p.routeTicks*12){p.state='done';if(!isVehicleInCombatAction(v.id))v.status='green';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}Powróciliśmy do jednostki, w gotowości.`,'#7CFC00');renderUnits();}
