@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.8 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.8.5 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -1780,8 +1780,8 @@ function withDispatcherRadioPrefix(message) {
 var pendingRadioCalls;
 function clearPendingRadioCalls(){ if(!pendingRadioCalls)return; for(const q of pendingRadioCalls.values()) clearTimeout(q.timer); pendingRadioCalls.clear(); }
 function queueRadioCall(key,id,deliver){
-    // 60% wywołanie, 40% bezpośredni meldunek.
-    if(Math.random() >= 0.60){deliver();return;}
+    // 50% wywołanie, 50% bezpośredni meldunek.
+    if(Math.random() >= 0.50){deliver();return;}
     pendingRadioCalls ||= new Map();
     let q=pendingRadioCalls.get(key);
     if(q){q.items.push({id,deliver});return;}
@@ -1794,7 +1794,7 @@ function announcePendingRadio(key,q){
     if(key!=='main'&&!ev){pendingRadioCalls.delete(key);return;}
     const id=q.items[0].id;
     const unit=unitsOSP.find(u=>u.vehicles.some(v=>v.id===id));
-    const label=unit?ospRadioName(unit).replace(/^OSP /,''):movementRadioLabel({id});
+    const label=unit?ospGenitive(unit):movementRadioLabel({id});
     const msg=`${currentCountyCallsign} dla ${label}, odbiór.`;
     if(ev){ev.radioLogs ||= [];ev.radioLogs.push(`<div style="color:#ffcc00">[${getSimulationTimeOnly()}] ${radioVehicleLabel(id)} ➔ ${currentCountyCallsign}: ${msg}</div>`);rememberRadioSender(key,id);showIncomingEventRadio(ev.id);audioMotorola.currentTime=0;audioMotorola.play().catch(()=>{});}
     else {logToMainRadio(`${id} ➔ ${currentCountyCallsign}`,msg,'#ffcc00',true,true);openMainRadio();}
@@ -1924,6 +1924,8 @@ function normalizeRadioText(value) {
 function ospRadioName(unit) {
     return 'OSP ' + String(unit.name || '').replace(/^\s*\.?\s*OSP\s*(KSRG\s*)?/i, '').trim();
 }
+const ospGenitiveNames = {"Babin": "Babina", "Bełżyce": "Bełżyc", "Borzechów": "Borzechowa", "Chmiel": "Chmielu", "Dragany": "Dragan", "Garbów": "Garbowa", "Kozubszczyzna": "Kozubszczyzny", "Krasienin": "Krasienina", "Maciejów Stary": "Maciejowa Starego", "Matczyn-Wojcieszyn": "Matczyna-Wojcieszyna", "Mętów": "Mętowa", "Moszenki": "Moszenek", "Nasutów": "Nasutowa", "Niedrzwica Kościelna": "Niedrzwicy Kościelnej", "Niedrzwica Duża": "Niedrzwicy Dużej", "Niemce": "Niemiec", "Piotrków": "Piotrkowa", "Pawlin": "Pawlina", "Piotrowice": "Piotrowic", "Płouszowice": "Płouszowic", "Radawiec Duży": "Radawca Dużego", "Stara Wieś Druga": "Starej Wsi Drugiej", "Strzeszkowice Duże": "Strzeszkowic Dużych", "Świdnik Duży": "Świdnika Dużego", "Turka": "Turki", "Wilczopole": "Wilczopola", "Wojciechów": "Wojciechowa", "Wojciechów Kolonia Pierwsza": "Wojciechowa Kolonii Pierwszej", "Wola Przybysławska": "Woli Przybysławskiej", "Zakrzew": "Zakrzewa", "Żabia Wola": "Żabiej Woli", "Żuków": "Żukowa", "Konopnica": "Konopnicy", "Jastków": "Jastkowa", "Piotrowice Wielkie": "Piotrowic Wielkich", "Jakubowice Konińskie - Kolonia": "Jakubowic Konińskich-Kolonii", "Dys": "Dysu", "Bystrzyca": "Bystrzycy", "Lublin - Głusk": "Lublina-Głuska", "Miłocin - Czajki": "Miłocina-Czajek", "Chmielnik - Kolonia": "Chmielnika-Kolonii", "Pliszczyn": "Pliszczyna", "Łuszczów - Pierwszy": "Łuszczowa Pierwszego", "Stoczek - Kolonia": "Stoczka-Kolonii", "Kawka": "Kawki", "Majdan Krasieniński": "Majdanu Krasienińskiego", "Tomaszowice": "Tomaszowic", "Ługów": "Ługowa", "Ożarów": "Ożarowa", "Leśce": "Leśc", "Motycz": "Motycza", "Motycz - Leśny": "Motycza Leśnego", "Zemborzyce": "Zemborzyc", "Tereszyn": "Tereszyna", "Wzgórze": "Wzgórza", "Sobieszczany": "Sobieszczan", "Krężnica Jara": "Krężnicy Jarej", "Stasin": "Stasina", "Palikije Pierwsze": "Palikij Pierwszych", "Ignaców": "Ignacowa", "Podole": "Podola", "Zagórze": "Zagórza", "Wronów": "Wronowa", "Jaroszewice": "Jaroszewic", "Czółna": "Czółen", "Majdan Borzechowski": "Majdanu Borzechowskiego", "Stare Wierzchowiska": "Starych Wierzchowisk", "Kłodnica": "Kłodnicy", "Marianka": "Marianki", "Zalesie": "Zalesia", "Szerokie": "Szerokiego", "Ćmiłów": "Ćmiłowa", "Uniszowice": "Uniszowic", "Jabłonna": "Jabłonny", "Tuszów": "Tuszowa", "Czerniejów": "Czerniejowa", "Prawiedniki": "Prawiednik"};
+function ospGenitive(unit) { const name=ospRadioName(unit).replace(/^OSP /,''); return ospGenitiveNames[name] || name; }
 function radioHasId(message, id) {
     return (' ' + normalizeRadioText(message) + ' ').includes(' ' + normalizeRadioText(id) + ' ');
 }
@@ -1931,7 +1933,7 @@ function findExplicitlyCalledOspUnit(message) {
     const q = ' ' + normalizeRadioText(message) + ' ';
     const candidates = unitsOSP.map(unit => {
         const name = normalizeRadioText(ospRadioName(unit)).replace(/^osp /, '');
-        const variants = [name];
+        const variants = [name, normalizeRadioText(ospGenitive(unit))];
         if (name.endsWith('owice')) variants.push(name.slice(0,-1), name.slice(0,-1)+'om', name.slice(0,-1)+'ach');
         if (name.endsWith('enki')) variants.push(name.slice(0,-2)+'ek');
         if (name.endsWith('ka')) variants.push(name.slice(0,-1)+'i', name.slice(0,-1)+'e');
@@ -4315,7 +4317,9 @@ async function openDispatchModal() {
             </div>
             ${u.vehicles.map(v => {
                 const pzrEv = getActivePzrForVehicle(v.id);
-                const inCombat = isVehicleInCombatAction(v.id) || plannedOutings.some(p=>p.vehicleId===v.id&&['departed','returning'].includes(p.state)&&!(p.state==='departed'&&normalizeRadioText(p.city)===normalizeRadioText(targetCity)&&normalizeRadioText(p.street)===normalizeRadioText(targetStreet)));
+                const outing = plannedOutings.find(p=>p.vehicleId===v.id&&['departed','returning','linked'].includes(p.state));
+                const linkedEvent = events.find(e=>e.plannedOuting&&e.status==='ACTIVE'&&e.vehicles.some(x=>x.id===v.id&&['TRAVEL','ONSITE'].includes(x.phase)));
+                const inCombat = isVehicleInCombatAction(v.id) && !linkedEvent;
                 const retState = getReturningVehicleState(v.id);
                 const isAssignedToThisEvent = selectedVehicles.some(sv => sv.id === v.id);
 
@@ -4325,6 +4329,8 @@ async function openDispatchModal() {
                 if (inCombat && !isAssignedToThisEvent) {
                     isBlocked = true;
                     statusBadge = `<span style="margin-left:auto; background:#c0392b; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🚨 W AKCJI</span>`;
+                } else if (outing || linkedEvent) {
+                    statusBadge = `<span style="margin-left:auto;background:#7656a0;color:white;padding:2px 5px">${outing?.kind || linkedEvent.plannedOuting} – dostępny do podpięcia / przedysponowania</span>`;
                 } else if (retState) {
                     statusBadge = `<span style="margin-left:auto; background:#2980b9; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🔄 W POWROCIE (Dostępny z trasy)</span>`;
                 } else if (pzrEv) {
@@ -4369,10 +4375,21 @@ async function confirmDispatch() {
         } else {
             for (const u of [...unitsPSP, ...unitsOSP]) {
                 const v = u.vehicles.find(veh => veh.id === vehId);
-                if (v && !isVehicleInCombatAction(v.id)) {
-                    const plan = plannedOutings.find(p=>p.vehicleId===v.id && p.state==='departed' && normalizeRadioText(p.city)===normalizeRadioText(targetCity) && normalizeRadioText(p.street)===normalizeRadioText(targetStreet));
-                    if(plan) { newSelection.push({...v,unitName:u.name,phase:plan.arrived?'ONSITE':'TRAVEL',prepTime:0,travelTime:Math.max(1,Math.ceil((plan.arriveGame-simClockSeconds)/12)),baseRouteSeconds:plan.routeTicks,returnTime:plan.routeTicks,returnRouteSeconds:plan.routeTicks,travelGeometry:plan.geometry,returnGeometry:[...plan.geometry].reverse(),plannedId:plan.id}); break; }
-                    if(plannedOutings.some(p=>p.vehicleId===v.id&&['departed','returning'].includes(p.state))) continue;
+                const linkedEvent = events.find(e=>e.plannedOuting&&e.status==='ACTIVE'&&e.vehicles.some(x=>x.id===vehId&&['TRAVEL','ONSITE'].includes(x.phase)));
+                if (v && (!isVehicleInCombatAction(v.id)||linkedEvent)) {
+                    const plan = plannedOutings.find(p=>p.vehicleId===v.id && ['departed','returning','linked'].includes(p.state));
+                    const samePlace=plan && plan.state==='departed' && normalizeRadioText(plan.city)===normalizeRadioText(targetCity) && normalizeRadioText(plan.street)===normalizeRadioText(targetStreet);
+                    if(samePlace && !linkedEvent) { newSelection.push({...v,unitName:u.name,phase:plan.arrived?'ONSITE':'TRAVEL',prepTime:0,travelTime:Math.max(1,Math.ceil((plan.arriveGame-simClockSeconds)/12)),baseRouteSeconds:plan.routeTicks,returnTime:plan.routeTicks,returnRouteSeconds:plan.routeTicks,travelGeometry:plan.geometry,returnGeometry:[...plan.geometry].reverse(),plannedId:plan.id}); break; }
+                    if(plan || linkedEvent) {
+                        const old=linkedEvent?.vehicles.find(x=>x.id===v.id);
+                        const geom=old?.travelGeometry || (plan?.state==='returning'?[...plan.geometry].reverse():plan?.geometry) || [];
+                        const progress=old ? (old.phase==='ONSITE'?1:1-old.travelTime/Math.max(1,old.baseRouteSeconds)) : plan.state==='returning'?(simClockSeconds-plan.endGame)/Math.max(1,plan.routeTicks*12):(simClockSeconds-plan.departGame)/Math.max(1,plan.arriveGame-plan.departGame);
+                        const pos=geom[Math.round(Math.max(0,Math.min(1,progress))*(geom.length-1))] || [linkedEvent?.lat||plan?.lat,linkedEvent?.lng||plan?.lng];
+                        const route=await getRoadRouting(pos[0],pos[1],destLat,destLng,true);
+                        const base=unitExactLocations[u.name]; const back=base?await getRoadRouting(destLat,destLng,base.lat,base.lng,true):null;
+                        const sec=Math.max(1,Math.round(route.durationSec||1)), ret=Math.max(1,Math.round(back?.durationSec||sec));
+                        newSelection.push({...v,unitName:u.name,phase:'TRAVEL',prepTime:0,travelTime:sec,baseRouteSeconds:sec,returnTime:ret,returnRouteSeconds:ret,travelGeometry:route.coordinates||[],returnGeometry:back?.coordinates||[...(route.coordinates||[])].reverse(),reassignedFromRoute:true,redirectedPlanId:plan?.id,redirectedPlannedEventId:linkedEvent?.id}); break;
+                    }
                     // Najpierw zawsze alarmujemy jednostkę i odliczamy czas przygotowania.
                     // Dopiero po jego zakończeniu AI losuje wyjazd albo odmowę.
                     const prepSec = generateDeparturePrepSeconds(u.name);
@@ -5003,6 +5020,10 @@ ev.type = typeVal;
         // alarmują się jednym selektem; późniejsze dodysponowanie kolejnego
         // nowego zastępu uruchomi selekt ponownie.
         if(targetEventObj) {
+            for(const sv of selectedVehicles){
+                if(sv.redirectedPlanId){const p=plannedOutings.find(x=>x.id===sv.redirectedPlanId);if(p)p.state='redirected';delete sv.redirectedPlanId;}
+                if(sv.redirectedPlannedEventId!=null){const old=events.find(x=>x.id===sv.redirectedPlannedEventId);if(old&&old!==targetEventObj){old.vehicles=old.vehicles.filter(x=>x.id!==sv.id);if(!old.vehicles.length){old.status='FINISHED';old.remainingSeconds=0;}}delete sv.redirectedPlannedEventId;}
+            }
             const planned = plannedOutings.find(p=>selectedVehicles.some(v=>v.plannedId===p.id)&&p.state==='departed');
             if(planned) { targetEventObj.plannedOuting=planned.kind; targetEventObj.lat=planned.lat; targetEventObj.lng=planned.lng; targetEventObj.remainingSeconds=Math.max(1,Math.ceil((planned.endGame-Math.max(simClockSeconds,planned.arriveGame))/12)); targetEventObj.firstArrived=planned.arrived; planned.state='linked'; }
         }
@@ -5085,7 +5106,8 @@ function triggerEventFinishAndReturn(ev) {
     const finishing=ev.vehicles.filter(v=>!v.detachedReturn&&['ONSITE','TRAVEL'].includes(v.phase));
     const commander=finishing.find(v=>v.id===ev.kdrVehicleId)||finishing.find(v=>v.phase==='ONSITE');
     const groupFinish=finishing.length>1&&commander&&finishing.every(v=>v.phase==='ONSITE');
-    if(groupFinish) logToMainRadio(`${commander.id} ➔ ${currentCountyCallsign}`,movementRadioMessage(commander,['działania zakończone, wszystkie zastępy powracają do jednostek lub na zabezpieczenie rejonu.']),'#ffcc00',true);
+    const pzrCount=ev.type==='PZR'?0:finishing.filter(v=>getActivePzrForVehicle(v.id)).length;
+    if(groupFinish) logToMainRadio(`${commander.id} ➔ ${currentCountyCallsign}`,movementRadioMessage(commander,[pzrCount===0?'działania zakończone, wszystkie zastępy powracają do jednostek.':pzrCount===finishing.length?'działania zakończone, wszystkie zastępy powracają na zabezpieczenie rejonu.':'działania zakończone, zastępy wracają do jednostek, a zastępy z PZR na zabezpieczenie rejonu.']),'#ffcc00',true);
 
     ev.vehicles.forEach(sv => {
         const activePzr = (ev.type !== 'PZR') ? getActivePzrForVehicle(sv.id) : null;
@@ -5109,7 +5131,7 @@ function triggerEventFinishAndReturn(ev) {
             } else {
                 logToMainRadio(
                     `${sv.id} ➔ ${currentCountyCallsign}`,
-                    movementRadioMessage(sv, [`zakończyliśmy działania, wracamy do jednostki, około ${approxMin} min.`, `koniec działań, powrót do jednostki, odbiór.`]),
+                    movementRadioMessage(sv, ev.plannedOuting ? [`${ev.plannedOuting==='ćwiczenia'?'ćwiczenia zakończone':'zabezpieczenie imprezy zakończone'}, powrót do remizy.`] : [`zakończyliśmy działania, wracamy do jednostki, około ${approxMin} min.`, `koniec działań, powrót do jednostki, odbiór.`]),
                     '#ffcc00', true
                 );
             }
@@ -5265,7 +5287,7 @@ function processPlannedOutings(){
  const kindForm={'średni':'średnim','ciężki':'ciężkim','lekki':'lekkim','lekki techniczny':'lekkim technicznym','drabina':'drabiną','podnośnik':'podnośnikiem','operacyjny':'operacyjnym','kwatermistrzowski':'kwatermistrzowskim','techniczny':'technicznym'}[kind];
  const brandForm={'Mercedes':'Mercedesem','Mercedes-Benz':'Mercedesem','Renault':'Renault','MAN':'MAN-em','Scania':'Scanią','Iveco':'Iveco','Volvo':'Volvo','Ford':'Fordem','Star':'Starem','Jelcz':'Jelczem','Volkswagen':'Volkswagenem','Toyota':'Toyotą','Fiat':'Fiatem','Daf':'DAF-em'}[brand];
  const vehicleWord=(Math.random()<0.5?kindForm||brandForm:brandForm||kindForm)||'zastępem';
- const radioIntro=`${currentCountyCallsign}, ${p.unit.replace(/^OSP\s+(?:KSRG\s+)?/i,'')}, `;
+ const radioIntro=`${currentCountyCallsign}, ${ospRadioName({name:p.unit}).replace(/^OSP /,'')}, `;
  if(p.state==='scheduled'&&simClockSeconds>=p.departGame){if(v.status!=='green'||isVehicleInCombatAction(v.id)){p.state='cancelled';logToMainRadio('SKKM','Planowany wyjazd odwołany – zastęp niedostępny.','#ffb347',false);continue;}p.state='departed';v.status='orange';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}zgłaszam wyjazd ${vehicleWord} na ${p.kind}, ${p.city}, ${p.street}, ${p.venue}.`,'#ffcc00');renderUnits();}
  if(p.state==='departed'&&!p.arrived&&simClockSeconds>=p.arriveGame){p.arrived=true;v.status='red';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}${vehicleWord} na miejscu, ${p.city}, ${p.street}. Rozpoczynamy ${p.kind}.`,'#ffcc00');renderUnits();}
  if(p.state==='departed'&&simClockSeconds>=p.endGame){p.state='returning';v.status='orange';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}${p.kind==='ćwiczenia'?'Ćwiczenia zakończone':'Zabezpieczenie zakończone'}, ${vehicleWord} wracamy do jednostki.`,'#ffcc00');renderUnits();}
