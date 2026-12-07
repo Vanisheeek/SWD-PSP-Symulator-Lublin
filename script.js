@@ -3252,10 +3252,13 @@ Nie wprowadzaj informacji o pogodzie do treści zgłoszenia ani meldunków, chyb
 ROZPOZNANIE: Treść CPR jest relacją zgłaszającego, a nie potwierdzonym rozpoznaniem. Jeśli istnieje meldunek rozpoznania, traktuj go jako podstawę odpowiedzi i nawiązuj do niego konkretnie; nie powtarzaj bez końca pierwotnego zgłoszenia. Przed meldunkiem rozpoznania nie ujawniaj wyników sprawdzenia miejsca. Przy alarmie fałszywym jasno powiedz, że zagrożenia nie potwierdzono, podaj przyczynę wyłącznie zgodną z meldunkiem i zaproponuj zakończenie działań. Nie zmieniaj alarmu fałszywego w rzeczywiste zdarzenie.
 ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zwykle w 2–5 zdaniach. 2) Odpowiadaj dokładnie na pytanie dyspozytora, pamiętaj wcześniejsze meldunki i nie zaczynaj każdej odpowiedzi od identycznego szablonu poza wymaganym wywołaniem. 3) Używaj krótkich, fachowych sformułowań PSP/OSP; rozróżniaj potwierdzenie odbioru, meldunek sytuacyjny, prośbę o wsparcie i zakończenie działań. 4) Nie dopowiadaj poszkodowanych, przyjazdu Policji/ZRM, wyposażenia ani czynności, których nie ma w stanie zdarzenia lub meldunku. 5) Status jest nadrzędny: PREP = alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono. 6) Jeżeli dowódca nie zna odpowiedzi, powiedz, że sprawdza i zamelduje. 7) Pogodę uwzględniaj tylko, jeśli ma wpływ na działania. 8) Nie używaj narracji, nagłówków ani didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." Nie używaj zwrotu „Bez odbioru”.`;
 
+    const relatedQuestion = /to samo|tym samym|powiazan|zwiazan|dotyczy.*(?:zdarzen|dzialan)|kolejn.*zgloszen|drug.*zgloszen/.test(q);
+    const relatedReply = () => respondingVehicle.phase === 'ONSITE' ? 'Możliwe, że zgłoszenie jest związane z działaniami, które obecnie prowadzimy. Proszę o dokładniejszą lokalizację, sprawdzimy.' : 'Nie możemy jeszcze potwierdzić powiązania. Zweryfikujemy po dotarciu na miejsce.';
     let aiReply = '';
     const phaseAtQuestion = respondingVehicle?.phase;
     try {
-        if (isCrewRadioQuestion(question)) aiReply = crewRadioReply(respondingVehicle);
+        if (relatedQuestion) aiReply = relatedReply();
+        else if (isCrewRadioQuestion(question)) aiReply = crewRadioReply(respondingVehicle);
         else if (isSimpleRadioCall(question)) aiReply = `${currentCountyCallsign}, tu ${kdrName}. Zgłaszam się.`;
         else if (!respondingVehicle || phaseAtQuestion !== 'ONSITE') aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
         else if (/siły|środki|srodki|dodatkow|zrm|policj/i.test(question)) aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
@@ -3269,7 +3272,8 @@ ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zw
         
     } catch (err) {}
 
-    if (isCrewRadioQuestion(question)) aiReply = crewRadioReply(respondingVehicle);
+    if (relatedQuestion) aiReply = relatedReply();
+    else if (isCrewRadioQuestion(question)) aiReply = crewRadioReply(respondingVehicle);
     else if (!aiReply || respondingVehicle?.phase !== phaseAtQuestion) aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
     aiReply = cleanRadioReply(aiReply, kdrName, target.alias || radioSpokenCallsign(kdrName));
     rememberRadioSender(`event:${evId}`,kdrName);
@@ -3745,13 +3749,6 @@ function minimizeCPR() {
 
 function acceptCPRToEvent() {
     if (!currentCPRData) return;
-    const related = events.find(e=>e.status==='ACTIVE' && e.id===currentCPRData.relatedEventId);
-    if (related && confirm('Możliwe powiązanie ze zdarzeniem '+related.id+' – '+getSafePlace(related)+'. Dołączyć formatkę do tej karty?')) {
-        related.additionalCPR ||= []; related.additionalCPR.push({...currentCPRData});
-        related.desc += '\nDodatkowe zgłoszenie '+currentCPRData.id+': '+currentCPRData.desc;
-        shiftStats.cprAccepted++; stopCprFormatkaAlarm(); closeCPR(true); currentCPRData=null;
-        renderEvents(); renderSelectedEventDetails(); saveSimulationState(); return;
-    }
     shiftStats.cprAccepted++;
     // Po otwarciu karty zdarzenia alarm formatki CPR przestaje grać.
     stopCprFormatkaAlarm();
@@ -5099,8 +5096,12 @@ function generateRelatedCPR(id){
     const candidates=events.filter(e=>e.status==='ACTIVE'&&e.type!=='PZR'&&!e.isExpressway&&!e.falseAlarmDetected&&e.street&&(!e.additionalCPR||e.additionalCPR.length<2));
     if(!candidates.length||Math.random()>.15)return false;
     const e=candidates[Math.floor(Math.random()*candidates.length)];
-    const desc=e.monitoringAlarm?'Kolejne zgłoszenie z tego samego obiektu. Ochrona informuje o ponownym sygnale czujki; trwa sprawdzanie przyczyny.':'Kolejny zgłaszający potwierdza zdarzenie pod tym adresem. '+String(e.desc).split('\n')[0];
-    currentCPRData={id,city:e.city,street:e.street,type:e.type,subtype:e.subtype,desc,caller:generateRandomPolishCaller(),jrg:e.jrg,lat:e.lat,lng:e.lng,relatedEventId:e.id};
-    for(const [k,val] of Object.entries({id,city:e.city,street:e.street,caller:currentCPRData.caller,desc:desc+'\nMożliwe powiązanie z kartą '+e.id}))safeSetElementText('cpr-'+k,val);
+    const original=String(e.desc||'');
+    const normalized=normalizeRadioText(original+' '+e.subtype);
+    const variants=e.monitoringAlarm?['Pracownik obiektu informuje o słyszalnym alarmie pożarowym. Prosi o sprawdzenie.']:/traw|sciern|pole|las/.test(normalized)?['Osoba przejeżdżająca zauważyła dym unoszący się nad terenem zielonym. Widać miejscami płomienie.','Zgłaszający widzi zadymienie od strony pobliskich pól, nie potrafi określić powierzchni pożaru.']:/koliz|wypad|zderz/.test(normalized)?['Kierowca informuje o utrudnieniach w ruchu i pojazdach stojących na jezdni. Nie zna liczby poszkodowanych.'] : e.type==='P'?['Zgłaszający zauważył dym w okolicy. Nie potrafi dokładnie określić źródła.']:/drzew|konar/.test(normalized)?['Mieszkaniec informuje o przeszkodzie na drodze, prawdopodobnie uszkodzonym drzewie.']:['Zgłaszający zauważył zagrożenie w okolicy: '+original.replace(/^(zgłaszający|zgłaszająca)\s*/i,'').split('\n')[0]];
+    const desc=variants[Math.floor(Math.random()*variants.length)];
+    const street=e.monitoringAlarm?e.street:'Okolice '+e.street;
+    currentCPRData={id,city:e.city,street,type:e.type,subtype:e.subtype,desc,caller:generateRandomPolishCaller(),jrg:e.jrg,lat:e.lat,lng:e.lng};
+    for(const [k,val] of Object.entries({id,city:e.city,street,caller:currentCPRData.caller,desc}))safeSetElementText('cpr-'+k,val);
     updateMapMarkers();return true;
 }
