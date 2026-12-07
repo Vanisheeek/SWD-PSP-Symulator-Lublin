@@ -4463,24 +4463,44 @@ function ospMovementWord(v, preferBrand=false) {
 }
 function movementRadioLabel(vehicle) {
     const unit=unitsOSP.find(u=>u.vehicles.some(v=>v.id===vehicle.id));
-    if(!unit){const m=pspParts(vehicle.id);return m?`${['','jeden','dwa','trzy','cztery','pięć','sześć'][Number(m[1])]} ${spokenVehicleNumber(m[2])}`:vehicle.id;}
+    if(!unit){const m=pspParts(vehicle.id);return m?`${m[1]}-${m[2]}`:vehicle.id;}
     const profile=unit.vehicles.find(v=>v.id===vehicle.id);
     return `${ospRadioName(unit).replace(/^OSP /,'')}, ${ospMovementWord(profile,unit.vehicles.filter(v=>ospVehicleKind(v)===ospVehicleKind(profile)).length>1)}`;
 }
 function movementRadioMessage(vehicle, variants) {
     return `${movementRadioLabel(vehicle)}, ${variants[Math.floor(Math.random()*variants.length)]}`;
 }
+const pendingDepartureGroups = new Map();
 function reportDepartures(ev, departed) {
-    const groups=new Map();
-    for(const v of departed){const key=v.unitName||v.id;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(v);}
-    for(const group of groups.values()){
-        const first=group[0], m=pspParts(first.id), osp=unitsOSP.find(u=>u.vehicles.some(v=>v.id===first.id));
-        const dest=ev.type==='PZR'?'na zabezpieczenie rejonu w '+getSafePlace(ev):'do zdarzenia, '+getSafePlace(ev);
-        let sender=first, label=movementRadioLabel(first);
-        if(group.length>1&&osp){const profiles=group.map(v=>osp.vehicles.find(p=>p.id===v.id)||v);const same=new Set(profiles.map(ospVehicleKind)).size<profiles.length;label=ospRadioName(osp).replace(/^OSP /,'')+', '+profiles.map(v=>ospMovementWord(v,same)).join(' i ');}
-        else if(group.length>1&&m){const j=['','jedynki','dwójki','trójki','czwórki','piątki','szóstki'][Number(m[1])];sender=group.find(v=>pspParts(v.id)?.[2]==='13')||group.find(v=>commanderForVehicle(v.id)===`${m[1]}-13`)||first;label=group.length>=3?`zastępy z ${j}`:`z ${j} ${group.map(v=>spokenVehicleNumber(pspParts(v.id)?.[2])).join(' i ')}`;}
-        logToMainRadio(`${sender.id} ➔ ${currentCountyCallsign}`,`${label}, wyjazd ${dest}.`,'#7CFC00',true);
+    for (const v of departed) {
+        const key = `${ev.id}:${v.unitName || v.id}`;
+        let pending = pendingDepartureGroups.get(key);
+        if (!pending) {
+            pending = {ev, group: [], timer: null};
+            pendingDepartureGroups.set(key, pending);
+            pending.timer = setTimeout(() => {
+                pendingDepartureGroups.delete(key);
+                if (events.includes(ev)) emitDepartureGroup(ev, pending.group);
+            }, 5050);
+        }
+        if (!pending.group.some(x => x.id === v.id)) pending.group.push(v);
     }
+}
+function emitDepartureGroup(ev, group) {
+    if (!group.length) return;
+    const first=group[0], m=pspParts(first.id), osp=unitsOSP.find(u=>u.vehicles.some(v=>v.id===first.id));
+    const dest=ev.type==='PZR'?'na zabezpieczenie rejonu w '+getSafePlace(ev):'do zdarzenia, '+getSafePlace(ev);
+    let senderId=first.id, label=movementRadioLabel(first);
+    if(group.length>1&&osp){const profiles=group.map(v=>osp.vehicles.find(p=>p.id===v.id)||v);const same=new Set(profiles.map(ospVehicleKind)).size<profiles.length;label=ospRadioName(osp).replace(/^OSP /,'')+', '+profiles.map(v=>ospMovementWord(v,same)).join(' i ');}
+    else if(group.length>1&&m){
+        const j=['','jedynki','dwójki','trójki','czwórki','piątki','szóstki'][Number(m[1])];
+        senderId=`30${m[1]}[L]13`;
+        label=group.length>=3?`zastępy z ${j}`:group.map(v=>movementRadioLabel(v)).join(' i ');
+    }
+    const header=`${senderId} ➔ ${currentCountyCallsign}`;
+    const message=`${label}, wyjazd ${dest}.`;
+    if(group.length>1&&m) queueRadioCall('main',senderId,()=>logToMainRadio(header,message,'#7CFC00',true,true));
+    else logToMainRadio(header,message,'#7CFC00',true);
 }
 
 // Czas działań rusza dopiero po przyjeździe wszystkich zadysponowanych pojazdów.
