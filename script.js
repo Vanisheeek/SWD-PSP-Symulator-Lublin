@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.8.5 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.8.7 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -1778,7 +1778,92 @@ function withDispatcherRadioPrefix(message) {
 
 
 var pendingRadioCalls;
-function clearPendingRadioCalls(){ if(!pendingRadioCalls)return; for(const q of pendingRadioCalls.values()) clearTimeout(q.timer); pendingRadioCalls.clear(); }
+const ospDispatchQuestions = new Map();
+function ospExtraAvailable(v) {
+    return v.status === 'green' && !isVehicleInCombatAction(v.id) && !getReturningVehicleState(v.id) && !getActivePzrForVehicle(v.id) && !plannedOutings.some(p=>p.vehicleId===v.id && ['departed','returning','linked'].includes(p.state));
+}
+function ospExtraCrew(q, v) {
+    q.crewChecks ||= new Map();
+    if (!q.crewChecks.has(v.id)) q.crewChecks.set(v.id, Number(v.obsada)>=3 && !getOspTurnoutRefusal(q.unit,v));
+    return q.crewChecks.get(v.id);
+}
+function ospExtraCandidates(q) {
+    return q.unit.vehicles.filter(x=>x.id!==q.v.id && ospExtraAvailable(x));
+}
+function ospExtraWarranted(ev) {
+    const n=normalizeRadioText([ev.type,ev.subtype,ev.desc,ev.description].join(' '));
+    return /budyn|stod|hal|magazyn|las|karambol|uwiez|rozleg|duzy|duza|hektar|ciezar|zalani|powodz/.test(n);
+}
+function ospInstrument(v) {
+    const k=ospVehicleKind(v); return ({'średni':'średnim','ciężki':'ciężkim','lekki':'lekkim','lekki techniczny':'lekkim technicznym','techniczny':'technicznym','drabina':'drabiną','podnośnik':'podnośnikiem'})[k] || ospVehicleBrand(v) || v.id;
+}
+function ospDispatchSay(q,msg) {
+    logToMainRadio(`${q.v.id} ➔ ${currentCountyCallsign}`,msg,'#ffcc00',true,true);
+    rememberRadioSender('main',q.v.id); openMainRadio();
+}
+function askOspDispatch(ev,v) {
+    const unit=unitsOSP.find(u=>u.name===v.unitName); if(!unit||ospDispatchQuestions.has(unit.name))return;
+    const q={ev,v,unit,stage:Math.random()<0.5?'call':'address',next:0,offer:null};
+    ospDispatchQuestions.set(unit.name,q); repeatOspDispatch(q);
+}
+function repeatOspDispatch(q) {
+    if(!events.includes(q.ev)||q.ev.status!=='ACTIVE'||!q.ev.vehicles.includes(q.v)||q.v.phase!=='PREP') {ospDispatchQuestions.delete(q.unit.name);return;}
+    q.next=Date.now()+35000+Math.random()*5000;
+    if(q.stage==='call') ospDispatchSay(q,`${currentCountyCallsign} dla ${ospGenitive(q.unit)}.`);
+    else if(q.stage==='offer') ospDispatchSay(q,q.offer && ospExtraAvailable(q.offer)?`Mamy obsadę na dwa samochody, możemy wyjechać ${ospInstrument(q.v)} i ${ospInstrument(q.offer)}?`:'Czy wyjeżdżać tylko jednym samochodem?');
+    else ospDispatchSay(q,q.question ||= Math.random()<0.5?'Gdzie mamy się udać?':'Jaka dyspozycja?');
+}
+async function handleOspDispatchReply(text) {
+    const n=normalizeRadioText(text), named=findExplicitlyCalledOspUnit(text);
+    const qs=[...ospDispatchQuestions.values()].filter(q=>q.ev.status==='ACTIVE'&&q.ev.vehicles.includes(q.v)&&q.v.phase==='PREP');
+    const last=radioLastSender.get('main');
+    let q=named?qs.find(x=>x.unit===named):qs.find(x=>x.v.id===last?.id)||(qs.length===1?qs[0]:null);
+    const crew=/obsad|kierowc|ludzi|ratownik/.test(n)&&/drug|dwa|dwoma|ciezk|sredni|lekki|mercedes|renault|scania/.test(n);
+    const order=/wyjed|wyjazd|jedz|bierz|wyslij|dyspon|rusz/.test(n);
+    const extraOrder=/dwoma|dwa|drug|rowniez|tez|ciezk|sredni|lekki|mercedes|renault|scania/.test(n);
+    if(!q && (crew || (order&&extraOrder))) {
+        const unit=named||resolveRadioTarget(text,null,'main')?.unit;
+        if(!unitsOSP.includes(unit))return false;
+        const assignments=events.filter(e=>e.status==='ACTIVE').flatMap(ev=>ev.vehicles.filter(v=>v.unitName===unit.name&&['PREP','TRAVEL','ONSITE'].includes(v.phase)).map(v=>({ev,v})));
+        if(!assignments.length||new Set(assignments.map(x=>x.ev.id)).size!==1)return false;
+        q={...assignments[0],unit,stage:'crew',next:0,offer:null};
+    }
+    if(!q)return false;
+    const ack=/zglaszam sie|slucham|nadawaj|nadaj|odbior/.test(n)||radioAck(text);
+    const address=/pozar|wypadek|koliz|zadym|drzew|zalani|plam|pomoc|alarm|udaj|adres|\d/.test(n)||order;
+    const yes=/\btak\b|zgoda|mozecie|wyjed|jedz|bierz/.test(n);
+    const denied=/tylko|niepotrzeb|nie trzeba|nie wyjezd|nie mozecie|bez drugiego|^nie$/.test(n);
+    if(!crew&&!order&&!address&&!ack&&!yes&&!denied)return false;
+    logToMainRadio(`${currentCountyCallsign} ➔ ${q.v.id}`,text,'#00ffff',true,true);
+    const candidates=ospExtraCandidates(q);
+    const match=candidates.filter(x=>[ospVehicleBrand(x),ospVehicleKind(x),x.id].some(k=>k&&n.includes(normalizeRadioText(k).replace(/i$|y$/,''))));
+    const extra=match.length===1?match[0]:candidates.includes(q.offer)?q.offer:candidates[0];
+    if(crew || (order&&extraOrder&&!denied) || (q.stage==='offer'&&yes&&!denied)) {
+        if(!extra || !ospExtraCrew(q,extra)) {
+            ospDispatchSay(q,'Nie mamy obsady na drugi samochód.'); ospDispatchQuestions.delete(q.unit.name); return true;
+        }
+        q.offer=extra;
+        if(crew&&!order) {ospDispatchSay(q,`Tak, możemy jeszcze ${ospInstrument(extra)} wyjechać.`); if(q.v.phase==='PREP'){q.stage='offer';q.next=Date.now()+35000+Math.random()*5000;ospDispatchQuestions.set(q.unit.name,q);} return true;}
+        ospDispatchQuestions.delete(q.unit.name);
+        const route=await getUnitProximityAsync(q.unit.name,q.ev.city,q.ev.lat,q.ev.lng);
+        if(q.ev.status==='ACTIVE'&&ospExtraAvailable(extra)&&!q.ev.vehicles.some(x=>x.id===extra.id)) {
+            const sec=Math.max(1,route.sec||1),geom=route.coordinates||[];
+            q.ev.vehicles.push({...extra,unitName:q.unit.name,phase:'PREP',prepTime:Math.max(1,q.v.prepTime||1),travelTime:sec,baseRouteSeconds:sec,returnTime:sec,returnRouteSeconds:sec,travelGeometry:geom,returnGeometry:[...geom].reverse(),confirmedOspCrew:true});
+            extra.status='red'; renderUnits();renderEvents();renderSelectedEventDetails();saveSimulationState();
+            ospDispatchSay(q,q.v.phase==='PREP'?'Przyjąłem, wyjeżdżamy.':`Przyjąłem, ${ospVehicleKind(extra)||extra.id} też wyjeżdża.`);
+        } else ospDispatchSay(q,'Drugi samochód nie jest już dostępny.');
+        return true;
+    }
+    if(q.stage==='call'&&ack&&!address) {q.stage='address';repeatOspDispatch(q);return true;}
+    if((q.stage==='address'||q.stage==='call')&&address&&!denied) {
+        const offer=ospExtraWarranted(q.ev)?candidates.find(x=>ospExtraCrew(q,x)):null;
+        if(offer){q.offer=offer;q.stage='offer';repeatOspDispatch(q);return true;}
+    }
+    if(q.stage==='address'&&!address&&!denied)return true;
+    ospDispatchQuestions.delete(q.unit.name);ospDispatchSay(q,'Przyjąłem, wyjeżdżamy.');return true;
+}
+
+function clearPendingRadioCalls(){ ospDispatchQuestions.clear(); if(!pendingRadioCalls)return; for(const q of pendingRadioCalls.values()) clearTimeout(q.timer); pendingRadioCalls.clear(); }
 function queueRadioCall(key,id,deliver){
     // 50% wywołanie, 50% bezpośredni meldunek.
     if(Math.random() >= 0.50){deliver();return;}
@@ -1798,7 +1883,7 @@ function announcePendingRadio(key,q){
     const msg=`${currentCountyCallsign} dla ${label}, odbiór.`;
     if(ev){ev.radioLogs ||= [];ev.radioLogs.push(`<div style="color:#ffcc00">[${getSimulationTimeOnly()}] ${radioVehicleLabel(id)} ➔ ${currentCountyCallsign}: ${msg}</div>`);rememberRadioSender(key,id);showIncomingEventRadio(ev.id);audioMotorola.currentTime=0;audioMotorola.play().catch(()=>{});}
     else {logToMainRadio(`${id} ➔ ${currentCountyCallsign}`,msg,'#ffcc00',true,true);openMainRadio();}
-    q.timer=setTimeout(()=>announcePendingRadio(key,q),10000+Math.random()*5000);
+    q.timer=setTimeout(()=>announcePendingRadio(key,q),35000+Math.random()*5000);
 }
 function acceptPendingRadio(key,text){
     const q=pendingRadioCalls?.get(key);if(!q)return false;
@@ -2048,8 +2133,9 @@ Jeżeli pytanie dotyczy marki, modelu, podwozia, zabudowy lub typu samochodu, od
     logToMainRadio(`${alias ? alias+" ("+vehicle.id+")" : radioVehicleLabel(vehicle.id)} ➔ ${currentCountyCallsign}`, reply, '#ffcc00', true,true);
 }
 
-function sendMainRadioDispatchMsg(text) {
+async function sendMainRadioDispatchMsg(text) {
     if (!text) return;
+    if(await handleOspDispatchReply(text))return;
     if(acceptPendingRadio('main',text))return;
     const target=resolveRadioTarget(text,null,'main');
     logToMainRadio(`${currentCountyCallsign} ➔ ${target ? (target.alias ? target.alias+' ('+target.vehicle.id+')' : radioVehicleLabel(target.vehicle.id)) : 'WSZYSCY'}`,text,'#00ffff',true);
@@ -4568,17 +4654,19 @@ function runSimulationTick() {
                     return;
                 }
                 if (v.phase === 'PREP') {
+                    const question=ospDispatchQuestions.get(v.unitName);
+                    if(question && question.v===v && Date.now()>=question.next) repeatOspDispatch(question);
+                    if(question && question.v===v && v.prepTime<=1) return;
                     if (v.prepTime > 0) {
                         v.prepTime--; needsRender = true;
                         if (v.alarmQuestionAt != null && v.prepTime <= v.alarmQuestionAt) {
                             delete v.alarmQuestionAt;
-                            const variants = ['Do jakiego zdarzenia jesteśmy alarmowani?', 'Proszę o informację, czego dotyczy alarmowanie.', 'Jaki rodzaj zdarzenia mamy w dyspozycji?'];
-                            logToMainRadio(`${v.id} (${v.unitName}) ➔ ${currentCountyCallsign}`, `${currentCountyCallsign}, tu ${v.id}. ${variants[Math.floor(Math.random()*variants.length)]} Odbiór.`, '#ffcc00', true);
+                            askOspDispatch(ev,v);
                         }
                     }
                     else {
                         const ospUnit = unitsOSP.find(u => u.name === v.unitName && u.vehicles.some(unitVehicle => unitVehicle.id === v.id));
-                        const refusalReason = ospUnit && v.pzrEventId == null ? getOspTurnoutRefusal(ospUnit, v) : null;
+                        const refusalReason = ospUnit && v.pzrEventId == null && !v.confirmedOspCrew ? getOspTurnoutRefusal(ospUnit, v) : null;
                         if (refusalReason) {
                             // Przy odmowie z powodu zbyt małej obsady zapisujemy faktycznie zebraną,
                             // niepełną liczbę osób; przy braku kierowcy/dowódcy pozostaje liczba zebranej załogi.
