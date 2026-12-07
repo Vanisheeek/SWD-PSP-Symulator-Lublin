@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.8.7 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.9 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -1975,7 +1975,7 @@ function resolveRadioTarget(text, scope, key) {
     const from = r => {const x=r&&all.find(x=>x.vehicle.id===r.id);return x?{...x,alias:r.alias}:null;};
     if(radioAck(text)) return from(recent(radioLastSender))||from(recent(radioConversation));
     let target=null;
-    const head=q.replace(/^(?:lublin )?(?:998|98)(?: dla)? /,'').replace(/^(?:zglaszam|nadaje) dla /,'');
+    const head=q.replace(/^(?:lublin )?(?:998|98)(?: dla)? /,'').replace(/^(?:zglaszam(?: sie)?|nadaje|wywoluje) dla /,'');
     const begins=n=>head===n||head.startsWith(n+' ');
     for(const x of all) {
         const alias=commanderForVehicle(x.vehicle.id);
@@ -2045,9 +2045,11 @@ function cleanRadioReply(reply, id, label) {
 }
 function isSimpleRadioCall(message) {
     const q = normalizeRadioText(message);
-    return /\b(zglos sie|zgloscie sie|odezwij sie|dla (?:lublin )?(?:998|98))\b/.test(q)
-        && !/\b(pozar|wypadek|kolizja|jedzie|jedz|udaj|udac|alarm|dysponuje|jak|ile|gdzie|kiedy|czy|co|obsada|wyjazd|status|rozpoznanie)\b/.test(q)
-        && q.split(' ').length <= 9;
+    if (!q || /\b(pozar|wypadek|kolizja|jedzie|jedz|udaj|udac|alarm|dysponuje|jak|jaka|jaki|ile|gdzie|kiedy|czy|co|obsada|wyjazd|status|rozpoznanie|sytuacja|podaj|zameld)\b/.test(q)) return false;
+    if (/\b(zglos sie|zgloscie sie|odezwij sie|dla (?:lublin )?(?:998|98))\b/.test(q) && q.split(' ').length <= 9) return true;
+    if (/^(?:(?:lublin )?(?:998|98) )?(?:zglaszam(?: sie)?|nadaje|wywoluje) dla .+$/.test(q) && q.split(' ').length <= 9) return true;
+    if (/^(?:(?:lublin )?(?:998|98) dla )?\d{1,3} (?:l )?\d{2}(?: odbior)?$/.test(q)) return true;
+    return false;
 }
 function isCrewRadioQuestion(message) {
     const q = normalizeRadioText(message);
@@ -2063,6 +2065,7 @@ function localRadioReply(message, vehicle) {
     const q=normalizeRadioText(message);
     const pick=a=>a[Math.floor(Math.random()*a.length)];
     const assignment=events.flatMap(e=>(e.vehicles||[]).filter(v=>v.id===vehicle.id && !['DONE','RETURN'].includes(v.phase)).map(v=>({e,v}))).pop();
+    if (isSimpleRadioCall(message)) return pick(['Zgłaszam się.','Odbiór.']);
     if (isCrewRadioQuestion(message)) return crewRadioReply(assignment?.v);
     if (/\b(jak|ile|gdzie|kiedy|czy|podaj)\b/.test(q)) {
         if (/obsad|ratownik/.test(q)) return assignment && ['TRAVEL','ONSITE'].includes(assignment.v.phase) && assignment.v.obsada != null ? `Obsada: ${assignment.v.obsada} ratowników.` : 'Obsadę potwierdzimy po skompletowaniu zastępu.';
@@ -2073,7 +2076,7 @@ function localRadioReply(message, vehicle) {
     if (/rozpozn|zameld|podaj/.test(q)) return 'Przyjąłem, przekażemy meldunek po potwierdzeniu sytuacji.';
     if (/jedzie|jada|dojedzie|dodyspon|zwyzka/.test(q)) return pick(['Przyjąłem informację o dodatkowych siłach.','Doszło, dziękuję za informację.','Przyjąłem, będziemy uwzględniać dodatkowe zastępy.']);
     if (/udaj|udac|jedz|wyjazd|dyspon|alarm|pozar|wypadek|kolizj|zadym|otwarcie/.test(q)) return pick(['Przyjąłem dyspozycję, odbiór.','Doszło, przyjąłem lokalizację i rodzaj zdarzenia.','Zrozumiałem, przyjąłem zgłoszenie.']);
-    return pick(['Przyjąłem, odbiór.','Doszło.','Zrozumiałem.']);
+    return 'Proszę powtórzyć, odbiór.';
 }
 async function answerMainRadioOspCall(message, unit, selectedVehicle, alias) {
     if (!unit) return;
@@ -2089,7 +2092,7 @@ async function answerMainRadioOspCall(message, unit, selectedVehicle, alias) {
         return;
     }
     if (isSimpleRadioCall(message)) {
-        logToMainRadio(`${alias ? alias+" ("+vehicle.id+")" : radioVehicleLabel(vehicle.id)} ➔ ${currentCountyCallsign}`, `${label}, zgłaszam się.`, '#ffcc00', true);
+        logToMainRadio(`${alias ? alias+" ("+vehicle.id+")" : radioVehicleLabel(vehicle.id)} ➔ ${currentCountyCallsign}`, ['Zgłaszam się.','Odbiór.'][Math.floor(Math.random()*2)], '#ffcc00', true);
         return;
     }
     const activeAssignments = (Array.isArray(events) ? events : []).flatMap(ev =>
@@ -3365,7 +3368,7 @@ async function sendRadioReplyDynamic(evId, text) {
     ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #00ff00;">[${timeStr}] ${currentCountyCallsign} ➔ ${radioVehicleLabel(kdrName)}:<br>"${question.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}"</div>`);
 
     if (radioAck(question)) { updateRadioChatDynamic(evId); saveSimulationState(); return; }
-    if(ev.plannedOuting) { updateRadioChatDynamic(evId); if(await radioAnswerDelay(question,kdrName)) { incidentUpdate(ev,respondingVehicle,respondingVehicle.phase==='ONSITE'?'Prowadzimy '+ev.plannedOuting+', przewidywane zakończenie za około '+Math.ceil(ev.remainingSeconds*12/60)+' minut.':'Jesteśmy w drodze na planowany wyjazd.',currentCountyCallsign,true); saveSimulationState(); } return; }
+    if(ev.plannedOuting && !isSimpleRadioCall(question)) { updateRadioChatDynamic(evId); if(await radioAnswerDelay(question,kdrName)) { incidentUpdate(ev,respondingVehicle,respondingVehicle.phase==='ONSITE'?'Prowadzimy '+ev.plannedOuting+', przewidywane zakończenie za około '+Math.ceil(ev.remainingSeconds*12/60)+' minut.':'Jesteśmy w drodze na planowany wyjazd.',currentCountyCallsign,true); saveSimulationState(); } return; }
     const chatBox = document.getElementById(`radio-chat-${evId}`);
     if (chatBox) {
         chatBox.innerHTML = ev.radioLogs.join('') + `<div id="ai-typing-${evId}" style="color:#aaa; font-style:italic; padding:2px;">⏳ ${kdrName} nadaje...</div>`;
@@ -3417,6 +3420,7 @@ ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zw
 
     if (relatedQuestion) aiReply = relatedReply();
     else if (isCrewRadioQuestion(question)) aiReply = crewRadioReply(respondingVehicle);
+    else if (isSimpleRadioCall(question)) aiReply = 'Zgłaszam się.';
     else if (!aiReply || respondingVehicle?.phase !== phaseAtQuestion) aiReply = generateSmartKdrResponse(kdrName, question, ev, respondingVehicle);
     aiReply = cleanRadioReply(aiReply, kdrName, target.alias || radioSpokenCallsign(kdrName));
     rememberRadioSender(`event:${evId}`,kdrName);
