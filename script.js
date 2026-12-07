@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.5 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.6 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -360,6 +360,7 @@ function applyCountyProfile(countyId) {
         u.vehicles.forEach(v => { v.obsada = Math.floor(Math.random() * 4) + 3; });
     });
 
+    plannedOutings = []; nextPlannedGame = 0;
     events = []; selectedEvIdForRadio = null; activeEditingId = null;
     mainRadioLogs = []; cprCounter = 101;
     shiftStats = { cprTotalGenerated: 0, cprAccepted: 0, cprRefused: 0, refusalReasons: {} };
@@ -684,7 +685,7 @@ const subtypesData = {
     ],
     "AF": ["AF - Fałszywy z instalacji", "AF - Złośliwy", "AF - W dobrej wierze"],
     "CW": ["CW - Zagrożenie chemiczne", "CW - Ćwiczenia"],
-    "WG": ["WG - Wyjazd Gospodarczy", "WG - Inne zagrożenie wybuchem"],
+    "WG": ["WG - Wyjazd Gospodarczy", "WG - Inne zagrożenie wybuchem", "WG - Zabezpieczenie imprezy"],
     "BL": ["BL - Budynek zagrożony zawaleniem"],
     "ZPR": ["ZPR - Zakończenie zabezpieczenia rejonu"],
     "PZR": []
@@ -1301,7 +1302,7 @@ function weatherWarningText(kind, degree, durationMinutes) {
         }
     };
     const type = descriptions[kind] ? kind : 'burza';
-    return `[SYMULACJA IMGW] OSTRZEŻENIE METEOROLOGICZNE NR ${String(Math.floor(Math.random()*90)+10).padStart(3,'0')}\nZjawisko: ${type === 'wiatr' ? 'SILNY WIATR' : type === 'deszcz' ? 'INTENSYWNE OPADY DESZCZU' : 'BURZE'}\nStopień: ${degree}\nObszar: Lublin i powiat lubelski\nWażność: od ${getSimulationTimeOnly()} przez około ${durationMinutes} min czasu symulacji\nTreść: ${descriptions[type][degree]}\nKomunikat wygenerowany na potrzeby symulatora.`;
+    return `[SYMULACJA IMGW] OSTRZEŻENIE METEOROLOGICZNE NR ${String(Math.floor(Math.random()*90)+10).padStart(3,'0')}\nZjawisko: ${type === 'wiatr' ? 'SILNY WIATR' : type === 'deszcz' ? 'INTENSYWNE OPADY DESZCZU' : 'BURZE'}\nStopień: ${degree}\nObszar: Lublin i powiat lubelski\nWażność: od ${getSimulationTimeOnly()} do ${formatGameTime(simClockSeconds + (durationMinutes+10)*60)}\nPrawdopodobieństwo: ${degree===1?80:90}%\nTreść: ${descriptions[type][degree]}\nKomunikat wygenerowany na potrzeby symulatora.`;
 }
 function startWeatherEpisode() {
     if (!isSpringOrSummer() || !getWeatherWarningWindowOpen() || activeWeatherEpisode) return false;
@@ -1315,24 +1316,9 @@ function startWeatherEpisode() {
     activeWeatherEpisode = { kind, degree, durationMinutes, endsAt: Date.now() + durationMinutes * 60000 };
     const alertText = weatherWarningText(kind, degree, durationMinutes);
     logToMainRadio('IMGW ➔ SKKM', alertText, '#ffb347', false);
-    weatherAlertTimeoutId = setTimeout(() => {
-        if (!activeWeatherEpisode) return;
-        const condition = kind === 'burza'
-            ? (degree === 3 ? 'gwałtowne burze' : 'burze')
-            : kind === 'wiatr' ? 'silny wiatr' : 'ulewny deszcz';
-        currentWeather = { ...currentWeather, condition, icon };
-        updateWeatherDisplay(false);
-        scheduleNextAutoCPR(false);
-        logToMainRadio('SKKM', `Rozpoczęło się prognozowane zjawisko: ${condition}. Ostrzeżenie pozostaje w mocy.`, '#ffb347', false);
-        weatherEpisodeEndTimeoutId = setTimeout(() => {
-            activeWeatherEpisode = null;
-            currentWeather = getWeatherSnapshot(getSimulationClockParts().date);
-            updateWeatherDisplay(false);
-            scheduleNextAutoCPR(false);
-            logToMainRadio('SKKM', 'Zjawisko pogodowe ustąpiło. Warunki pogodowe wracają do typowych dla pory roku.', '#7CFC00', false);
-            scheduleAutomaticWeatherChange();
-        }, durationMinutes * 60000);
-    }, (60 + Math.floor(Math.random() * 61)) * 1000); // 1–2 min czasu rzeczywistego, niezależnie od prędkości gry
+    activeWeatherEpisode.startGame = simClockSeconds + 600;
+    activeWeatherEpisode.endGame = activeWeatherEpisode.startGame + durationMinutes*60;
+    activeWeatherEpisode.icon = icon;
     return true;
 }
 function scheduleAutomaticWeatherChange() {
@@ -1400,7 +1386,8 @@ function getWeatherIncidentContext() {
     return `${w.season}, ${w.temperature}°C, ${w.condition}`;
 }
 
-// --- ZEGAR SYMULACJI: 1 godzina gry = 10 minut rzeczywistych przy 1x; naturalny cykl słoneczny Lublina ---
+// --- ZEGAR SYMULACJI: 1 godzina gry = 5 minut rzeczywistych przy 1x; naturalny cykl słoneczny Lublina ---
+let plannedOutings = [], nextPlannedGame = 0, planningBusy = false;
 let simClockSeconds = 8 * 3600 + 15 * 60;
 let simClockBaseDate = randomDateForSeason(selectedSeasonOverride === 'auto' ? getSeasonNameForDate(new Date()) : selectedSeasonOverride);
 function initializeSimulationCalendar(season = selectedSeasonOverride) {
@@ -1420,7 +1407,8 @@ function getSimulationClockParts() {
     const second = secondsOfDay % 60;
     const date = new Date(`${simClockBaseDate}T00:00:00`);
     date.setDate(date.getDate() + dayOffset);
-    const sun = getLublinSunTimes(date);
+    const bounds = {Wiosna:[6,19],Lato:[4.5,21.5],Jesień:[6.5,18],Zima:[7.5,16]}[getSeasonNameForDate(date)];
+    const sun = {sunrise:bounds[0]*3600,sunset:bounds[1]*3600};
     const phase = secondsOfDay >= sun.sunrise && secondsOfDay < sun.sunset ? 'Dzień' : 'Noc';
     return { dayOffset, hour, minute, second, phase, date, sun };
 }
@@ -1460,12 +1448,12 @@ function getLublinSunTimes(date) {
     return { sunrise: calc(true), sunset: calc(false) };
 }
 function advanceSimulationClock() {
-    // Jeden tick przesuwa zegar gry o 6 sekund; prędkość zmienia odstęp ticków.
-    simClockSeconds += 6;
+    // Jeden tick przesuwa zegar gry o 12 sekund; prędkość zmienia odstęp ticków.
+    simClockSeconds += 12;
     const clockEl = document.getElementById('clock-box');
     if (clockEl) {
         clockEl.textContent = getSimulationClockLabel();
-        clockEl.title = '1 godzina w grze trwa 10 minut rzeczywistych przy 1x; wschód i zachód słońca dla Lublina';
+        clockEl.title = '1 godzina w grze trwa 5 minut rzeczywistych przy 1x; sezonowe godziny dnia i nocy';
         clockEl.classList.toggle('simulation-night', getSimulationClockParts().phase === 'Noc');
     }
 }
@@ -1488,7 +1476,7 @@ function saveSimulationState() {
             version: APP_VERSION, countyId: currentCountyId, savedAt: new Date().toISOString(),
             events, unitsPSP, unitsOSP, unitExactLocations, shiftStats, cprCounter,
             mainRadioLogs: mainRadioLogs.slice(-100),
-            simClockSeconds, simClockBaseDate
+            simClockSeconds, simClockBaseDate, plannedOutings, nextPlannedGame
         };
         localStorage.setItem(getStorageKeyForCounty(currentCountyId), JSON.stringify(stateObj));
     } catch (e) {}
@@ -1501,7 +1489,7 @@ function loadSimulationState() {
         const data = JSON.parse(raw);
         if (!data || !Array.isArray(data.events)) return false;
 
-        events = data.events;
+        events = data.events; plannedOutings = data.plannedOutings || []; nextPlannedGame = data.nextPlannedGame || 0;
 
         // Aktualna lista jednostek zawsze pochodzi z profiles.js.
         // Zapis służby może zawierać starszą listę, sprzed dodania nowych jednostek.
@@ -1544,6 +1532,7 @@ function loadSimulationState() {
                 if (!unitExactLocations[k]) unitExactLocations[k] = data.unitExactLocations[k];
             });
         }
+        for(const u of [...unitsPSP,...unitsOSP])for(const v of u.vehicles)if(v.failureUntil){delete v.failureUntil;if(!isVehicleInCombatAction(v.id))v.status='green';}
         if (data.shiftStats) shiftStats = data.shiftStats;
         if (typeof data.cprCounter === 'number') cprCounter = data.cprCounter;
         if (Number.isFinite(Number(data.simClockSeconds))) simClockSeconds = Math.max(0, Number(data.simClockSeconds));
@@ -3016,11 +3005,11 @@ function getCommandRank(vehicle) {
     return uName.includes('KSRG') ? 2 : 1;
 }
 function updateIncidentCommand(ev, vehicle) {
-    if (ev.type === 'PZR') return;
+    if (ev.type === 'PZR' || ev.plannedOuting) return;
     const rank = getCommandRank(vehicle);
     if (ev.kdrVehicleId === vehicle.id) return;
     const incumbent=ev.vehicles.find(v=>v.id===ev.kdrVehicleId&&v.phase==='ONSITE');
-    if (incumbent && rank <= getCommandRank(incumbent)) return;
+    if (incumbent) return; // Nie przejmujemy dowodzenia automatycznie po przyjeździe PSP.
     const previous = ev.kdrVehicleId;
     ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = rank;
     ev.commandHistory = ev.commandHistory || [];
@@ -3037,7 +3026,7 @@ function updateIncidentCommand(ev, vehicle) {
 }
 
 function queueEventRadioFollowups(ev) {
-    if (!ev || ev.aiFollowupsInitialized) return;
+    if (!ev || ev.plannedOuting || ev.aiFollowupsInitialized) return;
     ev.aiFollowupsInitialized = true;
     ev.aiFollowups = Array.isArray(ev.aiFollowups) ? ev.aiFollowups : [];
     const services = ev.services || {};
@@ -3051,9 +3040,14 @@ function queueEventRadioFollowups(ev) {
     ev.aiFollowups.push({ type:'progress', dueAt:Date.now() + (90000 + Math.floor(Math.random()*60000)) });
 }
 function processEventRadioFollowups(ev) {
-    if (!ev || ev.status !== 'ACTIVE' || !Array.isArray(ev.aiFollowups) || !ev.aiFollowups.length) return;
+    if (!ev || ev.plannedOuting || ev.status !== 'ACTIVE' || !ev.firstArrived) return;
+    ev.aiFollowups ||= [];
+    for (const [service, enabled] of Object.entries(ev.services||{})) {
+        if(enabled && !ev.serviceArrivals?.[service] && !ev.aiFollowups.some(x=>x.type==='service'&&x.service===service)) ev.aiFollowups.push({type:'service',service,dueAt:Date.now()+35000+Math.random()*85000});
+    }
+    if (!ev.aiFollowups.length) return;
     const now = Date.now();
-    const due = ev.aiFollowups.filter(x => !x.done && Number(x.dueAt) <= now);
+    const due = ev.aiFollowups.filter(x => !x.done && Number(x.dueAt) <= now && (x.type!=="service" || ev.services?.[x.service]));
     due.forEach(item => {
         item.done = true;
         let text = '';
@@ -3097,11 +3091,11 @@ function processEventRadioFollowups(ev) {
             audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
         }
     });
-    ev.aiFollowups = ev.aiFollowups.filter(x => !x.done);
+    ev.aiFollowups = ev.aiFollowups.filter(x => !x.done && (x.type!=="service" || ev.services?.[x.service]));
 }
 
 async function triggerArrivalRadioReport(ev, vehicle) {
-    if (!ev || ev.type === 'PZR' || !vehicle) return;
+    if (!ev || ev.type === 'PZR' || ev.plannedOuting || !vehicle) return;
 
     // Pierwszy zastęp po dojeździe prowadzi rozpoznanie. Meldunek szczegółowy
     // jest opóźniony o 10–25 s; termin zapisujemy w stanie zdarzenia, aby
@@ -3223,6 +3217,7 @@ async function sendRadioReplyDynamic(evId, text) {
     ev.radioLogs.push(`<div style="margin-bottom: 6px; color: #00ff00;">[${timeStr}] ${currentCountyCallsign} ➔ ${radioVehicleLabel(kdrName)}:<br>"${question.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}"</div>`);
 
     if (radioAck(question)) { updateRadioChatDynamic(evId); saveSimulationState(); return; }
+    if(ev.plannedOuting) { updateRadioChatDynamic(evId); if(await radioAnswerDelay(question,kdrName)) { incidentUpdate(ev,respondingVehicle,respondingVehicle.phase==='ONSITE'?'Prowadzimy '+ev.plannedOuting+', przewidywane zakończenie za około '+Math.ceil(ev.remainingSeconds*12/60)+' minut.':'Jesteśmy w drodze na planowany wyjazd.'); saveSimulationState(); } return; }
     const chatBox = document.getElementById(`radio-chat-${evId}`);
     if (chatBox) {
         chatBox.innerHTML = ev.radioLogs.join('') + `<div id="ai-typing-${evId}" style="color:#aaa; font-style:italic; padding:2px;">⏳ ${kdrName} nadaje...</div>`;
@@ -3471,6 +3466,11 @@ async function simulateIncomingCPR() {
     } else {
         randomTown = currentProfile.defaultTown || 'Lublin';
     }
+    if (isStormWeather() && activeWeatherEpisode?.startGame) {
+        const zone = stormZone();
+        const local = validTowns.filter(t=>normalizeRadioText(locationsDatabase[t]+' '+t).includes(zone));
+        if(local.length && Math.random()<0.8) randomTown=local[Math.floor(Math.random()*local.length)];
+    }
     // Zdarzenia ekspresowe trafiają do tej samej kolejki CPR co zwykłe,
     // ale korzystają z osobnej puli opisów. Lokalizacja jest losowana
     // z rzeczywistej geometrii S12/S17/S19 wewnątrz granicy powiatu lubelskiego.
@@ -3516,7 +3516,7 @@ async function simulateIncomingCPR() {
     let chosenTemplate;
     let incidentClassification;
     const isMonitoringEvent = chosenType === 'P' && !isExpresswayEvent && !isStormWeather() && Math.random() < 0.08;
-    if (isStormWeather() && chosenType === 'MZ' && Math.random() < 0.55) {
+    if (isStormWeather() && !isExpresswayEvent && Math.random() < 0.80) {
         // Podczas burzy nie generujemy pożarów traw, pól ani lasów.
         // Większość zgłoszeń to MZ; rzadziej pożar budynku po możliwym uderzeniu pioruna.
         const stormFire = chosenType === 'P';
@@ -3676,12 +3676,16 @@ async function simulateIncomingCPR() {
         chosenTemplate = fallback;
         incidentClassification.subtype = fallback.subtype;
     }
+    if (!isExpresswayEvent && !isMonitoringEvent && !isStormWeather() && Math.random()<0.02) {
+        const special = [{type:'P',subtype:'P - Obiekty magazynowe',desc:'Widoczny rozwinięty pożar hali magazynowej, pracownicy opuszczają obiekt.'},{type:'MZ',subtype:'MZ - Poszukiwanie osób zaginionych',desc:'Policja prosi o wsparcie w poszukiwaniu osoby zaginionej w okolicy.'},{type:'MZ',subtype:'MZ - Wypadek',desc:'Zderzenie kilku pojazdów, zgłaszający informuje o wielu osobach wymagających pomocy.'}];
+        chosenTemplate=special[Math.floor(Math.random()*special.length)]; incidentClassification={type:chosenTemplate.type,subtype:chosenTemplate.subtype};
+    }
     const generatedDesc = stripWeatherFromCPRDescription(chosenTemplate.desc);
     const expresswayStreet = expresswayLocation
         ? `${expresswayLocation.road}, ${expresswayLocation.area}, kierunek ${expresswayLocation.direction}`
         : verifiedStreetAddress;
 
-    const finalCaller = generateRandomPolishCaller();
+    const finalCaller = Math.random()<0.05 ? (Math.random()<0.5 ? "Dyżurny Policji" : "Dyspozytor medyczny") : generateRandomPolishCaller();
 
     // Zapisujemy dane wraz z poprawnie wyliczonym najbliższym JRG
     currentCPRData = { 
@@ -4251,7 +4255,7 @@ async function openDispatchModal() {
             </div>
             ${u.vehicles.map(v => {
                 const pzrEv = getActivePzrForVehicle(v.id);
-                const inCombat = isVehicleInCombatAction(v.id);
+                const inCombat = isVehicleInCombatAction(v.id) || plannedOutings.some(p=>p.vehicleId===v.id&&['departed','returning'].includes(p.state)&&!(p.state==='departed'&&normalizeRadioText(p.city)===normalizeRadioText(targetCity)&&normalizeRadioText(p.street)===normalizeRadioText(targetStreet)));
                 const retState = getReturningVehicleState(v.id);
                 const isAssignedToThisEvent = selectedVehicles.some(sv => sv.id === v.id);
 
@@ -4306,6 +4310,9 @@ async function confirmDispatch() {
             for (const u of [...unitsPSP, ...unitsOSP]) {
                 const v = u.vehicles.find(veh => veh.id === vehId);
                 if (v && !isVehicleInCombatAction(v.id)) {
+                    const plan = plannedOutings.find(p=>p.vehicleId===v.id && p.state==='departed' && normalizeRadioText(p.city)===normalizeRadioText(targetCity) && normalizeRadioText(p.street)===normalizeRadioText(targetStreet));
+                    if(plan) { newSelection.push({...v,unitName:u.name,phase:plan.arrived?'ONSITE':'TRAVEL',prepTime:0,travelTime:Math.max(1,Math.ceil((plan.arriveGame-simClockSeconds)/12)),baseRouteSeconds:plan.routeTicks,returnTime:plan.routeTicks,returnRouteSeconds:plan.routeTicks,travelGeometry:plan.geometry,returnGeometry:[...plan.geometry].reverse(),plannedId:plan.id}); break; }
+                    if(plannedOutings.some(p=>p.vehicleId===v.id&&['departed','returning'].includes(p.state))) continue;
                     // Najpierw zawsze alarmujemy jednostkę i odliczamy czas przygotowania.
                     // Dopiero po jego zakończeniu AI losuje wyjazd albo odmowę.
                     const prepSec = generateDeparturePrepSeconds(u.name);
@@ -4411,7 +4418,8 @@ function allDispatchedUnitsArrived(ev) {
 
 function runSimulationTick() {
     advanceSimulationClock();
-    processVehicleRepairs();
+    processWeatherGame();
+    processPlannedOutings();
     let needsRender = false;
 
     events.forEach(ev => {
@@ -4487,7 +4495,7 @@ function runSimulationTick() {
                     }
                 }
                 else if (v.phase === 'TRAVEL') {
-                    if (checkVehicleFailure(ev,v)) { needsRender=true; return; }
+                    // Awarie wyłączone na życzenie gracza.
                     if (v.travelTime > 0) { v.travelTime--; needsRender = true; }
                     else {
                         v.phase = 'ONSITE';
@@ -4897,7 +4905,12 @@ ev.type = typeVal;
         // Pojazdy są grupowane po jednostce, więc dwa zastępy jednej OSP
         // alarmują się jednym selektem; późniejsze dodysponowanie kolejnego
         // nowego zastępu uruchomi selekt ponownie.
+        if(targetEventObj) {
+            const planned = plannedOutings.find(p=>selectedVehicles.some(v=>v.plannedId===p.id)&&p.state==='departed');
+            if(planned) { targetEventObj.plannedOuting=planned.kind; targetEventObj.lat=planned.lat; targetEventObj.lng=planned.lng; targetEventObj.remainingSeconds=Math.max(1,Math.ceil((planned.endGame-Math.max(simClockSeconds,planned.arriveGame))/12)); targetEventObj.firstArrived=planned.arrived; planned.state='linked'; }
+        }
         const newlyAddedOspVehicles = selectedVehicles.filter(vehicle =>
+            !vehicle.plannedId &&
             !previouslyAssignedVehicleIds.has(String(vehicle.id)) &&
             !vehicle.reassignedFromRoute && vehicle.pzrEventId == null &&
             isOspVehicleEntry(vehicle)
@@ -4952,7 +4965,7 @@ ev.type = typeVal;
         });
 
         stopCprFormatkaAlarm();
-        if (targetEventObj && !targetEventObj.highway) geocodeEventAddress(targetEventObj);
+        if (targetEventObj && !targetEventObj.highway && !targetEventObj.plannedOuting) geocodeEventAddress(targetEventObj);
         if (expresswayLocationForSave) pendingExpresswayEventLocation = null;
         renderUnits(); renderEvents(); saveSimulationState(); closeModal('modal-event');
         // Od razu odśwież marker zdarzenia ekspresowego. Jeśli mapa jest otwarta,
@@ -5064,9 +5077,13 @@ function incidentUpdate(ev,v,text,recipient=currentCountyCallsign) {
     rememberRadioSender(`event:${ev.id}`,v.id); updateRadioChatDynamic(ev.id); audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
 }
 function processIncidentDevelopment(ev) {
-    if(ev.type==='PZR'||ev.falseAlarmDetected||ev.monitoringAlarm||ev.recognitionPending||!ev.reconReport) return;
+    if(!ev.plannedOuting && ev.type==='P' && !ev.monitoringAlarm && !ev.firstArrived && /traw|las|pol|budyn|mieszkan/i.test(normalizeRadioText(ev.desc))) {
+        if(ev.preArrivalStart==null) ev.preArrivalStart=simClockSeconds;
+        if(!ev.preArrivalGrowth && simClockSeconds-ev.preArrivalStart>=600 && Math.random()<0.15) {ev.preArrivalGrowth=true;ev.remainingSeconds+=60;}
+    }
+    if (ev.plannedOuting||ev.type==='PZR'||ev.falseAlarmDetected||ev.monitoringAlarm||ev.recognitionPending||!ev.reconReport) return;
     const v=ev.vehicles.find(x=>x.id===ev.kdrVehicleId&&x.phase==='ONSITE'); if(!v)return;
-    if(!ev.developmentChecked){ev.developmentChecked=true;ev.developmentAt=Math.random()<.20?Date.now()+30000+Math.random()*60000:0;}
+    if(!ev.developmentChecked){ev.developmentChecked=true;ev.developmentAt=(ev.preArrivalGrowth||Math.random()<.20)?Date.now()+30000+Math.random()*60000:0;}
     if(!ev.developmentAt||Date.now()<ev.developmentAt)return;
     ev.developmentAt=0;
     const d=normalizeRadioText(ev.desc), fire=ev.type==='P';
@@ -5101,7 +5118,46 @@ function generateRelatedCPR(id){
     const variants=e.monitoringAlarm?['Pracownik obiektu informuje o słyszalnym alarmie pożarowym. Prosi o sprawdzenie.']:/traw|sciern|pole|las/.test(normalized)?['Osoba przejeżdżająca zauważyła dym unoszący się nad terenem zielonym. Widać miejscami płomienie.','Zgłaszający widzi zadymienie od strony pobliskich pól, nie potrafi określić powierzchni pożaru.']:/koliz|wypad|zderz/.test(normalized)?['Kierowca informuje o utrudnieniach w ruchu i pojazdach stojących na jezdni. Nie zna liczby poszkodowanych.'] : e.type==='P'?['Zgłaszający zauważył dym w okolicy. Nie potrafi dokładnie określić źródła.']:/drzew|konar/.test(normalized)?['Mieszkaniec informuje o przeszkodzie na drodze, prawdopodobnie uszkodzonym drzewie.']:['Zgłaszający zauważył zagrożenie w okolicy: '+original.replace(/^(zgłaszający|zgłaszająca)\s*/i,'').split('\n')[0]];
     const desc=variants[Math.floor(Math.random()*variants.length)];
     const street=e.monitoringAlarm?e.street:'Okolice '+e.street;
-    currentCPRData={id,city:e.city,street,type:e.type,subtype:e.subtype,desc,caller:generateRandomPolishCaller(),jrg:e.jrg,lat:e.lat,lng:e.lng};
+    const offset=e.monitoringAlarm?0:0.0005+Math.random()*0.001;
+    const angle=Math.random()*Math.PI*2;
+    currentCPRData={id,city:e.city,street,type:e.type,subtype:e.subtype,desc,caller:generateRandomPolishCaller(),jrg:e.jrg,lat:Number(e.lat)+offset*Math.cos(angle),lng:Number(e.lng)+offset*Math.sin(angle)/0.63};
     for(const [k,val] of Object.entries({id,city:e.city,street,caller:currentCPRData.caller,desc}))safeSetElementText('cpr-'+k,val);
     updateMapMarkers();return true;
+}
+
+function formatGameTime(seconds) { const n=Math.floor(seconds)%86400; return [Math.floor(n/3600),Math.floor(n/60)%60].map(x=>String(x).padStart(2,'0')).join(':'); }
+function stormZone(){const zones=['garbow','jastkow','lublin','niemce','wolka','glusk']; const e=activeWeatherEpisode; return zones[Math.min(zones.length-1,Math.max(0,Math.floor((simClockSeconds-e.startGame)/(Math.max(1,e.endGame-e.startGame)/zones.length))))];}
+function processWeatherGame(){const e=activeWeatherEpisode;if(!e||!e.startGame)return;if(simClockSeconds>=e.endGame){activeWeatherEpisode=null;currentWeather=getWeatherSnapshot(getSimulationClockParts().date);logToMainRadio('IMGW ➔ SKKM','Odwołanie ostrzeżenia – zjawisko ustąpiło.','#ffb347',false);scheduleAutomaticWeatherChange();scheduleNextAutoCPR(false);return;}if(simClockSeconds>=e.startGame&&!e.started){e.started=true;currentWeather={...currentWeather,condition:e.kind==='burza'?'burze':e.kind==='wiatr'?'silny wiatr':'ulewny deszcz',icon:e.icon};scheduleNextAutoCPR(false);}}
+async function createPlannedOuting(){
+ if(planningBusy)return; planningBusy=true; const county=currentCountyId;
+ try {
+ const exercise=Math.random()<0.65; const urban=!exercise&&Math.random()<0.45;
+ const pool=unitsOSP.filter(u=>u.vehicles.some(v=>v.status==='green'&&!isVehicleInCombatAction(v.id)) && (urban?(/KSRG/i.test(u.name)&&haversineKm(unitExactLocations[u.name]?.lat,unitExactLocations[u.name]?.lng,51.2465,22.5684)<15):/Moszenki|Piotrowice Wielkie|Niemce|Dys|Świdnik Duży|Chmiel|Wilczopole/i.test(u.name)) && unitExactLocations[u.name]);
+ if(!pool.length)return;
+ const u=pool[Math.floor(Math.random()*pool.length)], loc=unitExactLocations[u.name]; const v=u.vehicles.find(v=>v.status==='green'&&!isVehicleInCombatAction(v.id));
+ // Adresy remiz z profilu dla ćwiczeń; miejskie obiekty sportowe dla zabezpieczeń.
+ const venue=urban?{city:'Lublin',street:'ul. Stadionowa 1',name:'Arena Lublin'}:{city:loc.town,street:String(loc.address).split(',')[0].replace(new RegExp('^'+loc.town+'\\s+','i'),''),name:exercise?'teren przy remizie OSP':'plac przy remizie OSP'};
+ if(!venue.street||!/[0-9]/.test(venue.street))return;
+ const coords=urban?await resolveExactCoordinates(venue.street,venue.city):loc;
+ if(!coords||county!==currentCountyId||v.status!=='green'||isVehicleInCombatAction(v.id))return;
+ const route=urban?await getRoadRouting(loc.lat,loc.lng,coords.lat,coords.lng,true):{durationSec:2,coordinates:[[loc.lat,loc.lng],[coords.lat,coords.lng]]};
+ if(county!==currentCountyId||v.status!=='green'||isVehicleInCombatAction(v.id))return;
+ const duration=exercise?15+Math.floor(Math.random()*11):20+Math.floor(Math.random()*26);
+ const depart=simClockSeconds+(exercise?12:15*60), ticks=Math.max(2,Math.round(route.durationSec||2));
+ const plan={id:'plan-'+simClockSeconds,kind:exercise?'ćwiczenia':'zabezpieczenie imprezy',city:venue.city,street:venue.street,venue:venue.name,unit:u.name,vehicleId:v.id,lat:coords.lat,lng:coords.lng,departGame:depart,arriveGame:depart+ticks*12,endGame:depart+ticks*12+duration*60,routeTicks:ticks,geometry:route.coordinates||[[loc.lat,loc.lng],[coords.lat,coords.lng]],state:'scheduled'};
+ plannedOutings.push(plan);
+ if(!exercise)logToMainRadio('INFORMACJA SŁUŻBOWA SKKM',`${plan.kind}: ${venue.name}, ${venue.city}, ${venue.street}. Jednostka: ${u.name}, ${v.id}. Wyjazd ${formatGameTime(depart)}, zakończenie około ${formatGameTime(plan.endGame)}.`, '#ffb347',false);
+ } finally {planningBusy=false;}
+}
+function processPlannedOutings(){
+ if(currentCountyId!=='lubelski')return;
+ if(!nextPlannedGame)nextPlannedGame=simClockSeconds+45*60;
+ const hour=getSimulationClockParts().hour;
+ if(simClockSeconds>=nextPlannedGame&&hour>=8&&hour<20&&!plannedOutings.some(p=>['scheduled','departed'].includes(p.state))){nextPlannedGame=simClockSeconds+(120+Math.random()*180)*60;createPlannedOuting().catch(console.warn);}
+ for(const p of plannedOutings){const v=unitsOSP.flatMap(u=>u.vehicles).find(v=>v.id===p.vehicleId);if(!v)continue;
+ if(p.state==='scheduled'&&simClockSeconds>=p.departGame){if(v.status!=='green'||isVehicleInCombatAction(v.id)){p.state='cancelled';logToMainRadio('SKKM','Planowany wyjazd odwołany – zastęp niedostępny.','#ffb347',false);continue;}p.state='departed';v.status='orange';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`Zgłaszam wyjazd na ${p.kind}, ${p.city}, ${p.street}, ${p.venue}, obsada ${v.obsada||6}.`,'#ffcc00');renderUnits();}
+ if(p.state==='departed'&&!p.arrived&&simClockSeconds>=p.arriveGame){p.arrived=true;v.status='red';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,'Na miejscu planowanego wyjazdu, rozpoczynamy '+p.kind+'.','#ffcc00');renderUnits();}
+ if(p.state==='departed'&&simClockSeconds>=p.endGame){p.state='returning';v.status='orange';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,'Zakończyliśmy planowany wyjazd, wracamy do jednostki.','#ffcc00');renderUnits();}
+ if(p.state==='returning'&&simClockSeconds>=p.endGame+p.routeTicks*12){p.state='done';if(!isVehicleInCombatAction(v.id))v.status='green';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,'Powrót do jednostki, gotowość.','#7CFC00');renderUnits();}
+ }
 }
