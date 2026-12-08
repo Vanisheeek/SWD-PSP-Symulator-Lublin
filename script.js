@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.9.4 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.9.5 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -8,6 +8,7 @@ const audioSelektWybrane = new Audio('selektospwybrane.wav'); // wybrane jednost
 const audioCpr = new Audio('nowe zdarzenie odbierz.mp3');
 audioCpr.loop = true;
 const audioEremiza = new Audio('eremiza-alarm.mp3');
+audioEremiza.volume = 0.5;
 function playEremizaAlarm(){ audioEremiza.currentTime=0; audioEremiza.play().catch(()=>{}); }
 const audioMotorola = new Audio('motorola.ogg');
 
@@ -564,9 +565,9 @@ function generateDeparturePrepSeconds(unitName) {
     if (isPSP) {
         return Math.floor(Math.random() * (10 - 5 + 1)) + 5; // JRG/PSP: 5-10s
     } else if (isKSRG) {
-        return Math.floor(Math.random() * (60 - 30 + 1)) + 30; // OSP KSRG: 30-60s
+        return 50 + Math.floor(Math.random()*36); // OSP KSRG: 30-60s
     } else {
-        return Math.floor(Math.random() * (90 - 30 + 1)) + 30; // OSP zwykłe: 30-90s
+        return 70 + Math.floor(Math.random()*31); // OSP zwykłe: 30-90s
     }
 }
 
@@ -1588,6 +1589,8 @@ function importShiftStateFromFile() {
 function resetShiftState() {
     if (!confirm("Czy na pewno chcesz zresetować obecną służbę w wybranym rejonie?")) return;
     localStorage.removeItem(getStorageKeyForCounty(currentCountyId));
+    eremizaRecords.length=0; eremizaSelected=null; persistEremiza(); ospAlarmSelections.clear(); ospDispatchQuestions.clear();
+    if(document.getElementById('modal-eremiza-history')?.style.display==='flex') renderEremizaHistory();
     applyCountyProfile(currentCountyId);
     const sisBody = document.getElementById('details-sis-body');
     if (sisBody) sisBody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #888;">Brak wybranego zdarzenia</td></tr>';
@@ -1804,7 +1807,7 @@ function ospDispatchSay(q,msg) {
     rememberRadioSender('main',q.v.id); openMainRadio();
 }
 function askOspDispatch(ev,v) {
-    const unit=unitsOSP.find(u=>u.name===v.unitName); if(!unit||ospDispatchQuestions.has(unit.name))return;
+    const unit=unitsOSP.find(u=>u.name===v.unitName); if(!unit||v.eremizaInformed||ospDispatchQuestions.has(unit.name))return;
     const q={ev,v,unit,stage:Math.random()<0.5?'call':'address',next:0,offer:null};
     ospDispatchQuestions.set(unit.name,q); repeatOspDispatch(q);
 }
@@ -4433,7 +4436,7 @@ async function openDispatchModal() {
         const isClosest = targetCity !== '' && closestAvailableByType[isPSP ? 'PSP' : 'OSP'] === u.name;
         const closestLabel = isClosest ? (isPSP ? '⭐ NAJBLIŻSZA JRG' : '⭐ NAJBLIŻSZA OSP') : '';
         const isKSRG = cleanUnitName.toUpperCase().includes("KSRG");
-        const prepRange = isPSP ? "Wyjazd: 5-10s" : (isKSRG ? "Wyjazd: 30-60s" : "Wyjazd: 30-90s");
+        const prepRange = isPSP ? "Wyjazd: 5-10s" : (isKSRG ? "Wyjazd: 50-85s" : "Wyjazd: 70-100s");
         const groupDiv = document.createElement('div');
         groupDiv.className = 'dispatch-unit-group';
 
@@ -4654,7 +4657,7 @@ function allDispatchedUnitsArrived(ev) {
     const assigned = ev && Array.isArray(ev.vehicles) ? ev.vehicles.filter(v => v.detachedReturn !== true && v.phase !== 'DONE' && !v.refusalReason) : [];
     // Gdy wszystkie OSP odmówiły i zostały zdjęte z karty, zdarzenie nie może wisieć bez końca.
     if (ev.needsReplacement && !assigned.length) return false;
-    return assigned.length === 0 || assigned.every(v => v.phase === 'ONSITE');
+    return assigned.length > 0 && assigned.every(v => v.phase === 'ONSITE');
 }
 
 function runSimulationTick() {
@@ -4700,10 +4703,10 @@ function runSimulationTick() {
                 if (v.phase === 'PREP') {
                     const question=ospDispatchQuestions.get(v.unitName);
                     if(question && question.v===v && Date.now()>=question.next) repeatOspDispatch(question);
-                    if(v.ospDepartureAt) v.prepTime=Math.max(0,Math.ceil((v.ospDepartureAt-Date.now())/1000));
+                    if(v.ospDepartureAt) delete v.ospDepartureAt;
                     if (v.prepTime > 0) {
-                        if(!v.ospDepartureAt) v.prepTime--; needsRender = true;
-                        if (v.alarmQuestionAt != null && v.prepTime <= v.alarmQuestionAt) {
+                        v.prepTime--; needsRender = true;
+                        if (!v.eremizaInformed && v.alarmQuestionAt != null && v.prepTime <= v.alarmQuestionAt) {
                             delete v.alarmQuestionAt;
                             askOspDispatch(ev,v);
                         }
@@ -4847,6 +4850,8 @@ function renderEvents() {
         if (ev.status === 'FINISHED') {
             const anyReturning = ev.vehicles.some(v => v.phase === 'RETURN' && v.returnTime > 0);
             timeDisplay = anyReturning ? "Powrót SiS..." : "0:00 min (Zakończono)";
+        } else if (!ev.vehicles.some(v=>!v.detachedReturn && !['DONE','RETURN'].includes(v.phase))) {
+            timeDisplay = 'Oczekiwanie na dysponowanie SiS...';
         } else if (ev.type === 'PZR') {
             timeDisplay = !ev.firstArrived ? "Dojazd na PZR..." : "Zabezpieczenie rejonu (Aktywne)";
         } else if (ev.recognitionPending) {
@@ -5168,12 +5173,12 @@ ev.type = typeVal;
             !vehicle.reassignedFromRoute && vehicle.pzrEventId == null &&
             isOspVehicleEntry(vehicle)
         );
-        if (alarmMode === "digitex") playOspAlarmRepeated(newlyAddedOspVehicles);
+        
         if (targetEventObj) {
-            for(const v of newlyAddedOspVehicles) if(v.phase==='PREP'){v.prepTime=70+Math.floor(Math.random()*31);v.ospDepartureAt=Date.now()+v.prepTime*1000;}
+            for(const v of newlyAddedOspVehicles) if(v.phase==='PREP'){v.prepTime=generateDeparturePrepSeconds(v.unitName);delete v.ospDepartureAt;v.eremizaInformed=alarmMode==='eremiza';}
             const askedUnits = new Set();
             for (const v of newlyAddedOspVehicles) {
-                if (askedUnits.has(v.unitName) || v.phase !== 'PREP') continue;
+                if (askedUnits.has(v.unitName) || v.phase !== 'PREP' || v.eremizaInformed) continue;
                 askedUnits.add(v.unitName);
                 v.alarmQuestionAt = Math.ceil(v.prepTime/2);
             }
@@ -5219,7 +5224,7 @@ ev.type = typeVal;
         if (!alarmMode && !activeEditingId) stopCprFormatkaAlarm();
         if (targetEventObj && !targetEventObj.highway && !targetEventObj.plannedOuting) geocodeEventAddress(targetEventObj);
         if (expresswayLocationForSave) pendingExpresswayEventLocation = null;
-        renderUnits(); renderEvents(); saveSimulationState(); if (!alarmMode && targetEventObj) openEditEventModal(targetEventObj.id);
+        renderUnits(); renderEvents(); saveSimulationState(); if (!alarmMode) closeModal('modal-event');
         // Od razu odśwież marker zdarzenia ekspresowego. Jeśli mapa jest otwarta,
         // przesuń widok dokładnie na współrzędne zgłoszenia.
         if (targetEventObj && targetEventObj.highway) {
@@ -5461,7 +5466,7 @@ function renderOspAlarm(){
 
  const assigned=new Set(ev.vehicles.filter(v=>v.phase!=='DONE'&&!v.detachedReturn).map(v=>String(v.id)));
  const units=unitsOSP.map(u=>({u,p:getUnitProximity(u.name,ev.city,ev.lat,ev.lng)})).sort((a,b)=>a.p.sec-b.p.sec);
- for(const {u,p} of units){const group=document.createElement('div');group.className='dispatch-unit-group';group.dataset.search=normalizeRadioText(u.name+' '+u.vehicles.map(v=>v.id+' '+v.name).join(' '));const h=document.createElement('div');h.className='dispatch-unit-header';h.textContent=u.name+' — '+p.km;group.append(h);for(const v of u.vehicles){const label=document.createElement('label');label.className='dispatch-vehicle-item';const cb=document.createElement('input');cb.type='checkbox';cb.value=v.id;cb.dataset.unit=u.name;cb.disabled=(assigned.has(String(v.id))?ospAlarmMode!=='eremiza':isVehicleInCombatAction(v.id));cb.checked=alarmSelection().has(String(v.id))&&!cb.disabled;cb.onchange=()=>{if(cb.checked)alarmSelection().add(String(v.id));else alarmSelection().delete(String(v.id));};label.append(cb,document.createTextNode(v.id+' – '+v.name+(assigned.has(String(v.id))?' (zadysponowany)':cb.disabled?' (w akcji)':'')));group.append(label);}list.append(group);}
+ for(const {u,p} of units){const group=document.createElement('div');group.className='dispatch-unit-group';group.dataset.search=normalizeRadioText(u.name+' '+u.vehicles.map(v=>v.id+' '+v.name).join(' '));const h=document.createElement('div');h.className='dispatch-unit-header';h.textContent=u.name+' — '+p.km;group.append(h);for(const v of u.vehicles){const label=document.createElement('label');label.className='dispatch-vehicle-item';const cb=document.createElement('input');cb.type='checkbox';cb.value=v.id;cb.dataset.unit=u.name;const linked=ev.vehicles.find(x=>String(x.id)===String(v.id)&&x.phase!=='DONE'&&!x.detachedReturn);cb.disabled=linked?(ospAlarmMode==='digitex'?!!linked.digitexSent:!!linked.eremizaInformed):isVehicleInCombatAction(v.id);cb.checked=alarmSelection().has(String(v.id))&&!cb.disabled;cb.onchange=()=>{if(cb.checked)alarmSelection().add(String(v.id));else alarmSelection().delete(String(v.id));};label.append(cb,document.createTextNode(v.id+' – '+v.name+(assigned.has(String(v.id))?' (zadysponowany)':cb.disabled?' (w akcji)':'')));group.append(label);}list.append(group);}
  filterOspAlarm();
 }
 function filterOspAlarm(){const q=normalizeRadioText(document.getElementById('osp-alarm-search').value);for(const g of document.querySelectorAll('#osp-alarm-list .dispatch-unit-group'))g.hidden=!g.dataset.search.includes(q);}
@@ -5470,7 +5475,7 @@ async function sendOspAlarm(){
  const chosen=[...document.querySelectorAll('#osp-alarm-list input:checked:not(:disabled)')];if(!chosen.length){alert('Wybierz zastępy OSP.');return;}
  if(ospAlarmMode==='eremiza'&&new Set(chosen.map(c=>c.dataset.unit)).size!==chosen.length){alert('Wybierz jeden zastęp z każdej OSP.');return;}
  ospAlarmBusy=true;const btn=document.getElementById('osp-alarm-send');btn.disabled=true;
- try{const form=readEremizaForm(document.getElementById('osp-alarm-details'));const wasOpen=document.getElementById('modal-event').style.display==='flex';openEditEventModal(ev.id);if(!wasOpen)closeModal('modal-event');const existing=selectedVehicles.map(v=>({value:v.id,dataset:{unit:v.unitName}}));await confirmDispatch([...existing,...chosen.filter(c=>!existing.some(x=>x.value===c.value))]);await saveEvent(ospAlarmMode);if(ospAlarmMode==='eremiza'){let sent=false;for(const c of chosen){if(ev.vehicles.some(v=>String(v.id)===String(c.value))) {sent=recordEremiza(ev,c.dataset.unit,c.value,form)||sent;alarmSelection().delete(String(c.value));}}if(sent)playEremizaAlarm();}renderOspAlarm();}catch(e){console.error(e);alert('Nie udało się zakończyć alarmowania. Sprawdź kartę zdarzenia.');}finally{ospAlarmBusy=false;btn.disabled=false;}
+ try{const form=readEremizaForm(document.getElementById('osp-alarm-details'));const wasOpen=document.getElementById('modal-event').style.display==='flex';openEditEventModal(ev.id);if(!wasOpen)closeModal('modal-event');const existing=selectedVehicles.map(v=>({value:v.id,dataset:{unit:v.unitName}}));await confirmDispatch([...existing,...chosen.filter(c=>!existing.some(x=>x.value===c.value))]);await saveEvent(ospAlarmMode);if(ospAlarmMode==='digitex'){const batch=[];for(const c of chosen){const v=ev.vehicles.find(x=>String(x.id)===String(c.value)&&x.phase!=='DONE'&&!x.detachedReturn);if(v&&!v.digitexSent){v.digitexSent=true;batch.push(v);}}if(batch.length)playOspAlarmRepeated(batch);}if(ospAlarmMode==='eremiza'){let sent=false;for(const c of chosen){if(ev.vehicles.some(v=>String(v.id)===String(c.value))) {for(const v of ev.vehicles.filter(x=>x.unitName===c.dataset.unit&&!x.detachedReturn&&x.phase!=='DONE')){v.eremizaInformed=true;delete v.alarmQuestionAt;}const q=ospDispatchQuestions.get(c.dataset.unit);if(q&&q.ev===ev&&q.stage!=='offer')ospDispatchQuestions.delete(c.dataset.unit);sent=recordEremiza(ev,c.dataset.unit,c.value,form)||sent;}}if(sent)playEremizaAlarm();}saveSimulationState();renderOspAlarm();}catch(e){console.error(e);alert('Nie udało się zakończyć alarmowania. Sprawdź kartę zdarzenia.');}finally{ospAlarmBusy=false;btn.disabled=false;}
 }
 
 // Lokalny rejestr symulowanych alarmów e-Remiza.
