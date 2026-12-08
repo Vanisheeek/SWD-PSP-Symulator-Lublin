@@ -7,6 +7,8 @@ const audioSelektKSRG = new Audio('selektksrg.wav'); // OSP KSRG
 const audioSelektWybrane = new Audio('selektospwybrane.wav'); // wybrane jednostki OSP
 const audioCpr = new Audio('nowe zdarzenie odbierz.mp3');
 audioCpr.loop = true;
+const audioEremiza = new Audio('eremiza-alarm.mp3');
+function playEremizaAlarm(){ audioEremiza.currentTime=0; audioEremiza.play().catch(()=>{}); }
 const audioMotorola = new Audio('motorola.ogg');
 
 function startCprFormatkaAlarm() {
@@ -4680,6 +4682,7 @@ function runSimulationTick() {
                     if (v.returnTime > 0) { v.returnTime--; needsRender = true; }
                     else {
                         v.phase = 'DONE';
+                        stampEremiza(ev,v,'returnTime');
                         const activePzr = getActivePzrForVehicle(v.id);
                         [...unitsPSP, ...unitsOSP].forEach(u => {
                             const veh = u.vehicles.find(vObj => vObj.id === v.id);
@@ -4742,6 +4745,7 @@ function runSimulationTick() {
                     if (v.travelTime > 0) { v.travelTime--; needsRender = true; }
                     else {
                         v.phase = 'ONSITE';
+                        stampEremiza(ev,v,'arrival');
                         updateIncidentCommand(ev, v);
                         [...unitsPSP, ...unitsOSP].forEach(u => {
                             const veh = u.vehicles.find(vObj => vObj.id === v.id);
@@ -4791,6 +4795,7 @@ function runSimulationTick() {
                     if (v.returnTime > 0) { v.returnTime--; needsRender = true; }
                     else {
                         v.phase = 'DONE';
+                        stampEremiza(ev,v,'returnTime');
                         const activePzr = (ev.type !== 'PZR') ? getActivePzrForVehicle(v.id) : null;
 
                         [...unitsPSP, ...unitsOSP].forEach(u => {
@@ -5211,10 +5216,10 @@ ev.type = typeVal;
             });
         });
 
-        stopCprFormatkaAlarm();
+        if (!alarmMode && !activeEditingId) stopCprFormatkaAlarm();
         if (targetEventObj && !targetEventObj.highway && !targetEventObj.plannedOuting) geocodeEventAddress(targetEventObj);
         if (expresswayLocationForSave) pendingExpresswayEventLocation = null;
-        renderUnits(); renderEvents(); saveSimulationState(); closeModal('modal-event');
+        renderUnits(); renderEvents(); saveSimulationState(); if (!alarmMode && targetEventObj) openEditEventModal(targetEventObj.id);
         // Od razu odśwież marker zdarzenia ekspresowego. Jeśli mapa jest otwarta,
         // przesuń widok dokładnie na współrzędne zgłoszenia.
         if (targetEventObj && targetEventObj.highway) {
@@ -5243,6 +5248,7 @@ function triggerEventFinishAndReturn(ev) {
 
         if (sv.phase === 'ONSITE' || sv.phase === 'TRAVEL') {
             sv.phase = 'RETURN';
+            stampEremiza(ev,sv,'finish');
             sv.returnTime = sv.returnRouteSeconds || sv.baseRouteSeconds || getUnitProximity(sv.unitName, ev.city).sec;
             const approxMin = Math.max(1, Math.round(sv.returnTime / 60));
 
@@ -5426,6 +5432,8 @@ function processPlannedOutings(){
 
 // Oddzielne okno symulowanego alarmowania OSP.
 let ospAlarmMode='digitex', ospAlarmBusy=false;
+const ospAlarmSelections=new Map();
+function alarmSelection(){const key=String(ospAlarmEvent()?.id);if(!ospAlarmSelections.has(key))ospAlarmSelections.set(key,new Set());return ospAlarmSelections.get(key);}
 function openOspAlarm(){
  if(ospAlarmBusy)return;
  const active=events.filter(e=>e.status==='ACTIVE');
@@ -5448,10 +5456,12 @@ function switchOspAlarm(mode){
 function renderOspAlarm(){
  const ev=ospAlarmEvent(), list=document.getElementById('osp-alarm-list');list.replaceChildren();if(!ev)return;
  const details=document.getElementById('osp-alarm-details');details.replaceChildren();
- for(const [key,val] of [['Numer zdarzenia',ev.id],['Data / godzina',ev.time],['Miejscowość',ev.city],['Ulica / numer',ev.street],['Gmina / rejon',ev.region],['JRG',ev.jrg],['Współrzędne',[ev.lat,ev.lng].filter(x=>x!=null).join(', ')],['Rodzaj',ev.type],['Podrodzaj',ev.subtype],['Opis',ev.desc]]){const row=document.createElement('label');row.style.cssText='display:grid;grid-template-columns:145px 1fr;gap:8px;margin:5px';row.append(key);const field=document.createElement(key==='Opis'?'textarea':'input');field.value=val??'';field.readOnly=true;row.append(field);details.append(row);}
+ const data={event:ev.id,time:ev.time,city:ev.city,street:ev.street,region:ev.region,lat:ev.lat,lng:ev.lng,type:ev.type,subtype:ev.subtype,desc:ev.desc};
+ buildEremizaForm(details,data);
+
  const assigned=new Set(ev.vehicles.filter(v=>v.phase!=='DONE'&&!v.detachedReturn).map(v=>String(v.id)));
  const units=unitsOSP.map(u=>({u,p:getUnitProximity(u.name,ev.city,ev.lat,ev.lng)})).sort((a,b)=>a.p.sec-b.p.sec);
- for(const {u,p} of units){const group=document.createElement('div');group.className='dispatch-unit-group';group.dataset.search=normalizeRadioText(u.name+' '+u.vehicles.map(v=>v.id+' '+v.name).join(' '));const h=document.createElement('div');h.className='dispatch-unit-header';h.textContent=u.name+' — '+p.km;group.append(h);for(const v of u.vehicles){const label=document.createElement('label');label.className='dispatch-vehicle-item';const cb=document.createElement('input');cb.type='checkbox';cb.value=v.id;cb.dataset.unit=u.name;cb.disabled=(assigned.has(String(v.id))?ospAlarmMode!=='eremiza':isVehicleInCombatAction(v.id));label.append(cb,document.createTextNode(v.id+' – '+v.name+(assigned.has(String(v.id))?' (zadysponowany)':cb.disabled?' (w akcji)':'')));group.append(label);}list.append(group);}
+ for(const {u,p} of units){const group=document.createElement('div');group.className='dispatch-unit-group';group.dataset.search=normalizeRadioText(u.name+' '+u.vehicles.map(v=>v.id+' '+v.name).join(' '));const h=document.createElement('div');h.className='dispatch-unit-header';h.textContent=u.name+' — '+p.km;group.append(h);for(const v of u.vehicles){const label=document.createElement('label');label.className='dispatch-vehicle-item';const cb=document.createElement('input');cb.type='checkbox';cb.value=v.id;cb.dataset.unit=u.name;cb.disabled=(assigned.has(String(v.id))?ospAlarmMode!=='eremiza':isVehicleInCombatAction(v.id));cb.checked=alarmSelection().has(String(v.id))&&!cb.disabled;cb.onchange=()=>{if(cb.checked)alarmSelection().add(String(v.id));else alarmSelection().delete(String(v.id));};label.append(cb,document.createTextNode(v.id+' – '+v.name+(assigned.has(String(v.id))?' (zadysponowany)':cb.disabled?' (w akcji)':'')));group.append(label);}list.append(group);}
  filterOspAlarm();
 }
 function filterOspAlarm(){const q=normalizeRadioText(document.getElementById('osp-alarm-search').value);for(const g of document.querySelectorAll('#osp-alarm-list .dispatch-unit-group'))g.hidden=!g.dataset.search.includes(q);}
@@ -5460,17 +5470,23 @@ async function sendOspAlarm(){
  const chosen=[...document.querySelectorAll('#osp-alarm-list input:checked:not(:disabled)')];if(!chosen.length){alert('Wybierz zastępy OSP.');return;}
  if(ospAlarmMode==='eremiza'&&new Set(chosen.map(c=>c.dataset.unit)).size!==chosen.length){alert('Wybierz jeden zastęp z każdej OSP.');return;}
  ospAlarmBusy=true;const btn=document.getElementById('osp-alarm-send');btn.disabled=true;
- try{openEditEventModal(ev.id);closeModal('modal-event');const existing=selectedVehicles.map(v=>({value:v.id,dataset:{unit:v.unitName}}));await confirmDispatch([...existing,...chosen.filter(c=>!existing.some(x=>x.value===c.value))]);await saveEvent(ospAlarmMode);if(ospAlarmMode==='eremiza') for(const c of chosen) recordEremiza(ev,c.dataset.unit,c.value);renderOspAlarm();closeModal('modal-osp-alarm');}catch(e){console.error(e);alert('Nie udało się zakończyć alarmowania. Sprawdź kartę zdarzenia.');}finally{ospAlarmBusy=false;btn.disabled=false;}
+ try{const form=readEremizaForm(document.getElementById('osp-alarm-details'));const wasOpen=document.getElementById('modal-event').style.display==='flex';openEditEventModal(ev.id);if(!wasOpen)closeModal('modal-event');const existing=selectedVehicles.map(v=>({value:v.id,dataset:{unit:v.unitName}}));await confirmDispatch([...existing,...chosen.filter(c=>!existing.some(x=>x.value===c.value))]);await saveEvent(ospAlarmMode);if(ospAlarmMode==='eremiza'){let sent=false;for(const c of chosen){if(ev.vehicles.some(v=>String(v.id)===String(c.value))) {sent=recordEremiza(ev,c.dataset.unit,c.value,form)||sent;alarmSelection().delete(String(c.value));}}if(sent)playEremizaAlarm();}renderOspAlarm();}catch(e){console.error(e);alert('Nie udało się zakończyć alarmowania. Sprawdź kartę zdarzenia.');}finally{ospAlarmBusy=false;btn.disabled=false;}
 }
 
 // Lokalny rejestr symulowanych alarmów e-Remiza.
 let eremizaRecords=[];try{eremizaRecords=JSON.parse(localStorage.getItem('swd-eremiza-history')||'[]');}catch(e){}
 function persistEremiza(){try{localStorage.setItem('swd-eremiza-history',JSON.stringify(eremizaRecords));}catch(e){console.warn(e);}}
-function recordEremiza(ev,unit,id){
+function recordEremiza(ev,unit,id,form={}){
  if(eremizaRecords.some(r=>r.event===ev.id&&r.unit===unit&&r.vehicle===id))return;
- const v=ev.vehicles.find(x=>x.id===id);const r={key:Date.now()+'-'+id,event:ev.id,unit,vehicle:id,time:formatGameTime(simClockSeconds),date:new Date().toLocaleDateString('pl-PL'),address:[ev.city,ev.street].filter(Boolean).join(', '),type:ev.type,subtype:ev.subtype,desc:ev.desc,alarm:15+Math.floor(Math.random()*16),status:'Alarmowanie w toku'};eremizaRecords.unshift(r);if(v&&v.phase!=='PREP') finishEremiza(ev,v,v.phase!=='DONE');persistEremiza();
+ const v=ev.vehicles.find(x=>x.id===id);const r={key:Date.now()+'-'+id,event:ev.id,unit,vehicle:id,time:eremizaTime(),date:getSimulationClockParts().date.toLocaleDateString('pl-PL'),address:[ev.city,ev.street].filter(Boolean).join(', '),type:ev.type,subtype:ev.subtype,desc:ev.desc,alarm:eremizaRoster(unit),status:'Alarmowanie w toku',...form,city:ev.city,street:ev.street,region:ev.region,lat:ev.lat,lng:ev.lng};eremizaRecords.push(r);if(v&&v.phase!=='PREP') finishEremiza(ev,v,v.phase!=='DONE');persistEremiza();return true;
 }
-function finishEremiza(ev,v,ok){for(const r of eremizaRecords.filter(r=>r.event===ev.id&&r.vehicle===v.id&&r.status==='Alarmowanie w toku')){const crew=Math.min(r.alarm,Math.max(0,Number(v.obsada)||0));const refused=Math.floor(Math.random()*Math.min(5,r.alarm-crew+1));Object.assign(r,{status:ok?'Wyjazd':'Brak wyjazdu',confirmed:crew,refused,drivers:crew&& !/brak kierowcy/i.test(v.refusalReason||'')?1:0,kpp:Math.min(crew,Math.floor(Math.random()*3)),pending:r.alarm-crew-refused,reason:v.refusalReason||''});}persistEremiza();if(document.getElementById('modal-eremiza-history')?.style.display==='flex')renderEremizaHistory();}
+function finishEremiza(ev,v,ok){for(const r of eremizaRecords.filter(r=>r.event===ev.id&&r.vehicle===v.id&&r.status==='Alarmowanie w toku')){const crew=Math.min(r.alarm,Math.max(0,Number(v.obsada)||0));const refused=Math.floor(Math.random()*Math.min(5,r.alarm-crew+1));Object.assign(r,{status:ok?'Wyjazd':'Brak wyjazdu',departure:ok?eremizaTime():null,confirmed:crew,refused,drivers:crew&& !/brak kierowcy/i.test(v.refusalReason||'')?1:0,kpp:Math.min(crew,Math.floor(Math.random()*3)),pending:r.alarm-crew-refused,reason:v.refusalReason||''});}persistEremiza();if(document.getElementById('modal-eremiza-history')?.style.display==='flex')renderEremizaHistory();}
 let eremizaSelected=null;
-function openEremizaHistory(){const el=document.getElementById('modal-eremiza-history');el.style.display='flex';const sel=document.getElementById('eremiza-unit');const old=sel.value;sel.replaceChildren(...unitsOSP.map(u=>new Option(u.name,u.name)));if([...sel.options].some(o=>o.value===old))sel.value=old;renderEremizaHistory();}
-function renderEremizaHistory(){const unit=document.getElementById('eremiza-unit').value,list=document.getElementById('eremiza-history-list'),detail=document.getElementById('eremiza-history-detail');list.replaceChildren();detail.replaceChildren();const records=eremizaRecords.filter(r=>r.unit===unit);for(const r of records){const b=document.createElement('button');b.className='btn-win';b.style.cssText='display:block;width:100%;margin-bottom:5px;text-align:left';b.textContent=r.date+' '+r.time+' | '+r.address+' | '+r.status;b.onclick=()=>{eremizaSelected=r.key;renderEremizaHistory();};list.append(b);}const r=records.find(x=>x.key===eremizaSelected)||records[0];if(!r){detail.textContent='Brak alarmów tej jednostki.';return;}eremizaSelected=r.key;for(const [k,v] of [['Jednostka',r.unit],['Zastęp',r.vehicle],['Zdarzenie',r.event],['Adres',r.address],['Rodzaj',r.type],['Podrodzaj',r.subtype],['Status',r.status],...(r.confirmed==null?[]:[['Alarmowani',r.alarm],['Potwierdzili',r.confirmed],['Odmówili',r.refused],['Kierowcy',r.drivers],['KPP',r.kpp],['Bez odpowiedzi',r.pending],['Powód',r.reason]])]){const d=document.createElement('p');d.textContent=k+': '+(v??'');detail.append(d);}const label=document.createElement('label');label.textContent='Opis alarmu';const t=document.createElement('textarea');t.style.cssText='display:block;width:95%;height:90px';t.value=r.desc||'';const b=document.createElement('button');b.className='btn-win';b.textContent='Zapisz opis';b.onclick=()=>{r.desc=t.value;persistEremiza();};detail.append(label,t,b);}
+function eremizaTime(){const t=getSimulationClockParts();return [t.hour,t.minute,t.second].map(x=>String(x).padStart(2,'0')).join(':');}
+function eremizaRoster(unit){const key='swd-eremiza-roster:'+unit;const min=/KSRG/i.test(unit)?22:15,max=/KSRG/i.test(unit)?30:24;let n=Number(localStorage.getItem(key));if(n<min||n>max){n=min+Math.floor(Math.random()*(max-min+1));localStorage.setItem(key,String(n));}return n;}
+function stampEremiza(ev,v,key){for(const r of eremizaRecords)if(r.event===ev.id&&String(r.vehicle)===String(v.id)&&!r[key])r[key]=eremizaTime();persistEremiza();}
+function buildEremizaForm(root,r){root.replaceChildren();root.classList.add('er-form');function section(name){const f=document.createElement('fieldset'),l=document.createElement('legend');l.textContent=name;f.append(l);root.append(f);return f;}function field(f,label,key,value,editable=false,tag='input'){const l=document.createElement('label'),x=document.createElement(tag);l.textContent=label;x.dataset.field=key;x.value=value??'';if(tag!=='select')x.readOnly=!editable;l.append(x);f.append(l);return x;}
+let f=section('Czas (data / godzina)');field(f,'Alarmowanie','time',r.time);field(f,'Wyjazd','departure',r.departure);field(f,'Przybycie','arrival',r.arrival);field(f,'Zakończenie','finish',r.finish);field(f,'Powrót','returnTime',r.returnTime);f=section('Lokalizacja');field(f,'Gmina / rejon','region',r.region);field(f,'Miejscowość','city',r.city||r.address);field(f,'Ulica / numer','street',r.street);field(f,'Szerokość','lat',r.lat);field(f,'Długość','lng',r.lng);f=section('Rodzaj zdarzenia');const type=field(f,'Rodzaj','type','',true,'select'),sub=field(f,'Podrodzaj','subtype','',true,'select');for(const k of Object.keys(subtypesData).filter(k=>k!=='AF'))type.add(new Option(k,k));type.value=r.type==='AF'?'P':r.type||'P';function fill(){sub.replaceChildren(...(subtypesData[type.value]||[]).map(x=>new Option(x,x)));}type.onchange=fill;fill();if([...sub.options].some(o=>o.value===r.subtype))sub.value=r.subtype;f=section('Informacje dodatkowe');field(f,'Numer zdarzenia','event',r.event);field(f,'Opis','desc',r.desc,true,'textarea');}
+function readEremizaForm(root){const out={};for(const k of ['type','subtype','desc']){const el=root.querySelector('[data-field="'+k+'"]');if(el)out[k]=el.value;}return out;}
+function openEremizaHistory(){document.getElementById('modal-eremiza-history').style.display='flex';const sel=document.getElementById('eremiza-unit');sel.replaceChildren(new Option('Wszystkie jednostki',''),...unitsOSP.map(u=>new Option(u.name,u.name)));renderEremizaHistory();}
+function renderEremizaHistory(){const unit=document.getElementById('eremiza-unit').value,list=document.getElementById('eremiza-history-list'),detail=document.getElementById('eremiza-history-detail');list.replaceChildren();detail.replaceChildren();const records=eremizaRecords.filter(r=>!unit||r.unit===unit);for(const r of records){const b=document.createElement('button');b.className='btn-win';b.style.cssText='display:block;width:100%;margin-bottom:5px;text-align:left';b.textContent=r.unit+' | '+r.time+' | '+r.status;b.onclick=()=>{eremizaSelected=r.key;renderEremizaHistory();};list.append(b);}const r=records.find(x=>x.key===eremizaSelected)||records[0];if(!r){detail.textContent='Brak alarmów.';return;}eremizaSelected=r.key;const h=document.createElement('h3');h.textContent=r.unit+' – '+r.vehicle;detail.append(h);const form=document.createElement('div');detail.append(form);buildEremizaForm(form,r);const stats=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent='Status alarmowania';stats.append(legend);for(const [k,v] of [['Status',r.status],...(r.confirmed==null?[]:[['Alarmowani',r.alarm],['Potwierdzili',r.confirmed],['Odmówili',r.refused],['Kierowcy',r.drivers],['KPP',r.kpp],['Bez odpowiedzi',r.pending],['Powód',r.reason]])]){const d=document.createElement('div');d.textContent=k+': '+(v??'');stats.append(d);}detail.append(stats);const b=document.createElement('button');b.className='btn-win';b.textContent='Zapisz zmiany';b.onclick=()=>{Object.assign(r,readEremizaForm(form));persistEremiza();};detail.append(b);}
