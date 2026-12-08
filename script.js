@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.9 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.9.1 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -1811,7 +1811,10 @@ function repeatOspDispatch(q) {
     q.next=Date.now()+35000+Math.random()*5000;
     if(q.stage==='call') ospDispatchSay(q,`${currentCountyCallsign} dla ${ospGenitive(q.unit)}.`);
     else if(q.stage==='offer') ospDispatchSay(q,q.offer && ospExtraAvailable(q.offer)?`Mamy obsadę na dwa samochody, możemy wyjechać ${ospInstrument(q.v)} i ${ospInstrument(q.offer)}?`:'Czy wyjeżdżać tylko jednym samochodem?');
-    else ospDispatchSay(q,q.question ||= Math.random()<0.5?'Gdzie mamy się udać?':'Jaka dyspozycja?');
+    else {
+        const question = q.question ||= Math.random()<0.5?'Gdzie mamy się udać?':'Jaka dyspozycja?';
+        ospDispatchSay(q,q.contactEstablished ? question : `${currentCountyCallsign} dla ${ospGenitive(q.unit)}, ${question.charAt(0).toLowerCase()+question.slice(1)}`);
+    }
 }
 async function handleOspDispatchReply(text) {
     const n=normalizeRadioText(text), named=findExplicitlyCalledOspUnit(text);
@@ -1854,7 +1857,7 @@ async function handleOspDispatchReply(text) {
         } else ospDispatchSay(q,'Drugi samochód nie jest już dostępny.');
         return true;
     }
-    if(q.stage==='call'&&ack&&!address) {q.stage='address';repeatOspDispatch(q);return true;}
+    if(q.stage==='call'&&ack&&!address) {q.contactEstablished=true;q.stage='address';repeatOspDispatch(q);return true;}
     if((q.stage==='address'||q.stage==='call')&&address&&!denied) {
         const offer=ospExtraWarranted(q.ev)?candidates.find(x=>ospExtraCrew(q,x)):null;
         if(offer){q.offer=offer;q.stage='offer';repeatOspDispatch(q);return true;}
@@ -3159,13 +3162,13 @@ function getCommandRank(vehicle) {
 function updateIncidentCommand(ev, vehicle) {
     if (ev.type === 'PZR' || ev.plannedOuting) return;
     const rank = getCommandRank(vehicle);
-    if (ev.kdrVehicleId === vehicle.id) return;
+    if (vehicle.phase !== 'ONSITE' || ev.kdrVehicleId === vehicle.id) return;
     const incumbent=ev.vehicles.find(v=>v.id===ev.kdrVehicleId&&v.phase==='ONSITE');
-    if (incumbent) return; // Nie przejmujemy dowodzenia automatycznie po przyjeździe PSP.
+    if (incumbent && getCommandRank(incumbent) >= rank) return; // Zmiana KDR tylko na zastęp o wyższym priorytecie.
     const previous = ev.kdrVehicleId;
     ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = rank;
     ev.commandHistory = ev.commandHistory || [];
-    const alias=commanderForVehicle(vehicle.id)||radioSpokenCallsign(vehicle.id);
+    const alias=commanderForVehicle(vehicle.id)||(pspParts(vehicle.id)?`${pspParts(vehicle.id)[1]}-${pspParts(vehicle.id)[2]}`:radioSpokenCallsign(vehicle.id));
     ev.kdrCallsign=alias;
     const variants=previous?[`${alias}, przejmuję kierowanie działaniami.`,`${alias}, od tej chwili dowodzę na miejscu.`]:[`${alias}, obejmuję dowodzenie.`,`${alias}, kieruję działaniami na miejscu.`];
     const message=variants[Math.floor(Math.random()*variants.length)];
@@ -4628,7 +4631,7 @@ function runSimulationTick() {
         if (ev.status === 'ACTIVE') {
             if(ev.type!=='PZR' && ev.kdrVehicleId && !ev.vehicles.some(v=>v.id===ev.kdrVehicleId&&v.phase==='ONSITE')) {
                 const next=ev.vehicles.filter(v=>v.phase==='ONSITE').sort((a,b)=>getCommandRank(b)-getCommandRank(a))[0];
-                if(next) updateIncidentCommand(ev,next); else {ev.kdrVehicleId=null;ev.kdrRank=0;ev.kdrCallsign=null;}
+                if(next) updateIncidentCommand(ev,next); else {ev.kdrVehicleId=null;ev.kdrUnitName=null;ev.kdrRank=0;ev.kdrCallsign=null;}
             }
             processEventRadioFollowups(ev);
             processIncidentDevelopment(ev);
