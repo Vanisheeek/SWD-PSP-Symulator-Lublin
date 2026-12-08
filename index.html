@@ -26,6 +26,7 @@
 <button class="tab-btn" onclick="switchTab('OSP')">OSP</button>
 <button class="tab-btn" id="btn-tab-map" onclick="switchMainView('map')">🗺️ Mapa Operacyjna</button>
 <button class="tab-btn" onclick="openReportsModal()">📊 Zestawienia i Raporty</button>
+<button class="tab-btn" onclick="openEremizaHistory()">e-Remiza</button>
         </div>
 
         <div style="flex: 1; display: flex; flex-direction: column; gap: 4px; overflow: hidden;">
@@ -339,6 +340,7 @@
         <div style="padding:8px;display:flex;justify-content:flex-end;gap:8px"><button class="btn-win" onclick="if(!ospAlarmBusy)closeModal('modal-osp-alarm')">Zamknij</button><button class="btn-win" id="osp-alarm-send" onclick="sendOspAlarm()">Alarmuj</button></div>
       </div>
     </div>
+    <div class="modal-overlay" id="modal-eremiza-history"><div class="modal-window" style="width:850px;max-width:95vw;height:650px;max-height:90vh"><div class="modal-header"><span>e-Remiza – historia alarmowania OSP</span><div class="modal-close" onclick="closeModal('modal-eremiza-history')">×</div></div><div style="padding:8px">Jednostka: <select id="eremiza-unit" onchange="renderEremizaHistory()"></select></div><div class="modal-body" style="display:grid;grid-template-columns: 1fr 1.4fr;gap:12px;overflow:auto"><div id="eremiza-history-list"></div><div id="eremiza-history-detail"></div></div></div></div>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="profiles.js"></script>
     <script src="profiles.js"></script>
