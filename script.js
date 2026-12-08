@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.9.2 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.9.3 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -2689,6 +2689,7 @@ window.addEventListener('DOMContentLoaded', () => {
         mainRadBtn.innerHTML = '📻 Główne Radio SKKM';
         mainRadBtn.onclick = () => openMainRadio();
         btnOpenRadio.parentElement.appendChild(mainRadBtn);
+        const alarmBtn = document.createElement("button"); alarmBtn.className="btn-win"; alarmBtn.textContent="Alarmowanie OSP"; alarmBtn.onclick=openOspAlarm; btnOpenRadio.parentElement.appendChild(alarmBtn);
     }
 
     injectSpeedAndSaveControls();
@@ -4475,8 +4476,8 @@ async function openDispatchModal() {
     });
 }
 
-async function confirmDispatch() {
-    const checkboxes = document.querySelectorAll('#dispatch-list input:checked');
+async function confirmDispatch(selection = null) {
+    const checkboxes = selection || document.querySelectorAll('#dispatch-list input:checked');
     const cityInput = document.getElementById('inp-ev-city');
     const defTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetCity = (cityInput && cityInput.value.trim()) ? cityInput.value.trim() : defTown;
@@ -4928,7 +4929,7 @@ const initialClockBox = document.getElementById('clock-box');
 if (initialClockBox) initialClockBox.textContent = getSimulationClockLabel();
 scheduleAutomaticWeatherChange();
 
-function saveEvent() {
+function saveEvent(alarmMode = null) {
     const cityInput = document.getElementById('inp-ev-city');
     let city = cityInput ? cityInput.value.trim() : "";
     if (!city) { alert('Proszę podać miejscowość!'); return; }
@@ -4983,7 +4984,7 @@ function saveEvent() {
             ? { lat: Number(editingEventForSave.lat), lng: Number(editingEventForSave.lng), road: editingEventForSave.highway, area: editingEventForSave.highwayArea || '', direction: editingEventForSave.highwayDirection || '' }
             : null);
 
-    (async () => {
+    return (async () => {
         // Zdarzenie ekspresowe ma własne współrzędne drogi; nie geokodujemy go jako adresu miejscowości.
         const eventCoords = expresswayLocationForSave
             ? { lat: expresswayLocationForSave.lat, lng: expresswayLocationForSave.lng }
@@ -5161,7 +5162,7 @@ ev.type = typeVal;
             !vehicle.reassignedFromRoute && vehicle.pzrEventId == null &&
             isOspVehicleEntry(vehicle)
         );
-        playOspAlarmRepeated(newlyAddedOspVehicles);
+        if (alarmMode === "digitex") playOspAlarmRepeated(newlyAddedOspVehicles);
         if (targetEventObj) {
             const askedUnits = new Set();
             for (const v of newlyAddedOspVehicles) {
@@ -5421,4 +5422,42 @@ function processPlannedOutings(){
  if(p.state==='departed'&&simClockSeconds>=p.endGame){p.state='returning';v.status='orange';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}${p.kind==='ćwiczenia'?'Ćwiczenia zakończone':'Zabezpieczenie zakończone'}, ${vehicleWord} wracamy do jednostki.`,'#ffcc00');renderUnits();}
  if(p.state==='returning'&&simClockSeconds>=p.endGame+p.routeTicks*12){p.state='done';if(!isVehicleInCombatAction(v.id))v.status='green';logToMainRadio(v.id+' ➔ '+currentCountyCallsign,`${radioIntro}Powróciliśmy do jednostki, w gotowości.`,'#7CFC00');renderUnits();}
  }
+}
+
+// Oddzielne okno symulowanego alarmowania OSP.
+let ospAlarmMode='digitex', ospAlarmBusy=false;
+function openOspAlarm(){
+ if(ospAlarmBusy)return;
+ const active=events.filter(e=>e.status==='ACTIVE');
+ if(!active.length){alert('Najpierw zapisz kartę zdarzenia.');return;}
+ const sel=document.getElementById('osp-alarm-event');sel.replaceChildren();
+ for(const e of active){const o=new Option(`${e.id} – ${e.city} ${e.street||''}`,String(e.id));sel.add(o);}
+ if(active.some(e=>e.id===selectedEvIdForRadio))sel.value=String(selectedEvIdForRadio);
+ document.getElementById('osp-alarm-search').value='';
+ document.getElementById('modal-osp-alarm').style.display='flex';
+ renderOspAlarm();switchOspAlarm('digitex');
+}
+function ospAlarmEvent(){return events.find(e=>String(e.id)===document.getElementById('osp-alarm-event').value&&e.status==='ACTIVE');}
+function switchOspAlarm(mode){
+ ospAlarmMode=mode;
+ document.getElementById('osp-digitex-tab').classList.toggle('active',mode==='digitex');
+ document.getElementById('osp-eremiza-tab').classList.toggle('active',mode==='eremiza');
+ document.getElementById('osp-alarm-details').style.display=mode==='eremiza'?'block':'none';
+ document.getElementById('osp-alarm-send').textContent=mode==='digitex'?'Alarmuj (Digitex)':'Zapisz i wyślij (e-Remiza)';
+}
+function renderOspAlarm(){
+ const ev=ospAlarmEvent(), list=document.getElementById('osp-alarm-list');list.replaceChildren();if(!ev)return;
+ const details=document.getElementById('osp-alarm-details');details.replaceChildren();
+ for(const [key,val] of [['Numer zdarzenia',ev.id],['Data / godzina',ev.time],['Miejscowość',ev.city],['Ulica / numer',ev.street],['Gmina / rejon',ev.region],['JRG',ev.jrg],['Współrzędne',[ev.lat,ev.lng].filter(x=>x!=null).join(', ')],['Rodzaj',ev.type],['Podrodzaj',ev.subtype],['Opis',ev.desc]]){const row=document.createElement('label');row.style.cssText='display:grid;grid-template-columns:145px 1fr;gap:8px;margin:5px';row.append(key);const field=document.createElement(key==='Opis'?'textarea':'input');field.value=val??'';field.readOnly=true;row.append(field);details.append(row);}
+ const assigned=new Set(ev.vehicles.filter(v=>v.phase!=='DONE'&&!v.detachedReturn).map(v=>String(v.id)));
+ const units=unitsOSP.map(u=>({u,p:getUnitProximity(u.name,ev.city,ev.lat,ev.lng)})).sort((a,b)=>a.p.sec-b.p.sec);
+ for(const {u,p} of units){const group=document.createElement('div');group.className='dispatch-unit-group';group.dataset.search=normalizeRadioText(u.name+' '+u.vehicles.map(v=>v.id+' '+v.name).join(' '));const h=document.createElement('div');h.className='dispatch-unit-header';h.textContent=u.name+' — '+p.km;group.append(h);for(const v of u.vehicles){const label=document.createElement('label');label.className='dispatch-vehicle-item';const cb=document.createElement('input');cb.type='checkbox';cb.value=v.id;cb.dataset.unit=u.name;cb.disabled=assigned.has(String(v.id))||isVehicleInCombatAction(v.id);label.append(cb,document.createTextNode(v.id+' – '+v.name+(assigned.has(String(v.id))?' (zadysponowany)':cb.disabled?' (w akcji)':'')));group.append(label);}list.append(group);}
+ filterOspAlarm();
+}
+function filterOspAlarm(){const q=normalizeRadioText(document.getElementById('osp-alarm-search').value);for(const g of document.querySelectorAll('#osp-alarm-list .dispatch-unit-group'))g.hidden=!g.dataset.search.includes(q);}
+async function sendOspAlarm(){
+ if(ospAlarmBusy)return;const ev=ospAlarmEvent();if(!ev)return;
+ const chosen=[...document.querySelectorAll('#osp-alarm-list input:checked:not(:disabled)')];if(!chosen.length){alert('Wybierz zastępy OSP.');return;}
+ ospAlarmBusy=true;const btn=document.getElementById('osp-alarm-send');btn.disabled=true;
+ try{openEditEventModal(ev.id);closeModal('modal-event');const existing=selectedVehicles.map(v=>({value:v.id,dataset:{unit:v.unitName}}));await confirmDispatch([...existing,...chosen]);await saveEvent(ospAlarmMode);renderOspAlarm();closeModal('modal-osp-alarm');}catch(e){console.error(e);alert('Nie udało się zakończyć alarmowania. Sprawdź kartę zdarzenia.');}finally{ospAlarmBusy=false;btn.disabled=false;}
 }
