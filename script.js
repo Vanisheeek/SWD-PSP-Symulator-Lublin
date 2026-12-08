@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.9.1 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.9.2 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -511,7 +511,7 @@ function syncTownFields(cityName) {
 
 async function getUnitProximityAsync(unitName, city, targetLat = null, targetLng = null) {
     const firstUnitKey = Object.keys(unitExactLocations)[0];
-    const unitLoc = unitExactLocations[unitName] || unitExactLocations[firstUnitKey];
+    const unitLoc = unitExactLocations[unitName];
     const defaultTown = COUNTY_PROFILES[currentCountyId] ? COUNTY_PROFILES[currentCountyId].defaultTown : "Lublin";
     const targetTown = resolveTownKey(city) || defaultTown;
     const hasTargetCoords = targetLat !== null && targetLat !== undefined &&
@@ -1816,14 +1816,14 @@ function repeatOspDispatch(q) {
         ospDispatchSay(q,q.contactEstablished ? question : `${currentCountyCallsign} dla ${ospGenitive(q.unit)}, ${question.charAt(0).toLowerCase()+question.slice(1)}`);
     }
 }
-async function handleOspDispatchReply(text) {
-    const n=normalizeRadioText(text), named=findExplicitlyCalledOspUnit(text);
+async function handleOspDispatchReply(text, forcedUnit=null) {
+    const n=normalizeRadioText(text), named=forcedUnit||findExplicitlyCalledOspUnit(text);
     const qs=[...ospDispatchQuestions.values()].filter(q=>q.ev.status==='ACTIVE'&&q.ev.vehicles.includes(q.v)&&q.v.phase==='PREP');
     const last=radioLastSender.get('main');
     let q=named?qs.find(x=>x.unit===named):qs.find(x=>x.v.id===last?.id)||(qs.length===1?qs[0]:null);
     const crew=/obsad|kierowc|ludzi|ratownik/.test(n)&&/drug|dwa|dwoma|ciezk|sredni|lekki|mercedes|renault|scania/.test(n);
     const order=/wyjed|wyjazd|jedz|bierz|wyslij|dyspon|rusz/.test(n);
-    const extraOrder=/dwoma|dwa|drug|rowniez|tez|ciezk|sredni|lekki|mercedes|renault|scania/.test(n);
+    const extraOrder=/dwoma|dwa|drug|ciezk|sredni|lekki|mercedes|renault|scania/.test(n) || (q?.stage==='offer' && /rowniez|tez/.test(n));
     if(!q && (crew || (order&&extraOrder))) {
         const unit=named||resolveRadioTarget(text,null,'main')?.unit;
         if(!unitsOSP.includes(unit))return false;
@@ -1849,7 +1849,7 @@ async function handleOspDispatchReply(text) {
         if(crew&&!order) {ospDispatchSay(q,`Tak, możemy jeszcze ${ospInstrument(extra)} wyjechać.`); if(q.v.phase==='PREP'){q.stage='offer';q.next=Date.now()+35000+Math.random()*5000;ospDispatchQuestions.set(q.unit.name,q);} return true;}
         ospDispatchQuestions.delete(q.unit.name);
         const route=await getUnitProximityAsync(q.unit.name,q.ev.city,q.ev.lat,q.ev.lng);
-        if(q.ev.status==='ACTIVE'&&ospExtraAvailable(extra)&&!q.ev.vehicles.some(x=>x.id===extra.id)) {
+        if(q.ev.status==='ACTIVE'&&events.includes(q.ev)&&geom.length>=2&&ospExtraAvailable(extra)&&!q.ev.vehicles.some(x=>x.id===extra.id)) {
             const sec=Math.max(1,route.sec||1),geom=route.coordinates||[];
             q.ev.vehicles.push({...extra,unitName:q.unit.name,phase:'PREP',prepTime:Math.max(1,q.v.prepTime||1),travelTime:sec,baseRouteSeconds:sec,returnTime:sec,returnRouteSeconds:sec,travelGeometry:geom,returnGeometry:[...geom].reverse(),confirmedOspCrew:true});
             extra.status='red'; renderUnits();renderEvents();renderSelectedEventDetails();saveSimulationState();
@@ -2139,8 +2139,39 @@ Jeżeli pytanie dotyczy marki, modelu, podwozia, zabudowy lub typu samochodu, od
     logToMainRadio(`${alias ? alias+" ("+vehicle.id+")" : radioVehicleLabel(vehicle.id)} ➔ ${currentCountyCallsign}`, reply, '#ffcc00', true,true);
 }
 
+function explicitGroupTargets(text) {
+    const raw=String(text), n=' '+normalizeRadioText(raw)+' ';
+    const all=[...unitsPSP,...unitsOSP]; const hits=[];
+    for(const unit of all) {
+        if(unitsOSP.includes(unit)) {
+            const names=[ospRadioName(unit).replace(/^OSP /,''),ospGenitive(unit)].map(normalizeRadioText);
+            for(const name of names) {const i=n.indexOf(' '+name+' ');if(i>=0) hits.push({unit,i,len:name.length,vehicle:unit.vehicles.find(v=>events.some(e=>e.status==='ACTIVE'&&e.vehicles.some(x=>x.id===v.id&&['PREP','TRAVEL','ONSITE'].includes(x.phase))))||unit.vehicles[0]});}
+        } else for(const vehicle of unit.vehicles) {
+            const alias=commanderForVehicle(vehicle.id), parts=pspParts(vehicle.id);
+            for(const code of [alias,parts?`${parts[1]}-${parts[2]}`:null,vehicle.id].filter(Boolean)) {
+                const i=n.indexOf(' '+normalizeRadioText(code)+' '); if(i>=0)hits.push({unit,vehicle,alias:code===alias?alias:null,i,len:normalizeRadioText(code).length});
+            }
+        }
+    }
+    const result=[];
+    for(const h of hits.sort((a,b)=>a.i-b.i||b.len-a.len)) {
+        if(!h.vehicle||result.some(x=>h.i<x.i+x.len+1&&x.i<h.i+h.len+1)||result.some(x=>x.vehicle.id===h.vehicle.id||unitsOSP.includes(h.unit)&&x.unit===h.unit))continue;
+        result.push(h);
+    }
+    return result;
+}
 async function sendMainRadioDispatchMsg(text) {
     if (!text) return;
+    const group=explicitGroupTargets(text);
+    if(group.length>1) {
+        for(const target of group) {
+            const label=target.alias||radioVehicleLabel(target.vehicle.id);
+            if(unitsOSP.includes(target.unit)&&await handleOspDispatchReply(text,target.unit)) {await new Promise(r=>setTimeout(r,1200));continue;}
+            logToMainRadio(`${currentCountyCallsign} ➔ ${label}`,text,'#00ffff',true,true);
+            if(!radioAck(text)&&await radioAnswerDelay(text,target.vehicle.id)) await answerMainRadioOspCall(text,target.unit,target.vehicle,target.alias);
+        }
+        return;
+    }
     if(await handleOspDispatchReply(text))return;
     if(acceptPendingRadio('main',text))return;
     const target=resolveRadioTarget(text,null,'main');
@@ -2382,7 +2413,7 @@ function updateMapMarkers() {
 
         ev.vehicles.forEach(v => {
             if ((v.phase === 'TRAVEL' || v.phase === 'RETURN') && v.baseRouteSeconds > 0) {
-                const unitLoc = unitExactLocations[v.unitName] || Object.values(unitExactLocations)[0];
+                const unitLoc = unitExactLocations[v.unitName];
                 if (!unitLoc) return;
 
                 let progress = 0;
@@ -4186,7 +4217,7 @@ function openEditEventModal(id) {
     if (!ev) return;
 
     activeEditingId = id;
-    selectedVehicles = [...ev.vehicles];
+    selectedVehicles = ev.vehicles.filter(v=>!v.detachedReturn && v.phase!=='DONE');
     updateJrgSelectOptions();
 
     // Przy edycji odtwórz zapisany rejon zdarzenia w każdym polu JRG.
@@ -4462,11 +4493,13 @@ async function confirmDispatch() {
 
     for (const cb of checkboxes) {
         const vehId = cb.value;
-        const existing = selectedVehicles.find(sv => sv.id === vehId);
+        if(newSelection.some(sv=>sv.id===vehId)) continue;
+        const existing = selectedVehicles.find(sv => sv.id === vehId && sv.unitName===cb.dataset.unit);
         if (existing) {
             newSelection.push(existing);
         } else {
             for (const u of [...unitsPSP, ...unitsOSP]) {
+                if(u.name!==cb.dataset.unit) continue;
                 const v = u.vehicles.find(veh => veh.id === vehId);
                 const linkedEvent = events.find(e=>e.plannedOuting&&e.status==='ACTIVE'&&e.vehicles.some(x=>x.id===vehId&&['TRAVEL','ONSITE'].includes(x.phase)));
                 if (v && (!isVehicleInCombatAction(v.id)||linkedEvent)) {
@@ -4979,7 +5012,7 @@ function saveEvent() {
         }
 
         let targetEventObj = null;
-        let detachedReturnVehicles = [];
+        let detachedReturnVehicles = editingEventForSave?.vehicles?.filter(v=>v.detachedReturn && v.phase==='RETURN' && !selectedVehicles.some(x=>x.id===v.id)) || [];
 
         if (activeEditingId !== null && editingEventForSave && Array.isArray(editingEventForSave.vehicles)) {
             const selectedIdsNow = new Set(selectedVehicles.map(v => String(v.id)));
@@ -4987,7 +5020,7 @@ function saveEvent() {
             for (const oldVehicle of removedVehicles) {
                 // Zastęp, który odmówił wyjazdu po alarmowaniu, pozostał w jednostce.
                 // Odpięcie go od zdarzenia nie może uruchamiać fikcyjnego powrotu.
-                if (oldVehicle.refusalReason || oldVehicle.phase === 'DONE') {
+                if (oldVehicle.refusalReason || oldVehicle.phase === 'DONE' || oldVehicle.phase === 'PREP') {
                     oldVehicle.phase = 'DONE';
                     oldVehicle.returnTime = 0;
                     oldVehicle.detachedReturn = false;
