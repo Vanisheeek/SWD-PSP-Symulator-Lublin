@@ -326,6 +326,19 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="modal-osp-alarm">
+      <div class="modal-window" style="width:850px;max-width:95vw;height:680px;max-height:90vh">
+        <div class="modal-header"><span>Alarmowanie OSP</span><div class="modal-close" onclick="if(!ospAlarmBusy)closeModal('modal-osp-alarm')">×</div></div>
+        <div class="tabs-bar"><button class="tab-btn active" id="osp-digitex-tab" onclick="switchOspAlarm('digitex')">Digitex – Alarmowanie OSP</button><button class="tab-btn" id="osp-eremiza-tab" onclick="switchOspAlarm('eremiza')">Alarmowanie OSP e-Remiza</button></div>
+        <div style="padding:8px">Zdarzenie: <select id="osp-alarm-event" onchange="renderOspAlarm()"></select></div>
+        <div class="modal-body" style="overflow:auto;background:#ece9d8">
+          <div id="osp-alarm-details" style="background:white;border:1px solid #aaa;padding:6px"></div>
+          <div style="padding:8px 0"><b>Wybór jednostek i zastępów OSP</b> <input id="osp-alarm-search" placeholder="Szukaj OSP lub pojazdu" oninput="filterOspAlarm()"></div>
+          <div id="osp-alarm-list"></div>
+        </div>
+        <div style="padding:8px;display:flex;justify-content:flex-end;gap:8px"><button class="btn-win" onclick="if(!ospAlarmBusy)closeModal('modal-osp-alarm')">Zamknij</button><button class="btn-win" id="osp-alarm-send" onclick="sendOspAlarm()">Alarmuj</button></div>
+      </div>
+    </div>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="profiles.js"></script>
     <script src="profiles.js"></script>
