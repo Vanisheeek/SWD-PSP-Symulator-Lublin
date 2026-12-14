@@ -1,0 +1,128 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #e6ecf4;
+  color: #142744;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  padding: 7vh 16px;
+}
+main {
+  width: min(100%, 490px);
+  background: white;
+  margin: auto;
+  box-shadow: 0 12px 40px #17325922;
+  border-radius: 8px;
+  overflow: hidden;
+}
+main:has(#lobby:not([hidden])) {
+  width: min(100%, 890px);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 26px;
+  background: #102e58;
+  color: white;
+  border-bottom: 4px solid #d03239;
+}
+strong {
+  font-size: 21px;
+}
+header span {
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+section {
+  padding: 10px 26px;
+}
+h1 {
+  font-size: 23px;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+[hidden] {
+  display: none !important;
+}
+input,
+button {
+  font: inherit;
+  padding: 10px 13px;
+  border: 1px solid #b1c0d2;
+  border-radius: 5px;
+}
+input {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+button {
+  color: white;
+  background: #143d74;
+  cursor: pointer;
+  border-color: transparent;
+  margin: 3px 4px 3px 0;
+  font-weight: 600;
+}
+button:hover {
+  background: #245798;
+  color: white;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.secondary,
+#panel button {
+  color: #143d74;
+  background: #e7eef7;
+}
+#message {
+  margin: 5px 26px 22px;
+  color: #92202b;
+}
+#identity {
+  float: right;
+}
+#shifts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  clear: both;
+  margin: 22px 0;
+}
+#shifts button {
+  text-align: left;
+  white-space: pre-line;
+  line-height: 1.75;
+  padding: 18px;
+  margin: 0;
+}
+#shifts b {
+  display: block;
+  font-size: 19px;
+  margin-bottom: 12px;
+}
+#panel article {
+  border-top: 1px solid #c9d6e5;
+  padding: 12px 0;
+}
+#panel button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+#panel button:hover,
+.secondary:hover {
+  background: #cadaee;
+}
+#players {
+  color: #156244;
+}

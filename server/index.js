@@ -1,0 +1,407 @@
+"use strict";
+const { initializeApp } = require("firebase-admin/app"),
+  { getAuth } = require("firebase-admin/auth"),
+  { getDatabase } = require("firebase-admin/database");
+const { Server } = require("socket.io"),
+  crypto = require("node:crypto"),
+  engine = require("./engine");
+const {
+  ADMIN_UID = "h5ervM40d5cMC4TQVPSBhe6RBB93",
+  ORIGIN,
+  PORT = 8080,
+} = process.env;
+if (!ADMIN_UID || !ORIGIN) throw Error("Ustaw ADMIN_UID i ORIGIN");
+const demo = !!process.env.FIREBASE_AUTH_EMULATOR_HOST;
+if (
+  demo !== !!process.env.FIREBASE_DATABASE_EMULATOR_HOST ||
+  (demo && !ORIGIN.startsWith("http://127.0.0.1:"))
+)
+  throw Error("Nieprawidłowy tryb emulatorów");
+initializeApp({
+  projectId: demo ? "demo-swd" : "swd-psp-lublin",
+  databaseURL: demo
+    ? "https://demo-swd-default-rtdb.firebaseio.com"
+    : "https://swd-psp-lublin-default-rtdb.europe-west1.firebasedatabase.app",
+});
+const auth = getAuth(),
+  db = getDatabase().ref("simulatorV1"),
+  accounts = db.child("accounts");
+const http = require("node:http").createServer((req, res) =>
+  res.end("SWD Lublin"),
+);
+const io = new Server(http, {
+  cors: { origin: ORIGIN },
+  allowRequest: (req, done) => done(null, req.headers.origin === ORIGIN),
+  perMessageDeflate: { threshold: 1024 },
+  maxHttpBufferSize: 4000000,
+});
+const rooms = [1, 2, 3].map((id) => ({
+  id,
+  players: new Set(),
+  ref: db.child("shifts/" + id),
+  queue: Promise.resolve(),
+}));
+const online = new Set(),
+  users = new Map();
+function requireOk(ok, msg = "Brak uprawnień") {
+  if (!ok) throw new Error(msg);
+}
+function roomFor(id) {
+  const r = rooms.find((x) => x.id === id);
+  requireOk(r);
+  return r;
+}
+function approved(s) {
+  return s.connected && users.get(s.uid)?.status === "active";
+}
+function isAdmin(s) {
+  return approved(s) && users.get(s.uid).admin;
+}
+function enqueue(r, f) {
+  const p = r.queue.then(f);
+  r.queue = p.catch(() => {});
+  return p;
+}
+function notice() {
+  const shifts = rooms.map((r) =>
+    Array.from(r.players, (s) => users.get(s.uid).nick),
+  );
+  const ids = [...new Set(Array.from(online, (s) => s.uid))];
+  for (const s of online) {
+    const u = users.get(s.uid);
+    s.emit("account", {
+      ...u,
+      shifts: approved(s) ? shifts : [],
+      users: isAdmin(s)
+        ? Array.from(users, ([uid, v]) => ({
+            ...v,
+            uid,
+            online: ids.includes(uid),
+          }))
+        : undefined,
+    });
+  }
+}
+function broadcast(r, kind, data) {
+  for (const s of r.players) if (approved(s)) s.emit(kind, data);
+}
+function frame(r, force = false) {
+  if (!r.game || !r.players.size) return;
+  const patch = {};
+  r.last ||= new Map();
+  for (const [k, v] of Object.entries(r.game.state())) {
+    const json = JSON.stringify(v);
+    if (force || r.last.get(k) !== json) {
+      patch[k] = v;
+      r.last.set(k, json);
+    }
+  }
+  if (Object.keys(patch).length) broadcast(r, "state", JSON.stringify(patch));
+}
+async function persist(r) {
+  if (!r.game) return;
+  const json = JSON.stringify(r.game.state());
+  if (r.saved !== json) {
+    await r.ref.set(json);
+    r.saved = json;
+  }
+}
+function leave(s) {
+  const r = s.room;
+  if (!r) return;
+  r.players.delete(s);
+  s.room = null;
+  if (!r.players.size)
+    enqueue(r, async () => {
+      if (!r.players.size && r.game) {
+        r.game.pause();
+        await persist(r);
+      }
+    }).catch(console.error);
+  notice();
+}
+function kick(uid) {
+  for (const s of online)
+    if (s.uid === uid) {
+      s.emit("kick");
+      s.disconnect(true);
+    }
+}
+async function change(s, q) {
+  requireOk(isAdmin(s));
+  const { uid, action } = q,
+    u = users.get(uid);
+  requireOk(u && uid !== ADMIN_UID && uid !== s.uid);
+  if (action === "password") {
+    const password = crypto.randomBytes(15).toString("base64url") + "9aA!";
+    await auth.updateUser(uid, { password });
+    await auth.revokeRefreshTokens(uid);
+    kick(uid);
+    return password;
+  }
+  requireOk(
+    ["grant", "remove", "approve", "reject", "block", "unblock"].includes(
+      action,
+    ),
+  );
+  const patch =
+    action === "grant" || action === "remove"
+      ? { admin: action === "grant" }
+      : {
+          status: {
+            approve: "active",
+            reject: "rejected",
+            block: "blocked",
+            unblock: "active",
+          }[action],
+        };
+  requireOk(
+    typeof patch.status === "string" || typeof patch.admin === "boolean",
+  );
+  if (patch.admin) requireOk(u.status === "active");
+  if (patch.status && patch.status !== "active") patch.admin = false;
+  await accounts.child(uid).update(patch);
+  Object.assign(u, patch);
+  if (u.status !== "active") kick(uid);
+  notice();
+}
+function validArchive(data) {
+  if (
+    !data ||
+    !["unitsPSP", "unitsOSP", "events"].every((k) => Array.isArray(data[k]))
+  )
+    return false;
+  if (
+    !data.events.every(
+      (e, i) =>
+        Number.isInteger(e?.id) &&
+        Array.isArray(e.vehicles) &&
+        e.vehicles.every((v) => typeof v.id === "string"),
+    )
+  )
+    return false;
+  if (
+    ![...data.unitsPSP, ...data.unitsOSP].every(
+      (u) =>
+        typeof u?.name === "string" &&
+        Array.isArray(u.vehicles) &&
+        u.vehicles.every(
+          (v) => typeof v.id === "string" && !/['"\\]/.test(v.id),
+        ),
+    )
+  )
+    return false;
+  if (![1, 2, 5, 10].includes(data.simSpeed ?? 1)) return false;
+  const safe = (v, key) => {
+    if (typeof v === "string") {
+      if (key === "radioLogs" || key === "mainRadioLogs")
+        return !/[<>]/.test(
+          v.replace(
+            /<\/?(?:div|span|b|br)(?: style="[-\w: #;.%,()]+")?\s*\/?>/gi,
+            "",
+          ),
+        );
+      return !/[<>]/.test(v);
+    }
+    if (Array.isArray(v)) return v.every((x) => safe(x, key));
+    return (
+      !v ||
+      typeof v !== "object" ||
+      Object.entries(v).every(
+        ([k, x]) =>
+          !["__proto__", "constructor", "prototype"].includes(k) &&
+          !/[<>]/.test(k) &&
+          safe(x, k),
+      )
+    );
+  };
+  return safe(data, "");
+}
+async function handle(s, q) {
+  requireOk(approved(s));
+  if (q.op === "admin") return change(s, q);
+  if (q.op === "profile") {
+    const profile = {};
+    for (const k of ["first", "last", "rank", "code"]) {
+      const x = q[k];
+      requireOk(
+        typeof x === "string" && /^[\p{L}\d ._-]{1,45}$/u.test(x),
+        "Sprawdź dane profilu",
+      );
+      profile[k] = x;
+    }
+    await accounts.child(s.uid).child("profile").set(profile);
+    users.get(s.uid).profile = profile;
+    notice();
+    return;
+  }
+  if (q.op === "leave") return leave(s);
+  if (q.op === "join") {
+    const r = roomFor(q.id);
+    return enqueue(r, async () => {
+      requireOk(approved(s) && !s.room);
+      requireOk(r.players.size < 2, "Zmiana jest pełna");
+      requireOk(
+        !rooms.some((t) => [...t.players].some((p) => p.uid === s.uid)),
+        "Konto jest już na zmianie",
+      );
+      if (!r.game) {
+        const raw = (await r.ref.get()).val();
+        r.game = await engine(raw ? JSON.parse(raw) : null, (a) =>
+          broadcast(r, "sound", a),
+        );
+      }
+      requireOk(approved(s) && !s.room);
+      requireOk(
+        !rooms.some((t) => [...t.players].some((p) => p.uid === s.uid)),
+        "Konto jest już na zmianie",
+      );
+      if (!r.players.size) r.game.resume();
+      s.room = r;
+      r.players.add(s);
+      notice();
+      frame(r, true);
+    });
+  }
+  if (["reset", "import"].includes(q.op)) {
+    requireOk(isAdmin(s));
+    const r = roomFor(q.id);
+    return enqueue(r, async () => {
+      requireOk(isAdmin(s));
+      if (q.op === "import")
+        requireOk(
+          validArchive(q.data) &&
+            Array.isArray(q.data?.events) &&
+            q.data.countyId === "lubelski" &&
+            !/<\s*(?!\/?(?:div|br|span|b)\b)|\bon\w+\s*=|javascript:/i.test(
+              JSON.stringify(q.data),
+            ),
+          "Nieprawidłowy zapis",
+        );
+      const next = await engine(q.op === "import" ? q.data : null, (a) =>
+        broadcast(r, "sound", a),
+      );
+      r.game?.close();
+      r.game = next;
+      if (r.players.size) next.resume();
+      broadcast(r, "reset");
+      frame(r, true);
+      await persist(r);
+    });
+  }
+  const r = s.room;
+  requireOk(r);
+  return enqueue(r, async () => {
+    requireOk(approved(s) && s.room === r);
+    const result = await r.game.command(q);
+    frame(r);
+    return result;
+  });
+}
+const alias = /^([a-z0-9_]{3,24})@nick\.swd-psp\.invalid$/;
+io.use(async (s, next) => {
+  try {
+    const t = await auth.verifyIdToken(s.handshake.auth.token, true);
+    const name = t.email?.match(alias)?.[1],
+      nick = s.handshake.auth.nick;
+    requireOk(
+      name &&
+        typeof nick === "string" &&
+        /^[A-Za-z0-9_]{3,24}$/.test(nick) &&
+        nick.toLowerCase() === name &&
+        t.firebase.sign_in_provider === "password",
+    );
+    const root = t.uid === ADMIN_UID;
+    requireOk(root === (name === "admin998"));
+    const ref = accounts.child(t.uid);
+    let u = users.get(t.uid);
+    if (!u) {
+      const reserved = await db
+        .child("nicknames/" + name)
+        .transaction((old) => old || t.uid);
+      requireOk(reserved.snapshot.val() === t.uid);
+      const user = await auth.getUser(t.uid);
+      const signup = {
+        nick: root ? "Admin998" : nick,
+        status: root ? "active" : "pending",
+        admin: root,
+        registered: Date.parse(user.metadata.creationTime),
+      };
+      u = (await ref.transaction((old) => old || signup)).snapshot.val();
+    }
+    requireOk(u.nick.toLowerCase() === name);
+    const lastLogin = t.auth_time * 1000;
+    await ref.update({ lastLogin });
+    u = users.get(t.uid) || u;
+    u.lastLogin = lastLogin;
+    users.set(t.uid, u);
+    s.uid = t.uid;
+    s.exp = t.exp;
+    next();
+  } catch (e) {
+    console.error(e.message);
+    next(
+      Error(
+        "Nie udało się potwierdzić konta. Sprawdź nick i konfigurację Firebase.",
+      ),
+    );
+  }
+});
+io.on("connection", (s) => {
+  online.add(s);
+  notice();
+  const expiry = setTimeout(
+    () => s.disconnect(true),
+    Math.max(1, s.exp * 1000 - Date.now()),
+  );
+  s.on("disconnect", () => {
+    clearTimeout(expiry);
+    online.delete(s);
+    leave(s);
+    notice();
+  });
+  let busy = 0;
+  let sent = 0,
+    period = Date.now();
+  s.on("request", async (q, cb) => {
+    if (Date.now() - period > 10000) {
+      sent = 0;
+      period = Date.now();
+    }
+    if (++sent > 60) return s.disconnect(true);
+    if (typeof cb !== "function") return;
+    if (busy >= 6) return cb({ error: "Poczekaj na zapis." });
+    busy++;
+    try {
+      cb({ value: await handle(s, q) });
+    } catch (e) {
+      console.warn(e.message);
+      cb({ error: e.message.slice(0, 200) });
+    } finally {
+      busy--;
+    }
+  });
+});
+async function start() {
+  const data = (await accounts.get()).val() || {};
+  for (const [id, u] of Object.entries(data)) users.set(id, u);
+  setInterval(() => {
+    for (const r of rooms) frame(r);
+  }, 400);
+  setInterval(() => {
+    for (const r of rooms)
+      if (r.players.size && !r.saving) {
+        r.saving = true;
+        enqueue(r, () => persist(r))
+          .catch(console.error)
+          .finally(() => (r.saving = false));
+      }
+  }, 15000);
+  http.listen(PORT, demo ? "127.0.0.1" : "0.0.0.0", () =>
+    console.log("SWD", PORT),
+  );
+}
+start().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

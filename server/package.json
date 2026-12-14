@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "firebase-admin": "13.10.0",
+    "socket.io": "4.8.4",
+    "jsdom": "26.1.0"
+  }
+}

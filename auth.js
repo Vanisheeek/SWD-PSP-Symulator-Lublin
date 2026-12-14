@@ -1,0 +1,321 @@
+const swdEl = (id) => document.getElementById(id);
+const swdLogin = !!swdEl("credentials"),
+  swdRoom = Number(sessionStorage.getItem("swd-room"));
+let swdSocket,
+  swdUser,
+  swdAuth,
+  registering = false,
+  swdJoining = false;
+const shiftName = (id) => ["", "I", "II", "III"][id];
+function swdMessage(msg) {
+  if (swdLogin) swdEl("message").textContent = msg;
+  else {
+    document.documentElement.style.visibility = "hidden";
+    let box = swdEl("swd-connecting");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "swd-connecting";
+      box.style.cssText =
+        "position:fixed;inset:0;visibility:visible;z-index:999999;background:white;padding:10vw;color:#102e58;font:17px system-ui";
+      document.body.append(box);
+    }
+    box.replaceChildren(msg, " ");
+    const a = document.createElement("a");
+    a.href = "login.html";
+    a.textContent = "Wróć do logowania";
+    box.append(a);
+  }
+}
+function swdRequest(q) {
+  return new Promise((resolve, reject) => {
+    if (!swdSocket?.connected) return reject(Error("Brak połączenia."));
+    swdSocket.timeout(90000).emit("request", q, (err, response) => {
+      if (err || response?.error)
+        reject(
+          Error(response?.error || "Brak potwierdzenia. Sprawdź stan zmiany."),
+        );
+      else resolve(response.value);
+    });
+  });
+}
+async function swdLogout() {
+  swdSocket?.disconnect();
+  sessionStorage.removeItem("swd-room");
+  await swdAuth.signOut();
+  if (swdLogin) location.replace("login.html");
+}
+async function swdLeave() {
+  try {
+    await swdRequest({ op: "leave" });
+  } catch {}
+  sessionStorage.removeItem("swd-room");
+  location.replace("login.html");
+}
+function swdProfile() {
+  let dialog = swdEl("profile-dialog");
+  if (!dialog) {
+    dialog = document.createElement("dialog");
+    dialog.id = "profile-dialog";
+    dialog.style.cssText =
+      "padding:20px;max-width:95vw;background:#ece9d8;border:2px solid #0a246a;font:14px Arial";
+    dialog.innerHTML =
+      '<h3>Profil dyspozytora</h3><form style="display:grid;gap:10px"><label>Imię <input name="first" maxlength="45" required></label><label>Nazwisko <input name="last" maxlength="45" required></label><label>Stopień <select name="rank"></select></label><label>Identyfikator <input name="code" maxlength="45" required></label><button class="btn-win">Zapisz profil</button></form><p id="crew"></p>';
+    document.body.append(dialog);
+    const form = dialog.querySelector("form");
+    for (const name of "Strażak,Starszy strażak,Sekcyjny,Starszy sekcyjny,Młodszy ogniomistrz,Ogniomistrz,Starszy ogniomistrz,Młodszy aspirant,Aspirant,Starszy aspirant,Aspirant sztabowy,Młodszy kapitan,Kapitan,Starszy kapitan,Młodszy brygadier,Brygadier,Starszy brygadier,Nadbrygadier,Generał brygadier".split(
+      ",",
+    ))
+      form.elements.rank.add(new Option(name, name));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await swdRequest({
+          op: "profile",
+          ...Object.fromEntries(new FormData(form)),
+        });
+        dialog.close();
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+    for (const [text, fn] of [
+      ["Zamknij", () => dialog.close()],
+      ["Opuść zmianę", swdLeave],
+      ["Wyloguj", swdLogout],
+    ]) {
+      const b = document.createElement("button");
+      b.className = "btn-win";
+      b.textContent = text;
+      b.onclick = fn;
+      dialog.append(b);
+    }
+  }
+  for (const [k, v] of Object.entries(swdUser.profile || {}))
+    dialog.querySelector("form").elements[k].value = v;
+  swdEl("crew").textContent = swdCrew();
+  dialog.showModal();
+}
+function swdCrew() {
+  const names = swdUser.shifts[swdRoom - 1] || [];
+  return (
+    "Zmiana " +
+    shiftName(swdRoom) +
+    " • " +
+    names.length +
+    "/2 • " +
+    names.join(", ")
+  );
+}
+function swdIdentity() {
+  const p = swdUser.profile;
+  currentUserRank = p?.rank || "";
+  currentUserName = p
+    ? p.first + " " + p.last + " [" + p.code + "]"
+    : swdUser.nick;
+  updateStatusBarUserDisplay();
+  const b = document.querySelector('[onclick="openLauncherModal()"]');
+  if (b) {
+    b.textContent = "Profil • " + swdCrew();
+    b.title = "Edytuj profil lub opuść zmianę";
+  }
+  if (swdEl("crew")) swdEl("crew").textContent = swdCrew();
+  for (const fn of ["resetShiftState", "importShiftStateFromFile"]) {
+    const el = document.querySelector('[onclick="' + fn + '()"]');
+    if (el) el.hidden = !swdUser.admin;
+  }
+}
+async function swdAccount(u) {
+  swdUser = u;
+  if (swdLogin) {
+    swdEl("login").hidden = true;
+    swdEl("lobby").hidden = false;
+    swdEl("identity").textContent = u.nick;
+    swdEl("shifts").replaceChildren();
+    swdMessage(
+      {
+        pending: "Konto czeka na zatwierdzenie przez administratora.",
+        blocked: "Konto zablokowane.",
+        rejected: "Rejestracja odrzucona.",
+      }[u.status] || "",
+    );
+    u.shifts.forEach((names, i) => {
+      const b = document.createElement("button"),
+        title = document.createElement("b");
+      title.textContent =
+        "Zmiana " + shiftName(i + 1) + "   " + names.length + "/2";
+      b.append(
+        title,
+        "Stanowisko Kierowania Komendanta Miejskiego\n\n" +
+          (names.join(", ") || "Wolna zmiana"),
+      );
+      b.disabled = names.length >= 2;
+      b.onclick = () => {
+        sessionStorage.setItem("swd-room", i + 1);
+        location.assign("index.html");
+      };
+      swdEl("shifts").append(b);
+    });
+    swdAdmin(u);
+    return;
+  }
+  if (u.status !== "active" || !shiftName(swdRoom))
+    return location.replace("login.html");
+  swdIdentity();
+  if (swdJoining) return;
+  swdJoining = true;
+  try {
+    await swdRequest({ op: "join", id: swdRoom });
+    swdEl("swd-connecting")?.remove();
+    if (!u.profile && !swdEl("profile-dialog")?.open) swdProfile();
+  } catch (e) {
+    if (swdSocket.connected) {
+      sessionStorage.setItem("swd-error", e.message);
+      location.replace("login.html");
+    }
+  }
+}
+function swdConnect(user) {
+  if (!user) {
+    swdSocket?.disconnect();
+    if (!swdLogin) return location.replace("login.html");
+    swdEl("login").hidden = false;
+    swdEl("lobby").hidden = true;
+    swdMessage("");
+    return;
+  }
+  if (swdLogin) {
+    swdEl("login").hidden = true;
+    swdEl("lobby").hidden = false;
+    swdMessage("Łączenie ze zmianami…");
+  }
+  swdSocket = io(SWD.server, {
+    transports: ["websocket"],
+    auth: async (done) => {
+      const typed = localStorage.getItem("swd-nick");
+      try {
+        done({
+          token: await user.getIdToken(),
+          nick:
+            typed?.toLowerCase() === user.email.split("@")[0]
+              ? typed
+              : user.email.split("@")[0],
+        });
+      } catch {
+        await swdLogout();
+      }
+    },
+  });
+  swdSocket.on("account", async (u) => {
+    await swdAccount(u);
+    const error = sessionStorage.getItem("swd-error");
+    if (swdLogin && error) {
+      swdMessage(error);
+      sessionStorage.removeItem("swd-error");
+    }
+  });
+  swdSocket.on("kick", swdLogout);
+  swdSocket.on("connect_error", (e) =>
+    swdMessage("Błąd połączenia z serwerem. " + e.message),
+  );
+  swdSocket.on("disconnect", (why) => {
+    swdJoining = false;
+    swdMessage("Połączenie przerwane. Ponawiam…");
+    if (why === "io server disconnect")
+      setTimeout(() => swdSocket.connect(), 1200);
+  });
+  if (!swdLogin) {
+    swdSocket.on("state", swdFrame);
+    swdSocket.on("reset", swdReset);
+    swdSocket.on("sound", swdSound);
+  }
+}
+async function swdStart() {
+  if (!swdLogin && !shiftName(swdRoom)) return location.replace("login.html");
+  if (
+    SWD.firebase.apiKey.startsWith("UZUPELNIJ") ||
+    SWD.server.includes("UZUPELNIJ")
+  )
+    return swdMessage(
+      "Uzupełnij firebase-config.js zgodnie z instrukcją w ZIP-ie.",
+    );
+  firebase.initializeApp(SWD.firebase);
+  swdAuth = firebase.auth();
+  if (SWD.emulator && location.hostname === "127.0.0.1")
+    swdAuth.useEmulator("http://127.0.0.1:9099", { disableWarnings: true });
+  await swdAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+  if (swdLogin) {
+    swdEl("logout").onclick = swdLogout;
+    const passDialog = swdEl("password-dialog");
+    swdEl("change-pass").onclick = () => passDialog.showModal();
+    swdEl("cancel-pass").onclick = () => passDialog.close();
+    passDialog.onclose = () => {
+      swdEl("password-form").reset();
+      swdEl("password-error").textContent = "";
+    };
+    swdEl("password-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.target),
+        u = swdAuth.currentUser;
+      if (form.get("next") !== form.get("repeat"))
+        return (swdEl("password-error").textContent = "Hasła są różne.");
+      try {
+        await u.reauthenticateWithCredential(
+          firebase.auth.EmailAuthProvider.credential(u.email, form.get("old")),
+        );
+        await u.updatePassword(form.get("next"));
+        passDialog.close();
+        swdMessage("Hasło zostało zmienione.");
+      } catch (err) {
+        swdEl("password-error").textContent = "Sprawdź hasło. " + err.code;
+      }
+    };
+    swdEl("toggle").onclick = () => {
+      registering = !registering;
+      swdEl("repeat").hidden = !registering;
+      swdEl("again").required = registering;
+      swdEl("submit").textContent = registering ? "Zarejestruj" : "Zaloguj się";
+      swdEl("toggle").textContent = registering
+        ? "Wróć do logowania"
+        : "Załóż konto";
+      swdEl("pass").autocomplete = registering
+        ? "new-password"
+        : "current-password";
+      swdMessage("");
+    };
+    swdEl("credentials").onsubmit = async (e) => {
+      e.preventDefault();
+      const nick = swdEl("nick").value.trim(),
+        email = nick.toLowerCase() + "@nick.swd-psp.invalid",
+        password = swdEl("pass").value;
+      if (registering && password !== swdEl("again").value)
+        return swdMessage("Hasła są różne.");
+      if (registering && password.length < 10)
+        return swdMessage("Hasło musi mieć co najmniej 10 znaków.");
+      if (registering && nick.toLowerCase() === "admin998")
+        return swdMessage("Nick zastrzeżony.");
+      swdEl("submit").disabled = true;
+      localStorage.setItem("swd-nick", nick);
+      try {
+        await swdAuth[
+          registering
+            ? "createUserWithEmailAndPassword"
+            : "signInWithEmailAndPassword"
+        ](email, password);
+        e.target.reset();
+      } catch (err) {
+        swdMessage(
+          registering
+            ? "Nie udało się utworzyć konta. Sprawdź nick i wymagania hasła. " +
+                err.code
+            : "Nie udało się zalogować. Sprawdź nick i hasło. " + err.code,
+        );
+      } finally {
+        swdEl("submit").disabled = false;
+      }
+    };
+  }
+  swdAuth.onAuthStateChanged(swdConnect);
+}
+window.addEventListener("DOMContentLoaded", () =>
+  swdStart().catch((e) => swdMessage(e.message)),
+);

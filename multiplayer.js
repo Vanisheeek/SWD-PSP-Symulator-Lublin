@@ -1,0 +1,306 @@
+// Stan wspólny nie zawiera otwartych okien ani niezapisanych formularzy gracza.
+function swdState() {
+  return {
+    countyId: currentCountyId,
+    events,
+    unitsPSP,
+    unitsOSP,
+    unitExactLocations,
+    shiftStats,
+    cprCounter,
+    mainRadioLogs,
+    simClockSeconds,
+    simClockBaseDate,
+    plannedOutings,
+    nextSecurityRealAt,
+    nextExerciseRealAt,
+    currentCPRData,
+    eremizaRecords,
+    simSpeed,
+    currentWeather,
+    selectedSeasonOverride,
+    activeWeatherEpisode,
+    cprSourceQueue,
+  };
+}
+function swdRestore(snapshot) {
+  const data = { ...swdState(), ...snapshot };
+  ({
+    events,
+    unitsPSP,
+    unitsOSP,
+    unitExactLocations,
+    shiftStats,
+    cprCounter,
+    mainRadioLogs,
+    simClockSeconds,
+    simClockBaseDate,
+    plannedOutings,
+    nextSecurityRealAt,
+    nextExerciseRealAt,
+    currentCPRData,
+    eremizaRecords,
+    simSpeed,
+    currentWeather,
+    selectedSeasonOverride,
+    activeWeatherEpisode,
+    cprSourceQueue,
+  } = data);
+}
+function swdFrame(json) {
+  const old = swdState(),
+    data = { ...old, ...JSON.parse(json) },
+    get = (id) => document.getElementById(id);
+  const changed = (k) => old[k] !== data[k];
+  swdRestore(data);
+  if (
+    changed("unitsPSP") ||
+    changed("unitsOSP") ||
+    changed("unitExactLocations") ||
+    changed("events")
+  ) {
+    renderUnits();
+    if (get("modal-sis")?.style.display === "flex") renderSiSManagerList();
+  }
+  if (changed("mainRadioLogs")) updateMainRadioChat();
+  for (const ev of events) {
+    const before = old.events.find((e) => e.id === ev.id);
+    if (before && (ev.radioLogs?.length || 0) > (before.radioLogs?.length || 0))
+      showIncomingEventRadio(ev.id);
+  }
+  if (!events.some((e) => e.id === selectedEvIdForRadio) && events.length)
+    selectEvent(events.at(-1).id);
+  if (changed("events")) {
+    renderEvents();
+    renderSelectedEventDetails();
+  }
+  if (
+    changed("events") ||
+    changed("plannedOutings") ||
+    changed("currentCPRData") ||
+    changed("unitExactLocations") ||
+    changed("unitsPSP") ||
+    changed("unitsOSP")
+  )
+    updateMapMarkers();
+  if (get("modal-reports")?.style.display === "flex") openReportsModal();
+  if (
+    changed("eremizaRecords") &&
+    get("modal-eremiza-history")?.style.display === "flex"
+  ) {
+    const active = document.activeElement,
+      form = get("eremiza-history-detail");
+    const pending =
+      form.contains(active) && active.dataset.field
+        ? readEremizaForm(form)
+        : null;
+    renderEremizaHistory();
+    if (pending)
+      for (const x of form.querySelectorAll("[data-field]"))
+        if (Object.hasOwn(pending, x.dataset.field)) {
+          x.value = pending[x.dataset.field];
+          if (x.dataset.field === active.dataset.field) x.focus();
+        }
+  }
+  if (old.currentCPRData?.id !== currentCPRData?.id) {
+    const modal = get("cpr-modal");
+    document.querySelectorAll("#minimized-bar .minimized-item").forEach((x) => {
+      if (x.textContent.includes("Zgłoszenie CPR")) x.remove();
+    });
+    if (currentCPRData) {
+      for (const k of ["id", "city", "street", "caller", "desc"])
+        safeSetElementText("cpr-" + k, currentCPRData[k]);
+      Object.assign(modal.style, {
+        display: "flex",
+        visibility: "visible",
+        opacity: 1,
+        position: "fixed",
+        top: "54px",
+        right: "18px",
+        left: "auto",
+        zIndex: 99999,
+      });
+      startCprFormatkaAlarm();
+    } else {
+      modal.style.display = "none";
+      stopCprFormatkaAlarm();
+    }
+  }
+  get("clock-box").textContent = getSimulationClockLabel();
+  get("clock-box").classList.toggle("simulation-night", isSimulationNight());
+  updateWeatherDisplay(false);
+  ensureVersionBadgeInStatusBar();
+  for (const n of [1, 2, 5, 10]) {
+    const btn = get("btn-speed-" + n + "x");
+    if (btn)
+      Object.assign(btn.style, {
+        background: n === simSpeed ? "#0a246a" : "#e1e1e1",
+        color: n === simSpeed ? "white" : "black",
+      });
+  }
+  document.documentElement.style.visibility = "visible";
+}
+function swdSound(src) {
+  if (src === "eremiza-alarm.mp3") return playEremizaAlarm();
+  const audio = [
+    audioSelekt,
+    audioSelektKSRG,
+    audioSelektWybrane,
+    audioMotorola,
+  ].find((x) => x.src.endsWith(src));
+  if (audio) {
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  }
+}
+function swdReset() {
+  stopCprFormatkaAlarm();
+  for (const k in openRadioWindows) closeRadioWindow(k);
+  document
+    .querySelectorAll(".modal-overlay,#cpr-modal")
+    .forEach((x) => (x.style.display = "none"));
+  selectedEvIdForRadio = activeEditingId = eremizaSelected = null;
+  selectedVehicles = [];
+  ospAlarmSelections.clear();
+  document.getElementById("minimized-bar")?.replaceChildren();
+  document.getElementById("details-sis-body")?.replaceChildren();
+  document.getElementById("details-title")?.replaceChildren();
+  document.getElementById("eremiza-history-detail")?.replaceChildren();
+  document.getElementById("eremiza-history-list")?.replaceChildren();
+}
+if (!window.swdEngine) {
+  window.swdOnline = true;
+  confirmDispatch = async () => {
+    const selected = [
+      ...document.querySelectorAll("#dispatch-list input:checked"),
+    ];
+    selectedVehicles = selected.map(
+      (c) =>
+        selectedVehicles.find(
+          (v) => v.id === c.value && v.unitName === c.dataset.unit,
+        ) || { id: c.value, unitName: c.dataset.unit },
+    );
+    document.getElementById("lbl-selected-count").textContent =
+      "Wybrano pojazdów: " + selectedVehicles.length;
+    closeModal("modal-dispatch");
+  };
+  const send = (q) => swdRequest(q).catch((e) => alert(e.message));
+  const originalAccept = acceptCPRToEvent,
+    originalClose = closeCPR;
+  setSimulationSpeed = (speed) => send({ op: "speed", speed });
+  setSimulationSeason = (season) => send({ op: "season", season });
+  simulateIncomingCPR = () => send({ op: "generate" });
+  acceptCPRToEvent = async () => {
+    if (!currentCPRData) return;
+    try {
+      const cpr = await swdRequest({ op: "accept", id: currentCPRData.id });
+      const stats = shiftStats.cprAccepted;
+      currentCPRData = cpr;
+      originalAccept();
+      shiftStats.cprAccepted = stats;
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+  closeCPR = (accepted) => {
+    if (accepted || !currentCPRData) return originalClose(true);
+    return send({
+      op: "reject",
+      id: currentCPRData.id,
+      reason:
+        prompt(
+          "Podaj powód odrzucenia formatki CPR",
+          "Zgłoszenie niepotwierdzone / fałszywe",
+        ) || "Inne",
+    });
+  };
+  sendMainRadioDispatchMsg = (text) => send({ op: "main", text });
+  sendRadioReplyDynamic = (id, text) => send({ op: "radio", id, text });
+  setVehicleStatusManual = (id, status) => send({ op: "status", id, status });
+  addCustomUnit = (type) => {
+    const fields = ["Nazwa jednostki", "Miejscowość", "Adres strażnicy"].map(
+      (x) => prompt(x),
+    );
+    if (fields.every(Boolean)) send({ op: "unit", type, fields });
+  };
+  addCustomVehicle = (type) => {
+    const fields = ["Nazwa jednostki", "Numer operacyjny", "Typ i marka"].map(
+      (x) => prompt(x),
+    );
+    if (fields.every(Boolean)) send({ op: "vehicle", type, fields });
+  };
+  finishCurrentEvent = () =>
+    send({ op: "finish", id: activeEditingId ?? selectedEvIdForRadio }).then(
+      () => closeModal("modal-event"),
+    );
+  let saving = false;
+  saveEvent = async () => {
+    if (saving) return;
+    saving = true;
+    const q = {
+      op: "save",
+      id: activeEditingId,
+      rev: swdRevision,
+      services: servicesState,
+      manual: eventJrgManualOverride,
+      road: pendingExpresswayEventLocation,
+      type: document.querySelector('[name="ev-type"]:checked')?.value,
+      vehicles: selectedVehicles.map((v) => [v.id, v.unitName]),
+    };
+    for (const k of ["city", "street", "time", "desc", "jrg", "subtype"])
+      q[k] = document.getElementById("inp-ev-" + k)?.value || "";
+    try {
+      await swdRequest(q);
+      closeModal("modal-event");
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      saving = false;
+    }
+  };
+  sendOspAlarm = async () => {
+    if (ospAlarmBusy) return;
+    const ev = ospAlarmEvent();
+    if (!ev) return;
+    const ids = [
+      ...document.querySelectorAll(
+        "#osp-alarm-list input:checked:not(:disabled)",
+      ),
+    ].map((c) => c.value);
+    if (!ids.length) return alert("Wybierz zastępy OSP.");
+    ospAlarmBusy = true;
+    try {
+      await swdRequest({
+        op: "alarm",
+        id: ev.id,
+        ids,
+        mode: ospAlarmMode,
+        form: readEremizaForm(document.getElementById("osp-alarm-details")),
+      });
+      renderOspAlarm();
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      ospAlarmBusy = false;
+    }
+  };
+  resetShiftState = () => {
+    if (confirm("Zresetować tę zmianę dla obu graczy?"))
+      send({ op: "reset", id: swdRoom });
+  };
+  importShiftStateFromFile = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json";
+    input.onchange = async () => {
+      try {
+        const data = JSON.parse(await input.files[0].text());
+        if (confirm("Zastąpić bieżącą służbę zapisem?"))
+          await swdRequest({ op: "import", id: swdRoom, data });
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+    input.click();
+  };
+}

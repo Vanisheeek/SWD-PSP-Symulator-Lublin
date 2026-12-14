@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KM PSP Lublin • Logowanie</title>
+    <link rel="stylesheet" href="login.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>SWD-PSP</strong> <span>SYMULATOR &nbsp; / &nbsp; LUBLIN</span>
+      </header>
+      <section id="login">
+        <h1>Stanowisko kierowania</h1>
+        <form id="credentials">
+          <label
+            >Nick<input
+              id="nick"
+              required
+              pattern="[a-zA-Z0-9_]{3,24}"
+              title="3–24 znaki, litery bez polskich znaków, cyfry i podkreślenie"
+              autocomplete="username"
+          /></label>
+          <label
+            >Hasło<input
+              id="pass"
+              required
+              type="password"
+              maxlength="128"
+              autocomplete="current-password"
+          /></label>
+          <label id="repeat" hidden
+            >Powtórz hasło<input
+              id="again"
+              type="password"
+              autocomplete="new-password"
+          /></label>
+          <button id="submit">Zaloguj się</button
+          ><button type="button" class="secondary" id="toggle">
+            Załóż konto
+          </button>
+        </form>
+      </section>
+      <section hidden id="lobby">
+        <p id="identity"></p>
+        <h1>KM PSP Lublin – wybór zmiany</h1>
+        <div id="shifts"></div>
+        <button class="secondary" hidden id="manage">
+          Panel administratora
+        </button>
+        <button class="secondary" id="change-pass">Zmień hasło</button
+        ><button class="secondary" id="logout">Wyloguj</button>
+        <div id="panel" hidden>
+          <h2>Panel administratora</h2>
+          <div id="resets"></div>
+          <p id="players"></p>
+          <div id="users"></div>
+        </div>
+      </section>
+      <p id="message" role="status">Łączenie…</p>
+      <dialog id="password-dialog">
+        <form id="password-form">
+          <h2>Zmiana hasła</h2>
+          <label
+            >Dotychczasowe hasło<input
+              type="password"
+              name="old"
+              autocomplete="current-password"
+              required
+          /></label>
+          <label
+            >Nowe hasło<input
+              type="password"
+              name="next"
+              autocomplete="new-password"
+              minlength="10"
+              required
+          /></label>
+          <label
+            >Powtórz hasło<input
+              type="password"
+              name="repeat"
+              autocomplete="new-password"
+              required
+          /></label>
+          <button>Zapisz</button
+          ><button type="button" class="secondary" id="cancel-pass">
+            Anuluj
+          </button>
+          <p id="password-error"></p>
+        </form>
+      </dialog>
+    </main>
+    <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="auth.js"></script>
+    <script src="admin.js"></script>
+  </body>
+</html>
