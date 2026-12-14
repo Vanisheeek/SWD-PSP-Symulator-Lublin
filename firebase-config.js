@@ -11,5 +11,5 @@ window.SWD = {
     measurementId: "G-WLRKQ3Q8XH",
     projectId: "swd-psp-lublin",
   },
-  server: "https://UZUPELNIJ_ADRES_SERWERA",
+  server: "https://https://swd-psp-lublin.onrender.com",
 };
