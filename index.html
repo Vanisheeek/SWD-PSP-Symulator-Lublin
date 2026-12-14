@@ -202,8 +202,12 @@
                                     <input type="text" id="inp-ev-street" placeholder="Ulica / Nr budynku">
                                 </div>
                                 <div class="form-row" style="margin-top: 4px;">
-                                    <div class="form-group" style="flex:1;"><label>Obiekt:</label><input type="text"></div>
-                                    <div class="form-group" style="width:50px;"><label>Piętro:</label><input type="text" value="0"></div>
+                                    <div style="display:grid;grid-template-columns:auto minmax(40px,1fr) auto minmax(43px,1fr) auto 40px auto minmax(48px,1.3fr);gap:3px;align-items:center;width:100%">
+                                    <label for="inp-ev-site">Obiekt:</label><input id="inp-ev-site" type="text" maxlength="120" style="grid-column:2/-1;min-width:0">
+                                    <label for="inp-ev-roadNo">Nr drogi:</label><input id="inp-ev-roadNo" type="text" maxlength="120" style="min-width:0;width:100%;box-sizing:border-box">
+                                    <label for="inp-ev-kmMark">Pikietaż:</label><input id="inp-ev-kmMark" type="text" maxlength="120" style="min-width:0;width:100%;box-sizing:border-box">
+                                    <label for="inp-ev-floorNo">Piętro:</label><input id="inp-ev-floorNo" type="number" maxlength="120" style="min-width:0;width:100%;box-sizing:border-box">
+                                    <label for="inp-ev-floorText">Opis piętra:</label><input id="inp-ev-floorText" type="text" maxlength="120" style="min-width:0;width:100%;box-sizing:border-box"></div>
                                 </div>
                             </div>
 

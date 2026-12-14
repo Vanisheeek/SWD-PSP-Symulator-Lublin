@@ -47,6 +47,10 @@ function swdRestore(snapshot) {
     cprSourceQueue,
   } = data);
 }
+function pzrAssignments(list) {
+  return JSON.stringify(list.filter(e=>e.type==='PZR'&&e.status==='ACTIVE')
+    .map(e=>[e.id,e.city,e.vehicles.map(v=>v.id)]));
+}
 function swdFrame(json) {
   const old = swdState(),
     data = { ...old, ...JSON.parse(json) },
@@ -57,22 +61,25 @@ function swdFrame(json) {
     changed("unitsPSP") ||
     changed("unitsOSP") ||
     changed("unitExactLocations") ||
-    changed("events")
+    (changed("events") && pzrAssignments(old.events)!==pzrAssignments(events))
   ) {
     renderUnits();
     if (get("modal-sis")?.style.display === "flex") renderSiSManagerList();
   }
   if (changed("mainRadioLogs")) updateMainRadioChat();
+  if(changed("events")){
+  const prev=new Map(old.events.map(ev=>[ev.id,ev]));
   for (const ev of events) {
-    const before = old.events.find((e) => e.id === ev.id);
+    const before = prev.get(ev.id);
     if (before && (ev.radioLogs?.length || 0) > (before.radioLogs?.length || 0))
       showIncomingEventRadio(ev.id);
   }
   if (!events.some((e) => e.id === selectedEvIdForRadio) && events.length)
     selectEvent(events.at(-1).id);
-  if (changed("events")) {
+  else {
     renderEvents();
     renderSelectedEventDetails();
+  }
   }
   if (
     changed("events") ||
@@ -83,7 +90,7 @@ function swdFrame(json) {
     changed("unitsOSP")
   )
     updateMapMarkers();
-  if (get("modal-reports")?.style.display === "flex") openReportsModal();
+  if ((changed("events")||changed("shiftStats")) && get("modal-reports")?.style.display === "flex") openReportsModal();
   if (
     changed("eremizaRecords") &&
     get("modal-eremiza-history")?.style.display === "flex"
@@ -128,7 +135,8 @@ function swdFrame(json) {
   }
   get("clock-box").textContent = getSimulationClockLabel();
   get("clock-box").classList.toggle("simulation-night", isSimulationNight());
-  updateWeatherDisplay(false);
+  if(changed("currentWeather")||changed("selectedSeasonOverride"))updateWeatherDisplay(false);
+  if(changed("simSpeed")){
   ensureVersionBadgeInStatusBar();
   for (const n of [1, 2, 5, 10]) {
     const btn = get("btn-speed-" + n + "x");
@@ -137,6 +145,7 @@ function swdFrame(json) {
         background: n === simSpeed ? "#0a246a" : "#e1e1e1",
         color: n === simSpeed ? "white" : "black",
       });
+  }
   }
   document.documentElement.style.visibility = "visible";
 }
@@ -247,7 +256,7 @@ if (!window.swdEngine) {
       type: document.querySelector('[name="ev-type"]:checked')?.value,
       vehicles: selectedVehicles.map((v) => [v.id, v.unitName]),
     };
-    for (const k of ["city", "street", "time", "desc", "jrg", "subtype"])
+    for (const k of ["city", "street", "time", "desc", "jrg", "subtype", ...locationFields])
       q[k] = document.getElementById("inp-ev-" + k)?.value || "";
     try {
       await swdRequest(q);

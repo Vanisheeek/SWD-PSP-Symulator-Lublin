@@ -133,6 +133,9 @@ async function engineCommand(q) {
       } else openNewEventModal();
       for (const k of ["city", "street", "time", "desc", "jrg"])
         el("inp-ev-" + k).value = clean(q[k]);
+      for (const k of locationFields) {
+        if (typeof q[k] === "string") el("inp-ev-" + k).value = clean(q[k], 120);
+      }
       const radio = [...document.getElementsByName("ev-type")].find(
         (x) => x.value === q.type,
       );
