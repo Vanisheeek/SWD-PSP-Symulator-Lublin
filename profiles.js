@@ -3352,6 +3352,138 @@ var RAW_PROFILES = [
             []
         ],
         [
+            "Borkowizna",
+            "gm. Strzyżewice",
+            51.011944, 22.419444,
+            []
+        ],
+        [
+            "Bystrzyca Nowa",
+            "gm. Strzyżewice",
+            51.059722, 22.454444,
+            []
+        ],
+        [
+            "Bystrzyca Stara",
+            "gm. Strzyżewice",
+            51.073333, 22.465556,
+            []
+        ],
+        [
+            "Dębina",
+            "gm. Strzyżewice",
+            51.032778, 22.430833,
+            []
+        ],
+        [
+            "Dębszczyzna",
+            "gm. Strzyżewice",
+            51.018333, 22.461111,
+            []
+        ],
+        [
+            "Franciszków",
+            "gm. Strzyżewice",
+            51.055000, 22.422778,
+            []
+        ],
+        [
+            "Iżyce",
+            "gm. Strzyżewice",
+            51.088056, 22.511111,
+            []
+        ],
+        [
+            "Kajetanówka",
+            "gm. Strzyżewice",
+            51.081111, 22.426667,
+            []
+        ],
+        [
+            "Kiełczewice Dolne",
+            "gm. Strzyżewice",
+            51.025833, 22.426389,
+            []
+        ],
+        [
+            "Kiełczewice Górne",
+            "gm. Strzyżewice",
+            51.000278, 22.423611,
+            []
+        ],
+        [
+            "Kiełczewice Maryjskie",
+            "gm. Strzyżewice",
+            51.015278, 22.426389,
+            []
+        ],
+        [
+            "Kiełczewice Pierwsze",
+            "gm. Strzyżewice",
+            51.000833, 22.467500,
+            []
+        ],
+        [
+            "Kolonia Kiełczewice Dolne",
+            "gm. Strzyżewice",
+            51.030278, 22.405556,
+            []
+        ],
+        [
+            "Osmolice Drugie",
+            "gm. Strzyżewice",
+            51.109444, 22.466111,
+            []
+        ],
+        [
+            "Osmolice Pierwsze",
+            "gm. Strzyżewice",
+            51.116389, 22.494444,
+            []
+        ],
+        [
+            "Pawłów",
+            "gm. Strzyżewice",
+            51.054444, 22.482500,
+            []
+        ],
+        [
+            "Pawłówek",
+            "gm. Strzyżewice",
+            51.058333, 22.470278,
+            []
+        ],
+        [
+            "Piotrowice",
+            "gm. Strzyżewice",
+            51.086944, 22.477500,
+            []
+        ],
+        [
+            "Polanówka",
+            "gm. Strzyżewice",
+            51.128611, 22.515278,
+            []
+        ],
+        [
+            "Pszczela Wola",
+            "gm. Strzyżewice",
+            51.110833, 22.503889,
+            []
+        ],
+        [
+            "Strzyżewice",
+            "gm. Strzyżewice",
+            51.051944, 22.446111,
+            []
+        ],
+        [
+            "Żabia Wola",
+            "gm. Strzyżewice",
+            51.120000, 22.515000,
+            []
+        ],
+        [
             "Bychawa",
             "m. Bychawa",
             51.01554006878896, 22.534372090573633,
@@ -3409,6 +3541,1032 @@ var RAW_PROFILES = [
     "ul. Zamkowa"
 ]
     ],
+        [
+            "Abramów",
+            "gm. Bychawa",
+            51.04583333, 22.53083333,
+            []
+        ],
+        [
+            "Biesiadki",
+            "gm. Bychawa",
+            51.01416667, 22.61666667,
+            []
+        ],
+        [
+            "Bychawka Druga",
+            "gm. Bychawa",
+            51.05666667, 22.52361111,
+            []
+        ],
+        [
+            "Bychawka Druga-Kolonia",
+            "gm. Bychawa",
+            51.04750000, 22.53611111,
+            []
+        ],
+        [
+            "Bychawka Pierwsza",
+            "gm. Bychawa",
+            51.07000000, 22.52222222,
+            []
+        ],
+        [
+            "Bychawka Trzecia",
+            "gm. Bychawa",
+            51.07194444, 22.53083333,
+            []
+        ],
+        [
+            "Bychawka Trzecia-Kolonia",
+            "gm. Bychawa",
+            51.06833333, 22.54916667,
+            []
+        ],
+        [
+            "Gałęzów",
+            "gm. Bychawa",
+            50.98944444, 22.53333333,
+            []
+        ],
+        [
+            "Gałęzów-Kolonia Druga",
+            "gm. Bychawa",
+            50.98111111, 22.48250000,
+            []
+        ],
+        [
+            "Gałęzów-Kolonia Pierwsza",
+            "gm. Bychawa",
+            50.99527778, 22.48444444,
+            []
+        ],
+        [
+            "Józefin",
+            "gm. Bychawa",
+            51.06111111, 22.54194444,
+            []
+        ],
+        [
+            "Józwów",
+            "gm. Bychawa",
+            50.95722222, 22.48722222,
+            []
+        ],
+        [
+            "Karolin",
+            "gm. Bychawa",
+            50.92583333, 22.54944444,
+            []
+        ],
+        [
+            "Kolonia Józwów",
+            "gm. Bychawa",
+            50.96527778, 22.48555556,
+            []
+        ],
+        [
+            "Kolonia Kowersk",
+            "gm. Bychawa",
+            50.97750000, 22.45638889,
+            []
+        ],
+        [
+            "Kolonia Ośniak",
+            "gm. Bychawa",
+            50.96361111, 22.61944444,
+            []
+        ],
+        [
+            "Kolonia Szlachta",
+            "gm. Bychawa",
+            50.94277778, 22.57638889,
+            []
+        ],
+        [
+            "Kolonia Tuszów",
+            "gm. Bychawa",
+            51.08416667, 22.53138889,
+            []
+        ],
+        [
+            "Kolonia Wincentówek Drugi",
+            "gm. Bychawa",
+            51.03722222, 22.55388889,
+            []
+        ],
+        [
+            "Kolonia Wincentówek Pierwszy",
+            "gm. Bychawa",
+            51.03444444, 22.50833333,
+            []
+        ],
+        [
+            "Kolonia Zdrapy",
+            "gm. Bychawa",
+            51.04166667, 22.49500000,
+            []
+        ],
+        [
+            "Kopanina",
+            "gm. Bychawa",
+            50.95777778, 22.57972222,
+            []
+        ],
+        [
+            "Kosarzew Dolny-Kolonia",
+            "gm. Bychawa",
+            50.99027778, 22.60638889,
+            []
+        ],
+        [
+            "Kowersk",
+            "gm. Bychawa",
+            50.97333333, 22.46361111,
+            []
+        ],
+        [
+            "Krasławek",
+            "gm. Bychawa",
+            50.96277778, 22.58472222,
+            []
+        ],
+        [
+            "Kąty",
+            "gm. Bychawa",
+            50.95277778, 22.61027778,
+            []
+        ],
+        [
+            "Leśniczówka",
+            "gm. Bychawa",
+            51.00388889, 22.49416667,
+            []
+        ],
+        [
+            "Majdan Gałęzowski",
+            "gm. Bychawa",
+            50.99833333, 22.52500000,
+            []
+        ],
+        [
+            "Majdan Osowski",
+            "gm. Bychawa",
+            51.03638889, 22.60333333,
+            []
+        ],
+        [
+            "Marynki",
+            "gm. Bychawa",
+            50.96583333, 22.55666667,
+            []
+        ],
+        [
+            "Marysin",
+            "gm. Bychawa",
+            51.00111111, 22.55333333,
+            []
+        ],
+        [
+            "Niwka",
+            "gm. Bychawa",
+            51.02166667, 22.58861111,
+            []
+        ],
+        [
+            "Olszowiec",
+            "gm. Bychawa",
+            51.01472222, 22.59250000,
+            []
+        ],
+        [
+            "Olszowiec-Kolonia",
+            "gm. Bychawa",
+            51.02000000, 22.60583333,
+            []
+        ],
+        [
+            "Osowa",
+            "gm. Bychawa",
+            51.04472222, 22.58027778,
+            []
+        ],
+        [
+            "Osowa-Kolonia",
+            "gm. Bychawa",
+            51.02833333, 22.59944444,
+            []
+        ],
+        [
+            "Podzamcze",
+            "gm. Bychawa",
+            51.02527778, 22.50305556,
+            []
+        ],
+        [
+            "Radków",
+            "gm. Bychawa",
+            51.08138889, 22.51666667,
+            []
+        ],
+        [
+            "Romanów",
+            "gm. Bychawa",
+            51.00250000, 22.60444444,
+            []
+        ],
+        [
+            "Skawinek",
+            "gm. Bychawa",
+            51.00388889, 22.58361111,
+            []
+        ],
+        [
+            "Stara Wieś Druga",
+            "gm. Bychawa",
+            50.94500000, 22.53888889,
+            []
+        ],
+        [
+            "Stara Wieś Pierwsza",
+            "gm. Bychawa",
+            50.94305556, 22.57333333,
+            []
+        ],
+        [
+            "Stara Wieś Trzecia",
+            "gm. Bychawa",
+            50.93722222, 22.52750000,
+            []
+        ],
+        [
+            "Urszulin",
+            "gm. Bychawa",
+            50.96666667, 22.61472222,
+            []
+        ],
+        [
+            "Wandzin",
+            "gm. Bychawa",
+            51.01861111, 22.54388889,
+            []
+        ],
+        [
+            "Wincentówek",
+            "gm. Bychawa",
+            51.03694444, 22.53111111,
+            []
+        ],
+        [
+            "Wola Duża",
+            "gm. Bychawa",
+            51.01222222, 22.56638889,
+            []
+        ],
+        [
+            "Wola Duża-Kolonia",
+            "gm. Bychawa",
+            51.02694444, 22.57277778,
+            []
+        ],
+        [
+            "Wola Gałęzowska",
+            "gm. Bychawa",
+            50.97111111, 22.53500000,
+            []
+        ],
+        [
+            "Wola Gałęzowska-Kolonia",
+            "gm. Bychawa",
+            50.95916667, 22.50666667,
+            []
+        ],
+        [
+            "Wólka Osowska",
+            "gm. Bychawa",
+            51.03444444, 22.61861111,
+            []
+        ],
+        [
+            "Władysławów",
+            "gm. Bychawa",
+            50.97861111, 22.59555556,
+            []
+        ],
+        [
+            "Zadębie",
+            "gm. Bychawa",
+            51.01972222, 22.54055556,
+            []
+        ],
+        [
+            "Zajezierze",
+            "gm. Bychawa",
+            50.94138889, 22.52916667,
+            []
+        ],
+        [
+            "Zaraszów",
+            "gm. Bychawa",
+            50.98194444, 22.58416667,
+            []
+        ],
+        [
+            "Zaraszów-Kolonia",
+            "gm. Bychawa",
+            50.96750000, 22.59388889,
+            []
+        ],
+        [
+            "Zdrapy",
+            "gm. Bychawa",
+            51.04277778, 22.51861111,
+            []
+        ],
+        [
+            "Ziunin",
+            "gm. Bychawa",
+            51.00500000, 22.61694444,
+            []
+        ],
+        [
+            "Łęczyca",
+            "gm. Bychawa",
+            51.01333333, 22.49277778,
+            []
+        ],
+        [
+            "Antoniówka",
+            "gm. Wysokie",
+            50.92388889, 22.74972222,
+            []
+        ],
+        [
+            "Baldachów",
+            "gm. Wysokie",
+            50.95083333, 22.70527778,
+            []
+        ],
+        [
+            "Biskupie",
+            "gm. Wysokie",
+            50.86250000, 22.64777778,
+            []
+        ],
+        [
+            "Biskupie-Kolonia",
+            "gm. Wysokie",
+            50.85916667, 22.61611111,
+            []
+        ],
+        [
+            "Borowszczyzna",
+            "gm. Wysokie",
+            50.92388889, 22.63194444,
+            []
+        ],
+        [
+            "Cegielnia",
+            "gm. Wysokie",
+            50.89527778, 22.71333333,
+            []
+        ],
+        [
+            "Dragany",
+            "gm. Wysokie",
+            50.88972222, 22.65583333,
+            []
+        ],
+        [
+            "Giełczew Druga",
+            "gm. Wysokie",
+            50.95750000, 22.66861111,
+            []
+        ],
+        [
+            "Giełczew Pierwsza",
+            "gm. Wysokie",
+            50.95666667, 22.68638889,
+            []
+        ],
+        [
+            "Giełczew-Doły",
+            "gm. Wysokie",
+            50.94861111, 22.71861111,
+            []
+        ],
+        [
+            "Giełczew-Kolonia",
+            "gm. Wysokie",
+            50.96277778, 22.70111111,
+            []
+        ],
+        [
+            "Guzówka",
+            "gm. Wysokie",
+            50.86222222, 22.69055556,
+            []
+        ],
+        [
+            "Jabłonowo",
+            "gm. Wysokie",
+            50.91333333, 22.75055556,
+            []
+        ],
+        [
+            "Józefin",
+            "gm. Wysokie",
+            50.92194444, 22.66888889,
+            []
+        ],
+        [
+            "Kajetanów",
+            "gm. Wysokie",
+            50.95277778, 22.64027778,
+            []
+        ],
+        [
+            "Kolenisty",
+            "gm. Wysokie",
+            50.96111111, 22.71166667,
+            []
+        ],
+        [
+            "Kolonia Biskupie-Polesiska",
+            "gm. Wysokie",
+            50.85138889, 22.60361111,
+            []
+        ],
+        [
+            "Kolonia Maciejów Stary",
+            "gm. Wysokie",
+            50.89055556, 22.74722222,
+            []
+        ],
+        [
+            "Kolonia Nowy Dwór",
+            "gm. Wysokie",
+            50.87833333, 22.69111111,
+            []
+        ],
+        [
+            "Kolonia Spławy",
+            "gm. Wysokie",
+            50.95194444, 22.61305556,
+            []
+        ],
+        [
+            "Maciejów Nowy",
+            "gm. Wysokie",
+            50.89638889, 22.74833333,
+            []
+        ],
+        [
+            "Maciejów Stary",
+            "gm. Wysokie",
+            50.90138889, 22.72972222,
+            []
+        ],
+        [
+            "Nowy Dwór",
+            "gm. Wysokie",
+            50.87250000, 22.67444444,
+            []
+        ],
+        [
+            "Radomirka",
+            "gm. Wysokie",
+            50.95194444, 22.74361111,
+            []
+        ],
+        [
+            "Resztówka",
+            "gm. Wysokie",
+            50.96166667, 22.69833333,
+            []
+        ],
+        [
+            "Rezerwa",
+            "gm. Wysokie",
+            50.88361111, 22.76055556,
+            []
+        ],
+        [
+            "Spławy",
+            "gm. Wysokie",
+            50.93583333, 22.62861111,
+            []
+        ],
+        [
+            "Stara Guzówka",
+            "gm. Wysokie",
+            50.85277778, 22.67250000,
+            []
+        ],
+        [
+            "Stary Dwór",
+            "gm. Wysokie",
+            50.90166667, 22.67722222,
+            []
+        ],
+        [
+            "Stolnikowizna",
+            "gm. Wysokie",
+            50.93277778, 22.74555556,
+            []
+        ],
+        [
+            "Słupeczno",
+            "gm. Wysokie",
+            50.91055556, 22.71694444,
+            []
+        ],
+        [
+            "Wysokie",
+            "gm. Wysokie",
+            50.90944444, 22.66500000,
+            []
+        ],
+        [
+            "Zabłocie",
+            "gm. Wysokie",
+            50.87111111, 22.66027778,
+            []
+        ],
+        [
+            "Zalasek",
+            "gm. Wysokie",
+            50.94888889, 22.69777778,
+            []
+        ],
+        [
+            "Łosień",
+            "gm. Wysokie",
+            50.92444444, 22.69861111,
+            []
+        ],
+        [
+            "Annów",
+            "gm. Zakrzew",
+            50.91972222, 22.49944444,
+            []
+        ],
+        [
+            "Baraki",
+            "gm. Zakrzew",
+            50.89777778, 22.56555556,
+            []
+        ],
+        [
+            "Boćków",
+            "gm. Zakrzew",
+            50.87888889, 22.62222222,
+            []
+        ],
+        [
+            "Boża Wola",
+            "gm. Zakrzew",
+            50.92361111, 22.45861111,
+            []
+        ],
+        [
+            "Budy",
+            "gm. Zakrzew",
+            50.86666667, 22.60277778,
+            []
+        ],
+        [
+            "Dębina",
+            "gm. Zakrzew",
+            50.92777778, 22.47833333,
+            []
+        ],
+        [
+            "Emilin",
+            "gm. Zakrzew",
+            50.93388889, 22.49777778,
+            []
+        ],
+        [
+            "Flisówka",
+            "gm. Zakrzew",
+            50.92777778, 22.49083333,
+            []
+        ],
+        [
+            "Gwizdów",
+            "gm. Zakrzew",
+            50.86111111, 22.55583333,
+            []
+        ],
+        [
+            "Karolin",
+            "gm. Zakrzew",
+            50.92694444, 22.54611111,
+            []
+        ],
+        [
+            "Kolonia Litwa",
+            "gm. Zakrzew",
+            50.94750000, 22.50111111,
+            []
+        ],
+        [
+            "Kolonia Nikodemów",
+            "gm. Zakrzew",
+            50.90083333, 22.54083333,
+            []
+        ],
+        [
+            "Kolonia Pniaki",
+            "gm. Zakrzew",
+            50.91472222, 22.52694444,
+            []
+        ],
+        [
+            "Kolonia Tarnawka",
+            "gm. Zakrzew",
+            50.89888889, 22.61722222,
+            []
+        ],
+        [
+            "Majdan Starowiejski",
+            "gm. Zakrzew",
+            50.94166667, 22.47861111,
+            []
+        ],
+        [
+            "Nikodemów",
+            "gm. Zakrzew",
+            50.90972222, 22.55027778,
+            []
+        ],
+        [
+            "Nowa Wieś",
+            "gm. Zakrzew",
+            50.89166667, 22.58111111,
+            []
+        ],
+        [
+            "Podgaj",
+            "gm. Zakrzew",
+            50.86583333, 22.62055556,
+            []
+        ],
+        [
+            "Ponikwy",
+            "gm. Zakrzew",
+            50.86666667, 22.56750000,
+            []
+        ],
+        [
+            "Szczukówka",
+            "gm. Zakrzew",
+            50.93277778, 22.47833333,
+            []
+        ],
+        [
+            "Szklarnia",
+            "gm. Zakrzew",
+            50.92000000, 22.51194444,
+            []
+        ],
+        [
+            "Targowisko",
+            "gm. Zakrzew",
+            50.86916667, 22.63194444,
+            []
+        ],
+        [
+            "Targowisko-Kolonia",
+            "gm. Zakrzew",
+            50.87388889, 22.63416667,
+            []
+        ],
+        [
+            "Tarnawka Druga",
+            "gm. Zakrzew",
+            50.91388889, 22.61500000,
+            []
+        ],
+        [
+            "Tarnawka Pierwsza",
+            "gm. Zakrzew",
+            50.91388889, 22.59694444,
+            []
+        ],
+        [
+            "Troszczyn",
+            "gm. Zakrzew",
+            50.91972222, 22.56916667,
+            []
+        ],
+        [
+            "Widniówka",
+            "gm. Zakrzew",
+            50.87250000, 22.62888889,
+            []
+        ],
+        [
+            "Wojdat Annowski",
+            "gm. Zakrzew",
+            50.91583333, 22.47583333,
+            []
+        ],
+        [
+            "Wygoda",
+            "gm. Zakrzew",
+            50.90416667, 22.54194444,
+            []
+        ],
+        [
+            "Wólka Ponikiewska",
+            "gm. Zakrzew",
+            50.86444444, 22.59527778,
+            []
+        ],
+        [
+            "Zakrzew",
+            "gm. Zakrzew",
+            50.88916667, 22.59222222,
+            []
+        ],
+        [
+            "Zakrzew-Kolonia",
+            "gm. Zakrzew",
+            50.88611111, 22.60527778,
+            []
+        ],
+        [
+            "Antoniówka",
+            "gm. Krzczonów",
+            51.06416667, 22.76916667,
+            []
+        ],
+        [
+            "Borzęcin",
+            "gm. Krzczonów",
+            50.98611111, 22.72305556,
+            []
+        ],
+        [
+            "Boży Dar",
+            "gm. Krzczonów",
+            51.01138889, 22.65861111,
+            []
+        ],
+        [
+            "Gierniak",
+            "gm. Krzczonów",
+            50.98833333, 22.67750000,
+            []
+        ],
+        [
+            "Habajdziak",
+            "gm. Krzczonów",
+            50.94805556, 22.77611111,
+            []
+        ],
+        [
+            "Klin",
+            "gm. Krzczonów",
+            51.01027778, 22.66694444,
+            []
+        ],
+        [
+            "Kolonia Kosarzew Górny",
+            "gm. Krzczonów",
+            50.98666667, 22.65944444,
+            []
+        ],
+        [
+            "Kolonia Zakrzyże",
+            "gm. Krzczonów",
+            50.97472222, 22.76694444,
+            []
+        ],
+        [
+            "Kosarzew Dolny",
+            "gm. Krzczonów",
+            50.98361111, 22.61972222,
+            []
+        ],
+        [
+            "Kosarzew Górny",
+            "gm. Krzczonów",
+            50.98583333, 22.64666667,
+            []
+        ],
+        [
+            "Kosarzew Średni",
+            "gm. Krzczonów",
+            50.98666667, 22.63166667,
+            []
+        ],
+        [
+            "Kosarzew-Stróża",
+            "gm. Krzczonów",
+            50.97722222, 22.64055556,
+            []
+        ],
+        [
+            "Kosarzew-Stróża-Kolonia",
+            "gm. Krzczonów",
+            50.97472222, 22.64666667,
+            []
+        ],
+        [
+            "Krzczonów",
+            "gm. Krzczonów",
+            51.00694444, 22.71055556,
+            []
+        ],
+        [
+            "Krzczonów Drugi",
+            "gm. Krzczonów",
+            50.96583333, 22.72805556,
+            []
+        ],
+        [
+            "Krzczonów Pierwszy",
+            "gm. Krzczonów",
+            50.98138889, 22.69583333,
+            []
+        ],
+        [
+            "Krzczonów Trzeci",
+            "gm. Krzczonów",
+            50.98388889, 22.74222222,
+            []
+        ],
+        [
+            "Krzczonów-Folwark",
+            "gm. Krzczonów",
+            51.00750000, 22.68333333,
+            []
+        ],
+        [
+            "Krzczonów-Sołtysy",
+            "gm. Krzczonów",
+            51.00805556, 22.72750000,
+            []
+        ],
+        [
+            "Krzczonów-Wójtostwo",
+            "gm. Krzczonów",
+            51.00333333, 22.70138889,
+            []
+        ],
+        [
+            "Lewandowszczyzna",
+            "gm. Krzczonów",
+            51.00861111, 22.63194444,
+            []
+        ],
+        [
+            "Lipniak",
+            "gm. Krzczonów",
+            51.02444444, 22.73416667,
+            []
+        ],
+        [
+            "Majdan",
+            "gm. Krzczonów",
+            51.03777778, 22.70083333,
+            []
+        ],
+        [
+            "Majdan Policki",
+            "gm. Krzczonów",
+            51.08305556, 22.77666667,
+            []
+        ],
+        [
+            "Majdanek-Żuków",
+            "gm. Krzczonów",
+            51.03444444, 22.75888889,
+            []
+        ],
+        [
+            "Marysin",
+            "gm. Krzczonów",
+            51.06000000, 22.75083333,
+            []
+        ],
+        [
+            "Nowiny Żukowskie",
+            "gm. Krzczonów",
+            51.06944444, 22.74166667,
+            []
+        ],
+        [
+            "Olszanka",
+            "gm. Krzczonów",
+            51.03916667, 22.72638889,
+            []
+        ],
+        [
+            "Pamięcin",
+            "gm. Krzczonów",
+            51.00750000, 22.78666667,
+            []
+        ],
+        [
+            "Piotrkówek",
+            "gm. Krzczonów",
+            51.03027778, 22.67777778,
+            []
+        ],
+        [
+            "Policzyzna",
+            "gm. Krzczonów",
+            51.04472222, 22.79694444,
+            []
+        ],
+        [
+            "Pustelnik",
+            "gm. Krzczonów",
+            51.02111111, 22.80638889,
+            []
+        ],
+        [
+            "Rynek",
+            "gm. Krzczonów",
+            51.00722222, 22.70916667,
+            []
+        ],
+        [
+            "Skałka",
+            "gm. Krzczonów",
+            51.01500000, 22.69888889,
+            []
+        ],
+        [
+            "Sobieska Wola Druga",
+            "gm. Krzczonów",
+            50.95944444, 22.76583333,
+            []
+        ],
+        [
+            "Sobieska Wola Pierwsza",
+            "gm. Krzczonów",
+            50.96611111, 22.78722222,
+            []
+        ],
+        [
+            "Teklin",
+            "gm. Krzczonów",
+            50.98194444, 22.66944444,
+            []
+        ],
+        [
+            "Walentynów",
+            "gm. Krzczonów",
+            51.00833333, 22.77777778,
+            []
+        ],
+        [
+            "Wojciechówek",
+            "gm. Krzczonów",
+            51.06055556, 22.77805556,
+            []
+        ],
+        [
+            "Zastawie",
+            "gm. Krzczonów",
+            51.03250000, 22.74388889,
+            []
+        ],
+        [
+            "Zaścieżki",
+            "gm. Krzczonów",
+            51.04166667, 22.75000000,
+            []
+        ],
+        [
+            "Zielona",
+            "gm. Krzczonów",
+            50.99500000, 22.66972222,
+            []
+        ],
+        [
+            "Żuków Drugi",
+            "gm. Krzczonów",
+            51.03472222, 22.76388889,
+            []
+        ],
+        [
+            "Żuków Pierwszy",
+            "gm. Krzczonów",
+            51.03805556, 22.77333333,
+            []
+        ],
+        [
+            "Żuków-Kolonia",
+            "gm. Krzczonów",
+            51.04166667, 22.78611111,
+            []
+        ],
     ],
     "psp": [
         [
