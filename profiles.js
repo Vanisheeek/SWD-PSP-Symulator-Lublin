@@ -4599,7 +4599,7 @@ var RAW_PROFILES = [
                 ],
                 [
                     "301[L]51",
-                    "SD 42 Iveco Magirus 160E30/ Magirus",
+                    "SD-32 – Iveco Eurocargo FF160E32 / Magirus",
                     2
                 ],
                 [
@@ -4648,8 +4648,8 @@ var RAW_PROFILES = [
                     2
                 ],
                 [
-                    "302[L]53",
-                    "SH 25 MAN TGL 12.240/Bumar-Koszalin",
+                    "302[L]51",
+                    "SD 37 Iveco Magirus 160E30/ Magirus",
                     2
                 ],
                 [
@@ -4665,6 +4665,11 @@ var RAW_PROFILES = [
                 [
                     "302[L]71",
                     "SRWys Mercedes Benz Atego 1327 4x4/Bocar",
+                    3
+                ],
+                [
+                    "302[L]72",
+                    "SLRWys Volkswagen Crafter",
                     3
                 ],
                 [
@@ -4754,7 +4759,7 @@ var RAW_PROFILES = [
                 ],
                 [
                     "304[L]51",
-                    "SCD-37 Iveco Eurocargo 160E30/Magirus",
+                    "SD 42 Iveco EuroCargo 160E32/Magirus",
                     2
                 ],
                 [
@@ -4803,6 +4808,11 @@ var RAW_PROFILES = [
                     2
                 ],
                 [
+                    "305[L]82",
+                    "SCKn Iveco Trakker 500/ZAMET",
+                    2
+                ],
+                [
                     "305[L]90",
                     "SLRr Isuzu D-MAX",
                     1
@@ -4847,7 +4857,7 @@ var RAW_PROFILES = [
     ],
     "osp": [
         [
-            ".OSP KSRG Babin",
+            "OSP KSRG Babin",
             "Babin",
             "Babin 159A, 24-200 Babin",
             51.170170309966004,
@@ -4867,7 +4877,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Bełżyce",
+            "OSP KSRG Bełżyce",
             "Bełżyce",
             "Ksiedza Biskupa Tomasza Wilczyńskiego 7A, 24-200 Bełżyce",
             51.17145750754837,
@@ -4887,7 +4897,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Borzechów",
+            "OSP KSRG Borzechów",
             "Borzechów",
             "Borzechów 1, 24-224",
             51.0907819495423,
@@ -4900,6 +4910,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q02",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]38",
                     "SLKw Peugot Boxer",
                     6
@@ -4907,7 +4922,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Chmiel",
+            "OSP KSRG Chmiel",
             "Chmiel",
             "Chmiel Pierwszy 23, 23-114 Chmiel Pierwszy",
             51.08760525179922,
@@ -4918,11 +4933,16 @@ var RAW_PROFILES = [
                     "339[L]82",
                     "GBA 3/27 Scania P360/ WISS",
                     6
+                ],
+                [
+                    "339[L]Q03",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Dragany",
+            "OSP KSRG Dragany",
             "Dragany",
             "Dragany 167, 23-145 Dragany",
             50.88895247589527,
@@ -4935,6 +4955,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q04",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]22",
                     "GBA 4/28 MAN TGM 18.320/Szczęśniak",
                     6
@@ -4942,7 +4967,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Garbów",
+            "OSP KSRG Garbów",
             "Garbów",
             "Krakowskie Przedmieście 63, 21-080 Garbów",
             51.3510572130496,
@@ -4967,7 +4992,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Kozubszczyzna",
+            "OSP KSRG Kozubszczyzna",
             "Kozubszczyzna",
             "Kozubszczyzna 127B, 21-030 Kozubszczyzna",
             51.22367796773349,
@@ -4987,7 +5012,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Krasienin",
+            "OSP KSRG Krasienin",
             "Krasienin",
             "Krasienin-Kolonia 18a, 21-025 Krasienin-Kolonia",
             51.36459830870726,
@@ -5000,6 +5025,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q06",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]94",
                     "GLBM 0,2/0,5 Peugeot Boxer/Iuvo Cars",
                     6
@@ -5007,7 +5037,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Maciejów Stary",
+            "OSP KSRG Maciejów Stary",
             "Maciejów Stary",
             "Maciejów Stary 45A, 23-145 Maciejów Stary",
             50.90050619669896,
@@ -5027,7 +5057,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Matczyn-Wojcieszyn",
+            "OSP KSRG Matczyn-Wojcieszyn",
             "Matczyn-Wojcieszyn",
             "Matczyn 25, 24-200 Matczyn",
             51.20433133901405,
@@ -5040,6 +5070,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q01",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]60",
                     "GLBM Ford Transit/Frank Cars",
                     6
@@ -5047,7 +5082,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Mętów",
+            "OSP KSRG Mętów",
             "Mętów",
             "Mętów 165, 20-388 Mętów",
             51.14717947750697,
@@ -5072,7 +5107,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Moszenki",
+            "OSP KSRG Moszenki",
             "Moszenki",
             "Moszenki 5, 21-008 Moszenki",
             51.303702894506344,
@@ -5102,7 +5137,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Nasutów",
+            "OSP KSRG Nasutów",
             "Nasutów",
             "Nasutów 99 D, 21-025 Nasutów",
             51.3626853428774,
@@ -5122,7 +5157,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Niedrzwica Kościelna",
+            "OSP KSRG Niedrzwica Kościelna",
             "Niedrzwica Kościelna",
             "Lipowa 32, 24-220 Niedrzwica Kościelna",
             51.08475574948593,
@@ -5137,7 +5172,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Niedrzwica Duża",
+            "OSP KSRG Niedrzwica Duża",
             "Niedrzwica Duża",
             "Lubelska 10, 24-220 Niedrzwica Duża",
             51.112406467435314,
@@ -5157,7 +5192,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Niemce",
+            "OSP KSRG Niemce",
             "Niemce",
             "Różana 10, 21-025 Niemce",
             51.3603787073886,
@@ -5177,7 +5212,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Piotrków",
+            "OSP KSRG Piotrków",
             "Piotrków",
             "Piotrków Drugi 10, 23-114 Piotrków Drugi",
             51.053439122960974,
@@ -5192,7 +5227,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Pawlin",
+            "OSP KSRG Pawlin",
             "Pawlin",
             "Pawlin 27A, 21-030 Motycz",
             51.19740924035124,
@@ -5205,6 +5240,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q05",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]44",
                     "GLM Ford Transit/Stolarczyk",
                     6
@@ -5212,7 +5252,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Piotrowice",
+            "OSP KSRG Piotrowice",
             "Piotrowice",
             "Piotrowice 143, 23-107 Piotrowice",
             51.08569091987645,
@@ -5225,6 +5265,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q09",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]14",
                     "SLRt Ford Transit/BoCar",
                     6
@@ -5232,7 +5277,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Płouszowice",
+            "OSP KSRG Płouszowice",
             "Płouszowice",
             "Płouszowice-Kolonia 131, 21-008 Płouszowice-Kolonia",
             51.267534624344115,
@@ -5243,11 +5288,16 @@ var RAW_PROFILES = [
                     "339[L]66",
                     "GBARt 3/16 Renault D14/Stolarczyk",
                     6
+                ],
+                [
+                    "339[L]Q07",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Radawiec Duży",
+            "OSP KSRG Radawiec Duży",
             "Radawiec Duży",
             "Radawiec Duży 154, 21-030 Radawiec Duży",
             51.20615543735089,
@@ -5258,11 +5308,16 @@ var RAW_PROFILES = [
                     "339[L]93",
                     "GBARt 4/28 MAN TGM 18.320/Szczęśniak",
                     6
+                ],
+                [
+                    "339[L]91",
+                    "SLRr MAN TGE/Strażak SAM",
+                    9
                 ]
             ]
         ],
         [
-            ".OSP KSRG Stara Wieś Druga",
+            "OSP KSRG Stara Wieś Druga",
             "Stara Wieś Druga",
             "68B, Stara Wieś Pierwsza, Stara Wieś Druga Pierwsza, 23-100",
             50.94245907635892,
@@ -5275,6 +5330,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q10",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]11",
                     "GCBA 6/32 Jelcz 004/JZS",
                     4
@@ -5282,7 +5342,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Strzeszkowice Duże",
+            "OSP KSRG Strzeszkowice Duże",
             "Strzeszkowice Duże",
             "24-220 Strzeszkowice Duże",
             51.15471648019531,
@@ -5295,6 +5355,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q08",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]35",
                     "SLKw Ford Transit/Frank-Cars",
                     6
@@ -5302,7 +5367,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Świdnik Duży",
+            "OSP KSRG Świdnik Duży",
             "Świdnik Duży",
             "Świdnik Duży 48A, 20-258 Świdnik Duży",
             51.25468606338316,
@@ -5315,6 +5380,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q11",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]92",
                     "GLBM-Rt 0,3/0,5 Volkswagen Crafter / Perfekt",
                     5
@@ -5322,7 +5392,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Turka",
+            "OSP KSRG Turka",
             "Turka",
             "Turka 124, 20-258 Turka",
             51.290039758887026,
@@ -5337,7 +5407,26 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Wilczopole",
+            "OSP KSRG Tarnawka",
+            "Tarnawka",
+            "23-155 Tarnawka Pierwsza",
+            50.90809405547255, 22.6086913551071,
+            true,
+            [
+                [
+                    "339[L]73",
+                    "GBA 2,5/16 MAN TGM 13.290/Stolarczyk",
+                    6
+                ],
+                [
+                    "339[L]74",
+                    "GCBA 6/32 Jelcz 004/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP KSRG Wilczopole",
             "Wilczopole",
             "Wilczopole Kolonia 161B, 20-388 Wilczopole",
             51.168389501239474,
@@ -5372,7 +5461,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Wojciechów",
+            "OSP KSRG Wojciechów",
             "Wojciechów",
             "Wojciechów 107, 24-204 Wojciechów",
             51.23007012398404,
@@ -5383,11 +5472,16 @@ var RAW_PROFILES = [
                     "339[L]05",
                     "GBARt 4,2/16 Volvo FL280/Bocar",
                     6
+                ],
+                [
+                    "339[L]Q12",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Wojciechów Kolonia Pierwsza",
+            "OSP KSRG Wojciechów Kolonia Pierwsza",
             "Wojciechów Kolonia Pierwsza",
             "Wojciechów-Kolonia Pierwsza 13, 24-204 Wojciechów-Kolonia Pierwsza",
             51.235035072643576,
@@ -5402,7 +5496,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Wola Przybysławska",
+            "OSP KSRG Wola Przybysławska",
             "Wola Przybysławska",
             "Wola Przybysławska 324, 21-080 Wola Przybysławska",
             51.397925746755206,
@@ -5422,7 +5516,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Zakrzew",
+            "OSP KSRG Zakrzew",
             "Zakrzew",
             "Zakrzew 236, 23-155 Zakrzew",
             50.88731759115839,
@@ -5433,11 +5527,16 @@ var RAW_PROFILES = [
                     "339[L]23",
                     "GBA 4,4/4,5 MAN TGM 18.320/Stolarczyk",
                     6
+                ],
+                [
+                    "339[L]Q13",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Żabia Wola",
+            "OSP KSRG Żabia Wola",
             "Żabia Wola",
             "Pszczela Wola 8A, 23-107 Osmolice Pierwsze",
             51.111373543877406,
@@ -5457,7 +5556,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Żuków",
+            "OSP KSRG Żuków",
             "Żuków",
             "Żuków-Kolonia 58, 23-110 Żuków-Kolonia",
             51.04213037806087,
@@ -5468,11 +5567,16 @@ var RAW_PROFILES = [
                     "339[L]40",
                     "GBA 2,6/16 Mercedes Benz 1124AF/SCHLINGMANN",
                     9
+                ],
+                [
+                    "339[L]Q14",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Konopnica",
+            "OSP KSRG Konopnica",
             "Konopnica",
             "Konopnica 24A, 21-030 Konopnica",
             51.2311704946784,
@@ -5492,7 +5596,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Jastków",
+            "OSP Jastków",
             "Jastków",
             "Jastków 67, 21-002",
             51.317885202376935,
@@ -5512,7 +5616,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Piotrowice Wielkie",
+            "OSP Piotrowice Wielkie",
             "Piotrowice Wielkie",
             "Piotrowice Wielkie 47, 21-080 Piotrowice Wielkie",
             51.34403830947209,
@@ -5527,7 +5631,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Jakubowice Konińskie - Kolonia",
+            "OSP Jakubowice Konińskie - Kolonia",
             "Jakubowice Konińskie - Kolonia",
             "Lubelska 2, 21-003 Jakubowice Konińskie-Kolonia",
             51.316595037471174,
@@ -5542,7 +5646,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Dys",
+            "OSP Dys",
             "Dys",
             "Ogrodowa 8, 21-003 Dys",
             51.31494504342334,
@@ -5557,7 +5661,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Bystrzyca",
+            "OSP Bystrzyca",
             "Bystrzyca",
             "Bystrzyca 93, 20-258 Bystrzyca",
             51.31036621863549,
@@ -5572,7 +5676,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Lublin - Głusk",
+            "OSP Lublin - Głusk",
             "Lublin - Głusk",
             "20-387 Lublin",
             51.191786543200536,
@@ -5597,7 +5701,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Miłocin - Czajki",
+            "OSP Miłocin - Czajki",
             "Miłocin - Czajki",
             "Palikije Drugie 29A, 24-204 Palikije Drugie",
             51.24756467880187,
@@ -5617,7 +5721,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Chmielnik - Kolonia",
+            "OSP Chmielnik - Kolonia",
             "Chmielnik - Kolonia",
             "Chmielnik-Kolonia 60, 24-200 Chmielnik-Kolonia",
             51.19757007548805,
@@ -5632,7 +5736,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Pliszczyn",
+            "OSP Pliszczyn",
             "Pliszczyn",
             "Pliszczyn 83A, 20-258 Pliszczyn",
             51.30131366438876,
@@ -5647,7 +5751,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Łuszczów - Pierwszy",
+            "OSP Łuszczów - Pierwszy",
             "Łuszczów - Pierwszy",
             "Łuszczów Pierwszy 126 a, 20-258 Łuszczów Pierwszy",
             51.30140178509095,
@@ -5662,7 +5766,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Stoczek - Kolonia",
+            "OSP Stoczek - Kolonia",
             "Stoczek - Kolonia",
             "Stoczek-Kolonia",
             51.34714293003333,
@@ -5677,7 +5781,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Kawka",
+            "OSP Kawka",
             "Kawka",
             "Kawka 18a, 21-025 Kawka",
             51.3872997827002,
@@ -5692,7 +5796,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Majdan Krasieniński",
+            "OSP Majdan Krasieniński",
             "Majdan Krasieniński",
             "Majdan Krasieniński 48A, 21-025 Majdan Krasieniński",
             51.34377469799346,
@@ -5707,7 +5811,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Tomaszowice",
+            "OSP Tomaszowice",
             "Tomaszowice",
             "Tomaszowice 57, 21-008 Tomaszowice",
             51.282103564652814,
@@ -5722,7 +5826,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Ługów",
+            "OSP Ługów",
             "Ługów",
             "Ługów 70, 24-150 Ługów",
             51.319501445738105,
@@ -5737,7 +5841,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Ożarów",
+            "OSP Ożarów",
             "Ożarów",
             "Ożarów 41, 24-150 Ożarów",
             51.295289876723366,
@@ -5752,7 +5856,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Leśce",
+            "OSP Leśce",
             "Leśce",
             "Leśce 72, 21-080 Leśce",
             51.35508142501666,
@@ -5767,7 +5871,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Motycz",
+            "OSP Motycz",
             "Motycz",
             "Motycz 158, 21-030",
             51.239599339255435,
@@ -5782,7 +5886,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Motycz - Leśny",
+            "OSP Motycz - Leśny",
             "Motycz - Leśny",
             "Motycz Leśny 22a, 21-030 Motycz",
             51.242419049995334,
@@ -5797,7 +5901,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Zemborzyce",
+            "OSP Zemborzyce",
             "Zemborzyce",
             "Zemborzyce Wojciechowskie 83H, 20-515 Zemborzyce Wojciechowskie",
             51.182498087357374,
@@ -5812,7 +5916,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Tereszyn",
+            "OSP Tereszyn",
             "Tereszyn",
             "Tereszyn 25a, 21-030 Tereszyn",
             51.20311021979567,
@@ -5827,7 +5931,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Wzgórze",
+            "OSP Wzgórze",
             "Wzgórze",
             "Wzgórze 172, 24-200 Bełżyce",
             51.170070496837546,
@@ -5842,7 +5946,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Sobieszczany",
+            "OSP Sobieszczany",
             "Sobieszczany",
             "24-220 Sobieszczany-Kolonia",
             51.0558914179824,
@@ -5857,7 +5961,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Krężnica Jara",
+            "OSP Krężnica Jara",
             "Krężnica Jara",
             "Krężnica Jara 323, 24-220 Krężnica Jara",
             51.14786131590543,
@@ -5872,7 +5976,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Stasin",
+            "OSP Stasin",
             "Stasin",
             "Stasin 23, 24-204",
             51.2202976219121, 22.287073119378086,
@@ -5886,7 +5990,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Palikije Pierwsze",
+            "OSP Palikije Pierwsze",
             "Palikije Pierwsze",
             "Palikije Pierwsze 10, 24-204 Palikije Pierwsze",
             51.231967661195114, 22.303247711495114,
@@ -5900,7 +6004,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Ignaców",
+            "OSP Ignaców",
             "Ignaców",
             "Ignaców 61, 24-204 Ignaców",
             51.21199056004576, 22.247006506681455,
@@ -5914,7 +6018,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Podole",
+            "OSP Podole",
             "Podole",
             "Podole 122A, 24-200 Podole",
            51.20172158053248, 22.272618428547716,
@@ -5928,7 +6032,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Zagórze",
+            "OSP Zagórze",
             "Zagórze",
             "Zagórze 33G, 24-200 Zagórze",
             51.165241157507694, 22.20294006583672,
@@ -5942,7 +6046,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Wronów",
+            "OSP Wronów",
             "Wronów",
             "Wronów 21, 24-200 Wronów",
             51.166468843724566, 22.154748674658727,
@@ -5956,7 +6060,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Jaroszewice",
+            "OSP Jaroszewice",
             "Jaroszewice",
             "Jaroszewice 51, 24-200 Jaroszewice",
             51.17413806256288, 22.319083963265303,
@@ -5970,7 +6074,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Czółna",
+            "OSP Czółna",
             "Czółna",
             "24-220 Czółna",
             51.134162875402914, 22.33764463966502,
@@ -5984,7 +6088,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Majdan Borzechowski",
+            "OSP KSRG Majdan Borzechowski",
             "Majdan Borzechowski",
             "24-224 Majdan Borzechowski",
             51.11074171685978, 22.322942203155712,
@@ -5998,7 +6102,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Stare Wierzchowiska",
+            "OSP Stare Wierzchowiska",
             "Stare Wierzchowiska",
             "Ochotniczej Straży Pożarnej w Starych Wierzchowiskach, 24-200 Bełżyce",
             51.12237309471561, 22.272868697357136,
@@ -6012,7 +6116,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Kłodnica",
+            "OSP Kłodnica",
             "Kłodnica",
             "Kłodnica Dolna 111, 24-224 Kłodnica Dolna",
             51.06300860034523, 22.287361160063526,
@@ -6026,7 +6130,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Marianka",
+            "OSP Marianka",
             "Marianka",
             "24-220 Marianka",
             51.107027782315285, 22.433608714501286,
@@ -6045,7 +6149,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Zalesie",
+            "OSP Zalesie",
             "Zalesie",
             "Zalesie 49A, 24-200 Zalesie",
             51.13185300706169, 22.233708556330342,
@@ -6059,7 +6163,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Szerokie",
+            "OSP Szerokie",
             "Szerokie",
             "85, 050, Szerokie",
             51.25154944181135, 22.46756865980725,
@@ -6073,7 +6177,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Ćmiłów",
+            "OSP Ćmiłów",
             "Ćmiłów",
             "Ćmiłów 68, 20-388 Ćmiłów",
             51.16124969129929, 22.581472632597727,
@@ -6092,7 +6196,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Uniszowice",
+            "OSP Uniszowice",
             "Uniszowice",
             "Uniszowice 65A, 21-030 Uniszowice",
             51.250508377442294, 22.443511140039117,
@@ -6106,7 +6210,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Jabłonna",
+            "OSP Jabłonna",
             "Jabłonna",
             "23-114 Jabłonna-Majątek",
             51.093162762248795, 22.577029180892968,
@@ -6125,7 +6229,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Tuszów",
+            "OSP Tuszów",
             "Tuszów",
             "Tuszów 62, 23-114 Tuszów",
             51.093206531943245, 22.5374615663296,
@@ -6139,7 +6243,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Czerniejów",
+            "OSP Czerniejów",
             "Czerniejów",
             "Czerniejów 102, 23-114 Czerniejów",
             51.1199248970452, 22.599183270576713,
@@ -6153,7 +6257,246 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Prawiedniki",
+            "OSP Osmolice",
+            "Osmolice",
+            "Osmolice Pierwsze 33, 23-107 Osmolice Pierwsze",
+            51.11419984114305, 22.492279136478274,
+            true,
+            [
+                [
+                    "338[L]48",
+                    "GBA 2,5/24 Star 244/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Bystrzyca Stara",
+            "Bystrzyca Stara",
+            "Bystrzyca Stara 8, 23-107 Bystrzyca Stara",
+            51.06657645824931, 22.460166740507084,
+            true,
+            [
+                [
+                    "338[L]50",
+                    "GBA 2/16 Star 1466/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Strzyżewice",
+            "Strzyżewice",
+            "Strzyżewice 35A, 23-107 Strzyżewice",
+            51.03950499687235, 22.431910429429443,
+            true,
+            [
+                [
+                    "338[L]51",
+                    "GBA 2,3/16 Star 266/Dragon",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Kiełczewice Górne",
+            "Kiełczewice Górne",
+            "Kiełczewice Górne 120, 23-107",
+            50.99222450617904, 22.450184992064255,
+            true,
+            [
+                [
+                    "338[L]45",
+                    "GBA-Rt 3,5/28 Renault D16/Szczęśniak",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Bychawka Druga",
+            "Bychawka Druga",
+            "23-100 Bychawka Druga",
+            51.06316771384424, 22.526548397230968,
+            true,
+            [
+                [
+                    "338[L]25",
+                    "GCBA 5/35 MAN TGM 18.340/Stolarczyk",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Gałęzów",
+            "Gałęzów",
+            "23-100 Gałęzów",
+            50.98882504057115, 22.53399959194735,
+            true,
+            [
+                [
+                    "338[L]92",
+                    "GBA 2,5/16 Star 244/JZS",
+                    6
+                ],
+                [
+                    "338[L]24",
+                    "SLKw Renault Master",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Wola Gałęzowska",
+            "Wola Gałęzowska",
+            "Wola Gałęzowska 61B, 23-100 Wola Gałęzowska",
+            50.97044754408861, 22.536807034746243,
+            true,
+            [
+                [
+                    "338[L]94",
+                    "GBA 2,5/16 Star 244/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Piotrkówek",
+            "Piotrkówek",
+            "Piotrkówek 79, 23-110 Piotrkówek",
+            51.03061214040496, 22.67792643707809,
+            true,
+            [
+                [
+                    "338[L]95",
+                    "GBA 2,4/24 Scania P270",
+                    6
+                ],
+                [
+                    "338[L]65",
+                    "GLBA 0,2/8 Mercedes-Benz 608D/Ziegler",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Olszowiec",
+            "Olszowiec",
+            "Olszowiec 10, 23-100 Olszowiec",
+            51.01469095699572, 22.593025228118286,
+            true,
+            [
+                [
+                    "338[L]66",
+                    "GBA 2,3/16 Star 266/Dragon",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Krzczonów",
+            "Krzczonów",
+            "Strażacka 2, 23-110 Krzczonów",
+            51.006364953698316, 22.711349557015506,
+            true,
+            [
+                [
+                    "338[L]84",
+                    "GBA 2,5/16 Mercedes-Benz 1224/Schlingmann",
+                    6
+                ],
+                [
+                    "338[L]22",
+                    "GLBM 0,3/0,5 Renault Master/Bibmot",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Krzczonów Drugi",
+            "Krzczonów Drugi",
+            "Krzczonów Drugi 65, 23-110 Krzczonów Drugi",
+            50.9692240900104, 22.72160694151013,
+            true,
+            [
+                [
+                    "338[L]58",
+                    "GBA 2,5/16 Magirus Deutz",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Giełczew",
+            "Giełczew",
+            "Giełczew Pierwsza 1, 23-145 Giełczew",
+            50.9571038623768, 22.679520561056854,
+            true,
+            [
+                [
+                    "338[L]44",
+                    "GBA 2,3/16 Star 266/Bocar",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Wysokie",
+            "Wysokie",
+            "Strażacka 2, 23-145 Wysokie",
+            50.908363800082356, 22.66532904707864,
+            true,
+            [
+                [
+                    "338[L]60",
+                    "GCBA 6/32 Jelcz 004/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Nowy Dwór",
+            "Nowy Dwór",
+            "Nowy Dwór 23A, 23-145 Nowy Dwór",
+            50.87178726734492, 22.673905055334377,
+            true,
+            [
+                [
+                    "338[L]40",
+                    "GLBA 1/10 Iveco Daily 70-180/MotoTruck",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Guzówka",
+            "Guzówka",
+            "23-145 Guzówka",
+            50.86249052951013, 22.690623571874465,
+            true,
+            [
+                [
+                    "338[L]42",
+                    "GBA 2,3/16 Star 266/Dragon",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Biskupie",
+            "Biskupie",
+            "Biskupie 110, 23-145 Biskupie",
+            50.86296170254285, 22.64674091649904,
+            true,
+            [
+                [
+                    "338[L]59",
+                    "GBA 2,2/8 Volvo FL614/Emergency One",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Prawiedniki",
             "Prawiedniki",
             "20-515 Prawiedniki",
             51.13618706374408,
