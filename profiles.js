@@ -3352,6 +3352,138 @@ var RAW_PROFILES = [
             []
         ],
         [
+            "Borkowizna",
+            "gm. Strzyżewice",
+            51.011944, 22.419444,
+            []
+        ],
+        [
+            "Bystrzyca Nowa",
+            "gm. Strzyżewice",
+            51.059722, 22.454444,
+            []
+        ],
+        [
+            "Bystrzyca Stara",
+            "gm. Strzyżewice",
+            51.073333, 22.465556,
+            []
+        ],
+        [
+            "Dębina",
+            "gm. Strzyżewice",
+            51.032778, 22.430833,
+            []
+        ],
+        [
+            "Dębszczyzna",
+            "gm. Strzyżewice",
+            51.018333, 22.461111,
+            []
+        ],
+        [
+            "Franciszków",
+            "gm. Strzyżewice",
+            51.055000, 22.422778,
+            []
+        ],
+        [
+            "Iżyce",
+            "gm. Strzyżewice",
+            51.088056, 22.511111,
+            []
+        ],
+        [
+            "Kajetanówka",
+            "gm. Strzyżewice",
+            51.081111, 22.426667,
+            []
+        ],
+        [
+            "Kiełczewice Dolne",
+            "gm. Strzyżewice",
+            51.025833, 22.426389,
+            []
+        ],
+        [
+            "Kiełczewice Górne",
+            "gm. Strzyżewice",
+            51.000278, 22.423611,
+            []
+        ],
+        [
+            "Kiełczewice Maryjskie",
+            "gm. Strzyżewice",
+            51.015278, 22.426389,
+            []
+        ],
+        [
+            "Kiełczewice Pierwsze",
+            "gm. Strzyżewice",
+            51.000833, 22.467500,
+            []
+        ],
+        [
+            "Kolonia Kiełczewice Dolne",
+            "gm. Strzyżewice",
+            51.030278, 22.405556,
+            []
+        ],
+        [
+            "Osmolice Drugie",
+            "gm. Strzyżewice",
+            51.109444, 22.466111,
+            []
+        ],
+        [
+            "Osmolice Pierwsze",
+            "gm. Strzyżewice",
+            51.116389, 22.494444,
+            []
+        ],
+        [
+            "Pawłów",
+            "gm. Strzyżewice",
+            51.054444, 22.482500,
+            []
+        ],
+        [
+            "Pawłówek",
+            "gm. Strzyżewice",
+            51.058333, 22.470278,
+            []
+        ],
+        [
+            "Piotrowice",
+            "gm. Strzyżewice",
+            51.086944, 22.477500,
+            []
+        ],
+        [
+            "Polanówka",
+            "gm. Strzyżewice",
+            51.128611, 22.515278,
+            []
+        ],
+        [
+            "Pszczela Wola",
+            "gm. Strzyżewice",
+            51.110833, 22.503889,
+            []
+        ],
+        [
+            "Strzyżewice",
+            "gm. Strzyżewice",
+            51.051944, 22.446111,
+            []
+        ],
+        [
+            "Żabia Wola",
+            "gm. Strzyżewice",
+            51.120000, 22.515000,
+            []
+        ],
+        [
             "Bychawa",
             "m. Bychawa",
             51.01554006878896, 22.534372090573633,
@@ -3409,6 +3541,1032 @@ var RAW_PROFILES = [
     "ul. Zamkowa"
 ]
     ],
+        [
+            "Abramów",
+            "gm. Bychawa",
+            51.04583333, 22.53083333,
+            []
+        ],
+        [
+            "Biesiadki",
+            "gm. Bychawa",
+            51.01416667, 22.61666667,
+            []
+        ],
+        [
+            "Bychawka Druga",
+            "gm. Bychawa",
+            51.05666667, 22.52361111,
+            []
+        ],
+        [
+            "Bychawka Druga-Kolonia",
+            "gm. Bychawa",
+            51.04750000, 22.53611111,
+            []
+        ],
+        [
+            "Bychawka Pierwsza",
+            "gm. Bychawa",
+            51.07000000, 22.52222222,
+            []
+        ],
+        [
+            "Bychawka Trzecia",
+            "gm. Bychawa",
+            51.07194444, 22.53083333,
+            []
+        ],
+        [
+            "Bychawka Trzecia-Kolonia",
+            "gm. Bychawa",
+            51.06833333, 22.54916667,
+            []
+        ],
+        [
+            "Gałęzów",
+            "gm. Bychawa",
+            50.98944444, 22.53333333,
+            []
+        ],
+        [
+            "Gałęzów-Kolonia Druga",
+            "gm. Bychawa",
+            50.98111111, 22.48250000,
+            []
+        ],
+        [
+            "Gałęzów-Kolonia Pierwsza",
+            "gm. Bychawa",
+            50.99527778, 22.48444444,
+            []
+        ],
+        [
+            "Józefin",
+            "gm. Bychawa",
+            51.06111111, 22.54194444,
+            []
+        ],
+        [
+            "Józwów",
+            "gm. Bychawa",
+            50.95722222, 22.48722222,
+            []
+        ],
+        [
+            "Karolin",
+            "gm. Bychawa",
+            50.92583333, 22.54944444,
+            []
+        ],
+        [
+            "Kolonia Józwów",
+            "gm. Bychawa",
+            50.96527778, 22.48555556,
+            []
+        ],
+        [
+            "Kolonia Kowersk",
+            "gm. Bychawa",
+            50.97750000, 22.45638889,
+            []
+        ],
+        [
+            "Kolonia Ośniak",
+            "gm. Bychawa",
+            50.96361111, 22.61944444,
+            []
+        ],
+        [
+            "Kolonia Szlachta",
+            "gm. Bychawa",
+            50.94277778, 22.57638889,
+            []
+        ],
+        [
+            "Kolonia Tuszów",
+            "gm. Bychawa",
+            51.08416667, 22.53138889,
+            []
+        ],
+        [
+            "Kolonia Wincentówek Drugi",
+            "gm. Bychawa",
+            51.03722222, 22.55388889,
+            []
+        ],
+        [
+            "Kolonia Wincentówek Pierwszy",
+            "gm. Bychawa",
+            51.03444444, 22.50833333,
+            []
+        ],
+        [
+            "Kolonia Zdrapy",
+            "gm. Bychawa",
+            51.04166667, 22.49500000,
+            []
+        ],
+        [
+            "Kopanina",
+            "gm. Bychawa",
+            50.95777778, 22.57972222,
+            []
+        ],
+        [
+            "Kosarzew Dolny-Kolonia",
+            "gm. Bychawa",
+            50.99027778, 22.60638889,
+            []
+        ],
+        [
+            "Kowersk",
+            "gm. Bychawa",
+            50.97333333, 22.46361111,
+            []
+        ],
+        [
+            "Krasławek",
+            "gm. Bychawa",
+            50.96277778, 22.58472222,
+            []
+        ],
+        [
+            "Kąty",
+            "gm. Bychawa",
+            50.95277778, 22.61027778,
+            []
+        ],
+        [
+            "Leśniczówka",
+            "gm. Bychawa",
+            51.00388889, 22.49416667,
+            []
+        ],
+        [
+            "Majdan Gałęzowski",
+            "gm. Bychawa",
+            50.99833333, 22.52500000,
+            []
+        ],
+        [
+            "Majdan Osowski",
+            "gm. Bychawa",
+            51.03638889, 22.60333333,
+            []
+        ],
+        [
+            "Marynki",
+            "gm. Bychawa",
+            50.96583333, 22.55666667,
+            []
+        ],
+        [
+            "Marysin",
+            "gm. Bychawa",
+            51.00111111, 22.55333333,
+            []
+        ],
+        [
+            "Niwka",
+            "gm. Bychawa",
+            51.02166667, 22.58861111,
+            []
+        ],
+        [
+            "Olszowiec",
+            "gm. Bychawa",
+            51.01472222, 22.59250000,
+            []
+        ],
+        [
+            "Olszowiec-Kolonia",
+            "gm. Bychawa",
+            51.02000000, 22.60583333,
+            []
+        ],
+        [
+            "Osowa",
+            "gm. Bychawa",
+            51.04472222, 22.58027778,
+            []
+        ],
+        [
+            "Osowa-Kolonia",
+            "gm. Bychawa",
+            51.02833333, 22.59944444,
+            []
+        ],
+        [
+            "Podzamcze",
+            "gm. Bychawa",
+            51.02527778, 22.50305556,
+            []
+        ],
+        [
+            "Radków",
+            "gm. Bychawa",
+            51.08138889, 22.51666667,
+            []
+        ],
+        [
+            "Romanów",
+            "gm. Bychawa",
+            51.00250000, 22.60444444,
+            []
+        ],
+        [
+            "Skawinek",
+            "gm. Bychawa",
+            51.00388889, 22.58361111,
+            []
+        ],
+        [
+            "Stara Wieś Druga",
+            "gm. Bychawa",
+            50.94500000, 22.53888889,
+            []
+        ],
+        [
+            "Stara Wieś Pierwsza",
+            "gm. Bychawa",
+            50.94305556, 22.57333333,
+            []
+        ],
+        [
+            "Stara Wieś Trzecia",
+            "gm. Bychawa",
+            50.93722222, 22.52750000,
+            []
+        ],
+        [
+            "Urszulin",
+            "gm. Bychawa",
+            50.96666667, 22.61472222,
+            []
+        ],
+        [
+            "Wandzin",
+            "gm. Bychawa",
+            51.01861111, 22.54388889,
+            []
+        ],
+        [
+            "Wincentówek",
+            "gm. Bychawa",
+            51.03694444, 22.53111111,
+            []
+        ],
+        [
+            "Wola Duża",
+            "gm. Bychawa",
+            51.01222222, 22.56638889,
+            []
+        ],
+        [
+            "Wola Duża-Kolonia",
+            "gm. Bychawa",
+            51.02694444, 22.57277778,
+            []
+        ],
+        [
+            "Wola Gałęzowska",
+            "gm. Bychawa",
+            50.97111111, 22.53500000,
+            []
+        ],
+        [
+            "Wola Gałęzowska-Kolonia",
+            "gm. Bychawa",
+            50.95916667, 22.50666667,
+            []
+        ],
+        [
+            "Wólka Osowska",
+            "gm. Bychawa",
+            51.03444444, 22.61861111,
+            []
+        ],
+        [
+            "Władysławów",
+            "gm. Bychawa",
+            50.97861111, 22.59555556,
+            []
+        ],
+        [
+            "Zadębie",
+            "gm. Bychawa",
+            51.01972222, 22.54055556,
+            []
+        ],
+        [
+            "Zajezierze",
+            "gm. Bychawa",
+            50.94138889, 22.52916667,
+            []
+        ],
+        [
+            "Zaraszów",
+            "gm. Bychawa",
+            50.98194444, 22.58416667,
+            []
+        ],
+        [
+            "Zaraszów-Kolonia",
+            "gm. Bychawa",
+            50.96750000, 22.59388889,
+            []
+        ],
+        [
+            "Zdrapy",
+            "gm. Bychawa",
+            51.04277778, 22.51861111,
+            []
+        ],
+        [
+            "Ziunin",
+            "gm. Bychawa",
+            51.00500000, 22.61694444,
+            []
+        ],
+        [
+            "Łęczyca",
+            "gm. Bychawa",
+            51.01333333, 22.49277778,
+            []
+        ],
+        [
+            "Antoniówka",
+            "gm. Wysokie",
+            50.92388889, 22.74972222,
+            []
+        ],
+        [
+            "Baldachów",
+            "gm. Wysokie",
+            50.95083333, 22.70527778,
+            []
+        ],
+        [
+            "Biskupie",
+            "gm. Wysokie",
+            50.86250000, 22.64777778,
+            []
+        ],
+        [
+            "Biskupie-Kolonia",
+            "gm. Wysokie",
+            50.85916667, 22.61611111,
+            []
+        ],
+        [
+            "Borowszczyzna",
+            "gm. Wysokie",
+            50.92388889, 22.63194444,
+            []
+        ],
+        [
+            "Cegielnia",
+            "gm. Wysokie",
+            50.89527778, 22.71333333,
+            []
+        ],
+        [
+            "Dragany",
+            "gm. Wysokie",
+            50.88972222, 22.65583333,
+            []
+        ],
+        [
+            "Giełczew Druga",
+            "gm. Wysokie",
+            50.95750000, 22.66861111,
+            []
+        ],
+        [
+            "Giełczew Pierwsza",
+            "gm. Wysokie",
+            50.95666667, 22.68638889,
+            []
+        ],
+        [
+            "Giełczew-Doły",
+            "gm. Wysokie",
+            50.94861111, 22.71861111,
+            []
+        ],
+        [
+            "Giełczew-Kolonia",
+            "gm. Wysokie",
+            50.96277778, 22.70111111,
+            []
+        ],
+        [
+            "Guzówka",
+            "gm. Wysokie",
+            50.86222222, 22.69055556,
+            []
+        ],
+        [
+            "Jabłonowo",
+            "gm. Wysokie",
+            50.91333333, 22.75055556,
+            []
+        ],
+        [
+            "Józefin",
+            "gm. Wysokie",
+            50.92194444, 22.66888889,
+            []
+        ],
+        [
+            "Kajetanów",
+            "gm. Wysokie",
+            50.95277778, 22.64027778,
+            []
+        ],
+        [
+            "Kolenisty",
+            "gm. Wysokie",
+            50.96111111, 22.71166667,
+            []
+        ],
+        [
+            "Kolonia Biskupie-Polesiska",
+            "gm. Wysokie",
+            50.85138889, 22.60361111,
+            []
+        ],
+        [
+            "Kolonia Maciejów Stary",
+            "gm. Wysokie",
+            50.89055556, 22.74722222,
+            []
+        ],
+        [
+            "Kolonia Nowy Dwór",
+            "gm. Wysokie",
+            50.87833333, 22.69111111,
+            []
+        ],
+        [
+            "Kolonia Spławy",
+            "gm. Wysokie",
+            50.95194444, 22.61305556,
+            []
+        ],
+        [
+            "Maciejów Nowy",
+            "gm. Wysokie",
+            50.89638889, 22.74833333,
+            []
+        ],
+        [
+            "Maciejów Stary",
+            "gm. Wysokie",
+            50.90138889, 22.72972222,
+            []
+        ],
+        [
+            "Nowy Dwór",
+            "gm. Wysokie",
+            50.87250000, 22.67444444,
+            []
+        ],
+        [
+            "Radomirka",
+            "gm. Wysokie",
+            50.95194444, 22.74361111,
+            []
+        ],
+        [
+            "Resztówka",
+            "gm. Wysokie",
+            50.96166667, 22.69833333,
+            []
+        ],
+        [
+            "Rezerwa",
+            "gm. Wysokie",
+            50.88361111, 22.76055556,
+            []
+        ],
+        [
+            "Spławy",
+            "gm. Wysokie",
+            50.93583333, 22.62861111,
+            []
+        ],
+        [
+            "Stara Guzówka",
+            "gm. Wysokie",
+            50.85277778, 22.67250000,
+            []
+        ],
+        [
+            "Stary Dwór",
+            "gm. Wysokie",
+            50.90166667, 22.67722222,
+            []
+        ],
+        [
+            "Stolnikowizna",
+            "gm. Wysokie",
+            50.93277778, 22.74555556,
+            []
+        ],
+        [
+            "Słupeczno",
+            "gm. Wysokie",
+            50.91055556, 22.71694444,
+            []
+        ],
+        [
+            "Wysokie",
+            "gm. Wysokie",
+            50.90944444, 22.66500000,
+            []
+        ],
+        [
+            "Zabłocie",
+            "gm. Wysokie",
+            50.87111111, 22.66027778,
+            []
+        ],
+        [
+            "Zalasek",
+            "gm. Wysokie",
+            50.94888889, 22.69777778,
+            []
+        ],
+        [
+            "Łosień",
+            "gm. Wysokie",
+            50.92444444, 22.69861111,
+            []
+        ],
+        [
+            "Annów",
+            "gm. Zakrzew",
+            50.91972222, 22.49944444,
+            []
+        ],
+        [
+            "Baraki",
+            "gm. Zakrzew",
+            50.89777778, 22.56555556,
+            []
+        ],
+        [
+            "Boćków",
+            "gm. Zakrzew",
+            50.87888889, 22.62222222,
+            []
+        ],
+        [
+            "Boża Wola",
+            "gm. Zakrzew",
+            50.92361111, 22.45861111,
+            []
+        ],
+        [
+            "Budy",
+            "gm. Zakrzew",
+            50.86666667, 22.60277778,
+            []
+        ],
+        [
+            "Dębina",
+            "gm. Zakrzew",
+            50.92777778, 22.47833333,
+            []
+        ],
+        [
+            "Emilin",
+            "gm. Zakrzew",
+            50.93388889, 22.49777778,
+            []
+        ],
+        [
+            "Flisówka",
+            "gm. Zakrzew",
+            50.92777778, 22.49083333,
+            []
+        ],
+        [
+            "Gwizdów",
+            "gm. Zakrzew",
+            50.86111111, 22.55583333,
+            []
+        ],
+        [
+            "Karolin",
+            "gm. Zakrzew",
+            50.92694444, 22.54611111,
+            []
+        ],
+        [
+            "Kolonia Litwa",
+            "gm. Zakrzew",
+            50.94750000, 22.50111111,
+            []
+        ],
+        [
+            "Kolonia Nikodemów",
+            "gm. Zakrzew",
+            50.90083333, 22.54083333,
+            []
+        ],
+        [
+            "Kolonia Pniaki",
+            "gm. Zakrzew",
+            50.91472222, 22.52694444,
+            []
+        ],
+        [
+            "Kolonia Tarnawka",
+            "gm. Zakrzew",
+            50.89888889, 22.61722222,
+            []
+        ],
+        [
+            "Majdan Starowiejski",
+            "gm. Zakrzew",
+            50.94166667, 22.47861111,
+            []
+        ],
+        [
+            "Nikodemów",
+            "gm. Zakrzew",
+            50.90972222, 22.55027778,
+            []
+        ],
+        [
+            "Nowa Wieś",
+            "gm. Zakrzew",
+            50.89166667, 22.58111111,
+            []
+        ],
+        [
+            "Podgaj",
+            "gm. Zakrzew",
+            50.86583333, 22.62055556,
+            []
+        ],
+        [
+            "Ponikwy",
+            "gm. Zakrzew",
+            50.86666667, 22.56750000,
+            []
+        ],
+        [
+            "Szczukówka",
+            "gm. Zakrzew",
+            50.93277778, 22.47833333,
+            []
+        ],
+        [
+            "Szklarnia",
+            "gm. Zakrzew",
+            50.92000000, 22.51194444,
+            []
+        ],
+        [
+            "Targowisko",
+            "gm. Zakrzew",
+            50.86916667, 22.63194444,
+            []
+        ],
+        [
+            "Targowisko-Kolonia",
+            "gm. Zakrzew",
+            50.87388889, 22.63416667,
+            []
+        ],
+        [
+            "Tarnawka Druga",
+            "gm. Zakrzew",
+            50.91388889, 22.61500000,
+            []
+        ],
+        [
+            "Tarnawka Pierwsza",
+            "gm. Zakrzew",
+            50.91388889, 22.59694444,
+            []
+        ],
+        [
+            "Troszczyn",
+            "gm. Zakrzew",
+            50.91972222, 22.56916667,
+            []
+        ],
+        [
+            "Widniówka",
+            "gm. Zakrzew",
+            50.87250000, 22.62888889,
+            []
+        ],
+        [
+            "Wojdat Annowski",
+            "gm. Zakrzew",
+            50.91583333, 22.47583333,
+            []
+        ],
+        [
+            "Wygoda",
+            "gm. Zakrzew",
+            50.90416667, 22.54194444,
+            []
+        ],
+        [
+            "Wólka Ponikiewska",
+            "gm. Zakrzew",
+            50.86444444, 22.59527778,
+            []
+        ],
+        [
+            "Zakrzew",
+            "gm. Zakrzew",
+            50.88916667, 22.59222222,
+            []
+        ],
+        [
+            "Zakrzew-Kolonia",
+            "gm. Zakrzew",
+            50.88611111, 22.60527778,
+            []
+        ],
+        [
+            "Antoniówka",
+            "gm. Krzczonów",
+            51.06416667, 22.76916667,
+            []
+        ],
+        [
+            "Borzęcin",
+            "gm. Krzczonów",
+            50.98611111, 22.72305556,
+            []
+        ],
+        [
+            "Boży Dar",
+            "gm. Krzczonów",
+            51.01138889, 22.65861111,
+            []
+        ],
+        [
+            "Gierniak",
+            "gm. Krzczonów",
+            50.98833333, 22.67750000,
+            []
+        ],
+        [
+            "Habajdziak",
+            "gm. Krzczonów",
+            50.94805556, 22.77611111,
+            []
+        ],
+        [
+            "Klin",
+            "gm. Krzczonów",
+            51.01027778, 22.66694444,
+            []
+        ],
+        [
+            "Kolonia Kosarzew Górny",
+            "gm. Krzczonów",
+            50.98666667, 22.65944444,
+            []
+        ],
+        [
+            "Kolonia Zakrzyże",
+            "gm. Krzczonów",
+            50.97472222, 22.76694444,
+            []
+        ],
+        [
+            "Kosarzew Dolny",
+            "gm. Krzczonów",
+            50.98361111, 22.61972222,
+            []
+        ],
+        [
+            "Kosarzew Górny",
+            "gm. Krzczonów",
+            50.98583333, 22.64666667,
+            []
+        ],
+        [
+            "Kosarzew Średni",
+            "gm. Krzczonów",
+            50.98666667, 22.63166667,
+            []
+        ],
+        [
+            "Kosarzew-Stróża",
+            "gm. Krzczonów",
+            50.97722222, 22.64055556,
+            []
+        ],
+        [
+            "Kosarzew-Stróża-Kolonia",
+            "gm. Krzczonów",
+            50.97472222, 22.64666667,
+            []
+        ],
+        [
+            "Krzczonów",
+            "gm. Krzczonów",
+            51.00694444, 22.71055556,
+            []
+        ],
+        [
+            "Krzczonów Drugi",
+            "gm. Krzczonów",
+            50.96583333, 22.72805556,
+            []
+        ],
+        [
+            "Krzczonów Pierwszy",
+            "gm. Krzczonów",
+            50.98138889, 22.69583333,
+            []
+        ],
+        [
+            "Krzczonów Trzeci",
+            "gm. Krzczonów",
+            50.98388889, 22.74222222,
+            []
+        ],
+        [
+            "Krzczonów-Folwark",
+            "gm. Krzczonów",
+            51.00750000, 22.68333333,
+            []
+        ],
+        [
+            "Krzczonów-Sołtysy",
+            "gm. Krzczonów",
+            51.00805556, 22.72750000,
+            []
+        ],
+        [
+            "Krzczonów-Wójtostwo",
+            "gm. Krzczonów",
+            51.00333333, 22.70138889,
+            []
+        ],
+        [
+            "Lewandowszczyzna",
+            "gm. Krzczonów",
+            51.00861111, 22.63194444,
+            []
+        ],
+        [
+            "Lipniak",
+            "gm. Krzczonów",
+            51.02444444, 22.73416667,
+            []
+        ],
+        [
+            "Majdan",
+            "gm. Krzczonów",
+            51.03777778, 22.70083333,
+            []
+        ],
+        [
+            "Majdan Policki",
+            "gm. Krzczonów",
+            51.08305556, 22.77666667,
+            []
+        ],
+        [
+            "Majdanek-Żuków",
+            "gm. Krzczonów",
+            51.03444444, 22.75888889,
+            []
+        ],
+        [
+            "Marysin",
+            "gm. Krzczonów",
+            51.06000000, 22.75083333,
+            []
+        ],
+        [
+            "Nowiny Żukowskie",
+            "gm. Krzczonów",
+            51.06944444, 22.74166667,
+            []
+        ],
+        [
+            "Olszanka",
+            "gm. Krzczonów",
+            51.03916667, 22.72638889,
+            []
+        ],
+        [
+            "Pamięcin",
+            "gm. Krzczonów",
+            51.00750000, 22.78666667,
+            []
+        ],
+        [
+            "Piotrkówek",
+            "gm. Krzczonów",
+            51.03027778, 22.67777778,
+            []
+        ],
+        [
+            "Policzyzna",
+            "gm. Krzczonów",
+            51.04472222, 22.79694444,
+            []
+        ],
+        [
+            "Pustelnik",
+            "gm. Krzczonów",
+            51.02111111, 22.80638889,
+            []
+        ],
+        [
+            "Rynek",
+            "gm. Krzczonów",
+            51.00722222, 22.70916667,
+            []
+        ],
+        [
+            "Skałka",
+            "gm. Krzczonów",
+            51.01500000, 22.69888889,
+            []
+        ],
+        [
+            "Sobieska Wola Druga",
+            "gm. Krzczonów",
+            50.95944444, 22.76583333,
+            []
+        ],
+        [
+            "Sobieska Wola Pierwsza",
+            "gm. Krzczonów",
+            50.96611111, 22.78722222,
+            []
+        ],
+        [
+            "Teklin",
+            "gm. Krzczonów",
+            50.98194444, 22.66944444,
+            []
+        ],
+        [
+            "Walentynów",
+            "gm. Krzczonów",
+            51.00833333, 22.77777778,
+            []
+        ],
+        [
+            "Wojciechówek",
+            "gm. Krzczonów",
+            51.06055556, 22.77805556,
+            []
+        ],
+        [
+            "Zastawie",
+            "gm. Krzczonów",
+            51.03250000, 22.74388889,
+            []
+        ],
+        [
+            "Zaścieżki",
+            "gm. Krzczonów",
+            51.04166667, 22.75000000,
+            []
+        ],
+        [
+            "Zielona",
+            "gm. Krzczonów",
+            50.99500000, 22.66972222,
+            []
+        ],
+        [
+            "Żuków Drugi",
+            "gm. Krzczonów",
+            51.03472222, 22.76388889,
+            []
+        ],
+        [
+            "Żuków Pierwszy",
+            "gm. Krzczonów",
+            51.03805556, 22.77333333,
+            []
+        ],
+        [
+            "Żuków-Kolonia",
+            "gm. Krzczonów",
+            51.04166667, 22.78611111,
+            []
+        ],
     ],
     "psp": [
         [
@@ -3441,7 +4599,7 @@ var RAW_PROFILES = [
                 ],
                 [
                     "301[L]51",
-                    "SD 42 Iveco Magirus 160E30/ Magirus",
+                    "SD-32 – Iveco Eurocargo FF160E32 / Magirus",
                     2
                 ],
                 [
@@ -3490,8 +4648,8 @@ var RAW_PROFILES = [
                     2
                 ],
                 [
-                    "302[L]53",
-                    "SH 25 MAN TGL 12.240/Bumar-Koszalin",
+                    "302[L]51",
+                    "SD 37 Iveco Magirus 160E30/ Magirus",
                     2
                 ],
                 [
@@ -3507,6 +4665,11 @@ var RAW_PROFILES = [
                 [
                     "302[L]71",
                     "SRWys Mercedes Benz Atego 1327 4x4/Bocar",
+                    3
+                ],
+                [
+                    "302[L]72",
+                    "SLRWys Volkswagen Crafter",
                     3
                 ],
                 [
@@ -3596,7 +4759,7 @@ var RAW_PROFILES = [
                 ],
                 [
                     "304[L]51",
-                    "SCD-37 Iveco Eurocargo 160E30/Magirus",
+                    "SD 42 Iveco EuroCargo 160E32/Magirus",
                     2
                 ],
                 [
@@ -3645,6 +4808,11 @@ var RAW_PROFILES = [
                     2
                 ],
                 [
+                    "305[L]82",
+                    "SCKn Iveco Trakker 500/ZAMET",
+                    2
+                ],
+                [
                     "305[L]90",
                     "SLRr Isuzu D-MAX",
                     1
@@ -3689,7 +4857,7 @@ var RAW_PROFILES = [
     ],
     "osp": [
         [
-            ".OSP KSRG Babin",
+            "OSP KSRG Babin",
             "Babin",
             "Babin 159A, 24-200 Babin",
             51.170170309966004,
@@ -3709,7 +4877,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Bełżyce",
+            "OSP KSRG Bełżyce",
             "Bełżyce",
             "Ksiedza Biskupa Tomasza Wilczyńskiego 7A, 24-200 Bełżyce",
             51.17145750754837,
@@ -3729,7 +4897,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Borzechów",
+            "OSP KSRG Borzechów",
             "Borzechów",
             "Borzechów 1, 24-224",
             51.0907819495423,
@@ -3742,6 +4910,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q02",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]38",
                     "SLKw Peugot Boxer",
                     6
@@ -3749,7 +4922,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Chmiel",
+            "OSP KSRG Chmiel",
             "Chmiel",
             "Chmiel Pierwszy 23, 23-114 Chmiel Pierwszy",
             51.08760525179922,
@@ -3760,11 +4933,16 @@ var RAW_PROFILES = [
                     "339[L]82",
                     "GBA 3/27 Scania P360/ WISS",
                     6
+                ],
+                [
+                    "339[L]Q03",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Dragany",
+            "OSP KSRG Dragany",
             "Dragany",
             "Dragany 167, 23-145 Dragany",
             50.88895247589527,
@@ -3777,6 +4955,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q04",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]22",
                     "GBA 4/28 MAN TGM 18.320/Szczęśniak",
                     6
@@ -3784,7 +4967,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Garbów",
+            "OSP KSRG Garbów",
             "Garbów",
             "Krakowskie Przedmieście 63, 21-080 Garbów",
             51.3510572130496,
@@ -3809,7 +4992,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Kozubszczyzna",
+            "OSP KSRG Kozubszczyzna",
             "Kozubszczyzna",
             "Kozubszczyzna 127B, 21-030 Kozubszczyzna",
             51.22367796773349,
@@ -3829,7 +5012,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Krasienin",
+            "OSP KSRG Krasienin",
             "Krasienin",
             "Krasienin-Kolonia 18a, 21-025 Krasienin-Kolonia",
             51.36459830870726,
@@ -3842,6 +5025,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q06",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]94",
                     "GLBM 0,2/0,5 Peugeot Boxer/Iuvo Cars",
                     6
@@ -3849,7 +5037,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Maciejów Stary",
+            "OSP KSRG Maciejów Stary",
             "Maciejów Stary",
             "Maciejów Stary 45A, 23-145 Maciejów Stary",
             50.90050619669896,
@@ -3869,7 +5057,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Matczyn-Wojcieszyn",
+            "OSP KSRG Matczyn-Wojcieszyn",
             "Matczyn-Wojcieszyn",
             "Matczyn 25, 24-200 Matczyn",
             51.20433133901405,
@@ -3882,6 +5070,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q01",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]60",
                     "GLBM Ford Transit/Frank Cars",
                     6
@@ -3889,7 +5082,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Mętów",
+            "OSP KSRG Mętów",
             "Mętów",
             "Mętów 165, 20-388 Mętów",
             51.14717947750697,
@@ -3914,7 +5107,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Moszenki",
+            "OSP KSRG Moszenki",
             "Moszenki",
             "Moszenki 5, 21-008 Moszenki",
             51.303702894506344,
@@ -3944,7 +5137,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Nasutów",
+            "OSP KSRG Nasutów",
             "Nasutów",
             "Nasutów 99 D, 21-025 Nasutów",
             51.3626853428774,
@@ -3964,7 +5157,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Niedrzwica Kościelna",
+            "OSP KSRG Niedrzwica Kościelna",
             "Niedrzwica Kościelna",
             "Lipowa 32, 24-220 Niedrzwica Kościelna",
             51.08475574948593,
@@ -3979,7 +5172,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Niedrzwica Duża",
+            "OSP KSRG Niedrzwica Duża",
             "Niedrzwica Duża",
             "Lubelska 10, 24-220 Niedrzwica Duża",
             51.112406467435314,
@@ -3999,7 +5192,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Niemce",
+            "OSP KSRG Niemce",
             "Niemce",
             "Różana 10, 21-025 Niemce",
             51.3603787073886,
@@ -4019,7 +5212,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Piotrków",
+            "OSP KSRG Piotrków",
             "Piotrków",
             "Piotrków Drugi 10, 23-114 Piotrków Drugi",
             51.053439122960974,
@@ -4034,7 +5227,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Pawlin",
+            "OSP KSRG Pawlin",
             "Pawlin",
             "Pawlin 27A, 21-030 Motycz",
             51.19740924035124,
@@ -4047,6 +5240,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q05",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]44",
                     "GLM Ford Transit/Stolarczyk",
                     6
@@ -4054,7 +5252,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Piotrowice",
+            "OSP KSRG Piotrowice",
             "Piotrowice",
             "Piotrowice 143, 23-107 Piotrowice",
             51.08569091987645,
@@ -4067,6 +5265,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q09",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]14",
                     "SLRt Ford Transit/BoCar",
                     6
@@ -4074,7 +5277,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Płouszowice",
+            "OSP KSRG Płouszowice",
             "Płouszowice",
             "Płouszowice-Kolonia 131, 21-008 Płouszowice-Kolonia",
             51.267534624344115,
@@ -4085,11 +5288,16 @@ var RAW_PROFILES = [
                     "339[L]66",
                     "GBARt 3/16 Renault D14/Stolarczyk",
                     6
+                ],
+                [
+                    "339[L]Q07",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Radawiec Duży",
+            "OSP KSRG Radawiec Duży",
             "Radawiec Duży",
             "Radawiec Duży 154, 21-030 Radawiec Duży",
             51.20615543735089,
@@ -4100,11 +5308,16 @@ var RAW_PROFILES = [
                     "339[L]93",
                     "GBARt 4/28 MAN TGM 18.320/Szczęśniak",
                     6
+                ],
+                [
+                    "339[L]91",
+                    "SLRr MAN TGE/Strażak SAM",
+                    9
                 ]
             ]
         ],
         [
-            ".OSP KSRG Stara Wieś Druga",
+            "OSP KSRG Stara Wieś Druga",
             "Stara Wieś Druga",
             "68B, Stara Wieś Pierwsza, Stara Wieś Druga Pierwsza, 23-100",
             50.94245907635892,
@@ -4117,6 +5330,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q10",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]11",
                     "GCBA 6/32 Jelcz 004/JZS",
                     4
@@ -4124,7 +5342,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Strzeszkowice Duże",
+            "OSP KSRG Strzeszkowice Duże",
             "Strzeszkowice Duże",
             "24-220 Strzeszkowice Duże",
             51.15471648019531,
@@ -4137,6 +5355,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q08",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]35",
                     "SLKw Ford Transit/Frank-Cars",
                     6
@@ -4144,7 +5367,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Świdnik Duży",
+            "OSP KSRG Świdnik Duży",
             "Świdnik Duży",
             "Świdnik Duży 48A, 20-258 Świdnik Duży",
             51.25468606338316,
@@ -4157,6 +5380,11 @@ var RAW_PROFILES = [
                     6
                 ],
                 [
+                    "339[L]Q11",
+                    "Quad Polaris Sport",
+                    2
+                ],
+                [
                     "339[L]92",
                     "GLBM-Rt 0,3/0,5 Volkswagen Crafter / Perfekt",
                     5
@@ -4164,7 +5392,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Turka",
+            "OSP KSRG Turka",
             "Turka",
             "Turka 124, 20-258 Turka",
             51.290039758887026,
@@ -4179,7 +5407,26 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Wilczopole",
+            "OSP KSRG Tarnawka",
+            "Tarnawka",
+            "23-155 Tarnawka Pierwsza",
+            50.90809405547255, 22.6086913551071,
+            true,
+            [
+                [
+                    "339[L]73",
+                    "GBA 2,5/16 MAN TGM 13.290/Stolarczyk",
+                    6
+                ],
+                [
+                    "339[L]74",
+                    "GCBA 6/32 Jelcz 004/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP KSRG Wilczopole",
             "Wilczopole",
             "Wilczopole Kolonia 161B, 20-388 Wilczopole",
             51.168389501239474,
@@ -4214,7 +5461,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Wojciechów",
+            "OSP KSRG Wojciechów",
             "Wojciechów",
             "Wojciechów 107, 24-204 Wojciechów",
             51.23007012398404,
@@ -4225,11 +5472,16 @@ var RAW_PROFILES = [
                     "339[L]05",
                     "GBARt 4,2/16 Volvo FL280/Bocar",
                     6
+                ],
+                [
+                    "339[L]Q12",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Wojciechów Kolonia Pierwsza",
+            "OSP KSRG Wojciechów Kolonia Pierwsza",
             "Wojciechów Kolonia Pierwsza",
             "Wojciechów-Kolonia Pierwsza 13, 24-204 Wojciechów-Kolonia Pierwsza",
             51.235035072643576,
@@ -4244,7 +5496,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Wola Przybysławska",
+            "OSP KSRG Wola Przybysławska",
             "Wola Przybysławska",
             "Wola Przybysławska 324, 21-080 Wola Przybysławska",
             51.397925746755206,
@@ -4264,7 +5516,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Zakrzew",
+            "OSP KSRG Zakrzew",
             "Zakrzew",
             "Zakrzew 236, 23-155 Zakrzew",
             50.88731759115839,
@@ -4275,11 +5527,16 @@ var RAW_PROFILES = [
                     "339[L]23",
                     "GBA 4,4/4,5 MAN TGM 18.320/Stolarczyk",
                     6
+                ],
+                [
+                    "339[L]Q13",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Żabia Wola",
+            "OSP KSRG Żabia Wola",
             "Żabia Wola",
             "Pszczela Wola 8A, 23-107 Osmolice Pierwsze",
             51.111373543877406,
@@ -4299,7 +5556,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Żuków",
+            "OSP KSRG Żuków",
             "Żuków",
             "Żuków-Kolonia 58, 23-110 Żuków-Kolonia",
             51.04213037806087,
@@ -4310,11 +5567,16 @@ var RAW_PROFILES = [
                     "339[L]40",
                     "GBA 2,6/16 Mercedes Benz 1124AF/SCHLINGMANN",
                     9
+                ],
+                [
+                    "339[L]Q14",
+                    "Quad Polaris Sport",
+                    2
                 ]
             ]
         ],
         [
-            ".OSP KSRG Konopnica",
+            "OSP KSRG Konopnica",
             "Konopnica",
             "Konopnica 24A, 21-030 Konopnica",
             51.2311704946784,
@@ -4334,7 +5596,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Jastków",
+            "OSP Jastków",
             "Jastków",
             "Jastków 67, 21-002",
             51.317885202376935,
@@ -4354,7 +5616,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Piotrowice Wielkie",
+            "OSP Piotrowice Wielkie",
             "Piotrowice Wielkie",
             "Piotrowice Wielkie 47, 21-080 Piotrowice Wielkie",
             51.34403830947209,
@@ -4369,7 +5631,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Jakubowice Konińskie - Kolonia",
+            "OSP Jakubowice Konińskie - Kolonia",
             "Jakubowice Konińskie - Kolonia",
             "Lubelska 2, 21-003 Jakubowice Konińskie-Kolonia",
             51.316595037471174,
@@ -4384,7 +5646,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Dys",
+            "OSP Dys",
             "Dys",
             "Ogrodowa 8, 21-003 Dys",
             51.31494504342334,
@@ -4399,7 +5661,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Bystrzyca",
+            "OSP Bystrzyca",
             "Bystrzyca",
             "Bystrzyca 93, 20-258 Bystrzyca",
             51.31036621863549,
@@ -4414,7 +5676,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Lublin - Głusk",
+            "OSP Lublin - Głusk",
             "Lublin - Głusk",
             "20-387 Lublin",
             51.191786543200536,
@@ -4439,7 +5701,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Miłocin - Czajki",
+            "OSP Miłocin - Czajki",
             "Miłocin - Czajki",
             "Palikije Drugie 29A, 24-204 Palikije Drugie",
             51.24756467880187,
@@ -4459,7 +5721,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Chmielnik - Kolonia",
+            "OSP Chmielnik - Kolonia",
             "Chmielnik - Kolonia",
             "Chmielnik-Kolonia 60, 24-200 Chmielnik-Kolonia",
             51.19757007548805,
@@ -4474,7 +5736,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Pliszczyn",
+            "OSP Pliszczyn",
             "Pliszczyn",
             "Pliszczyn 83A, 20-258 Pliszczyn",
             51.30131366438876,
@@ -4489,7 +5751,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Łuszczów - Pierwszy",
+            "OSP Łuszczów - Pierwszy",
             "Łuszczów - Pierwszy",
             "Łuszczów Pierwszy 126 a, 20-258 Łuszczów Pierwszy",
             51.30140178509095,
@@ -4504,7 +5766,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Stoczek - Kolonia",
+            "OSP Stoczek - Kolonia",
             "Stoczek - Kolonia",
             "Stoczek-Kolonia",
             51.34714293003333,
@@ -4519,7 +5781,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Kawka",
+            "OSP Kawka",
             "Kawka",
             "Kawka 18a, 21-025 Kawka",
             51.3872997827002,
@@ -4534,7 +5796,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Majdan Krasieniński",
+            "OSP Majdan Krasieniński",
             "Majdan Krasieniński",
             "Majdan Krasieniński 48A, 21-025 Majdan Krasieniński",
             51.34377469799346,
@@ -4549,7 +5811,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Tomaszowice",
+            "OSP Tomaszowice",
             "Tomaszowice",
             "Tomaszowice 57, 21-008 Tomaszowice",
             51.282103564652814,
@@ -4564,7 +5826,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Ługów",
+            "OSP Ługów",
             "Ługów",
             "Ługów 70, 24-150 Ługów",
             51.319501445738105,
@@ -4579,7 +5841,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Ożarów",
+            "OSP Ożarów",
             "Ożarów",
             "Ożarów 41, 24-150 Ożarów",
             51.295289876723366,
@@ -4594,7 +5856,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Leśce",
+            "OSP Leśce",
             "Leśce",
             "Leśce 72, 21-080 Leśce",
             51.35508142501666,
@@ -4609,7 +5871,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Motycz",
+            "OSP Motycz",
             "Motycz",
             "Motycz 158, 21-030",
             51.239599339255435,
@@ -4624,7 +5886,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Motycz - Leśny",
+            "OSP Motycz - Leśny",
             "Motycz - Leśny",
             "Motycz Leśny 22a, 21-030 Motycz",
             51.242419049995334,
@@ -4639,7 +5901,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Zemborzyce",
+            "OSP Zemborzyce",
             "Zemborzyce",
             "Zemborzyce Wojciechowskie 83H, 20-515 Zemborzyce Wojciechowskie",
             51.182498087357374,
@@ -4654,7 +5916,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Tereszyn",
+            "OSP Tereszyn",
             "Tereszyn",
             "Tereszyn 25a, 21-030 Tereszyn",
             51.20311021979567,
@@ -4669,7 +5931,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Wzgórze",
+            "OSP Wzgórze",
             "Wzgórze",
             "Wzgórze 172, 24-200 Bełżyce",
             51.170070496837546,
@@ -4684,7 +5946,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Sobieszczany",
+            "OSP Sobieszczany",
             "Sobieszczany",
             "24-220 Sobieszczany-Kolonia",
             51.0558914179824,
@@ -4699,7 +5961,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Krężnica Jara",
+            "OSP Krężnica Jara",
             "Krężnica Jara",
             "Krężnica Jara 323, 24-220 Krężnica Jara",
             51.14786131590543,
@@ -4714,7 +5976,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Stasin",
+            "OSP Stasin",
             "Stasin",
             "Stasin 23, 24-204",
             51.2202976219121, 22.287073119378086,
@@ -4728,7 +5990,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Palikije Pierwsze",
+            "OSP Palikije Pierwsze",
             "Palikije Pierwsze",
             "Palikije Pierwsze 10, 24-204 Palikije Pierwsze",
             51.231967661195114, 22.303247711495114,
@@ -4742,7 +6004,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Ignaców",
+            "OSP Ignaców",
             "Ignaców",
             "Ignaców 61, 24-204 Ignaców",
             51.21199056004576, 22.247006506681455,
@@ -4756,7 +6018,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Podole",
+            "OSP Podole",
             "Podole",
             "Podole 122A, 24-200 Podole",
            51.20172158053248, 22.272618428547716,
@@ -4770,7 +6032,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Zagórze",
+            "OSP Zagórze",
             "Zagórze",
             "Zagórze 33G, 24-200 Zagórze",
             51.165241157507694, 22.20294006583672,
@@ -4784,7 +6046,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Wronów",
+            "OSP Wronów",
             "Wronów",
             "Wronów 21, 24-200 Wronów",
             51.166468843724566, 22.154748674658727,
@@ -4798,7 +6060,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Jaroszewice",
+            "OSP Jaroszewice",
             "Jaroszewice",
             "Jaroszewice 51, 24-200 Jaroszewice",
             51.17413806256288, 22.319083963265303,
@@ -4812,7 +6074,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Czółna",
+            "OSP Czółna",
             "Czółna",
             "24-220 Czółna",
             51.134162875402914, 22.33764463966502,
@@ -4826,7 +6088,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP KSRG Majdan Borzechowski",
+            "OSP KSRG Majdan Borzechowski",
             "Majdan Borzechowski",
             "24-224 Majdan Borzechowski",
             51.11074171685978, 22.322942203155712,
@@ -4840,7 +6102,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Stare Wierzchowiska",
+            "OSP Stare Wierzchowiska",
             "Stare Wierzchowiska",
             "Ochotniczej Straży Pożarnej w Starych Wierzchowiskach, 24-200 Bełżyce",
             51.12237309471561, 22.272868697357136,
@@ -4854,7 +6116,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Kłodnica",
+            "OSP Kłodnica",
             "Kłodnica",
             "Kłodnica Dolna 111, 24-224 Kłodnica Dolna",
             51.06300860034523, 22.287361160063526,
@@ -4868,7 +6130,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Marianka",
+            "OSP Marianka",
             "Marianka",
             "24-220 Marianka",
             51.107027782315285, 22.433608714501286,
@@ -4887,7 +6149,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Zalesie",
+            "OSP Zalesie",
             "Zalesie",
             "Zalesie 49A, 24-200 Zalesie",
             51.13185300706169, 22.233708556330342,
@@ -4901,7 +6163,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Szerokie",
+            "OSP Szerokie",
             "Szerokie",
             "85, 050, Szerokie",
             51.25154944181135, 22.46756865980725,
@@ -4915,7 +6177,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Ćmiłów",
+            "OSP Ćmiłów",
             "Ćmiłów",
             "Ćmiłów 68, 20-388 Ćmiłów",
             51.16124969129929, 22.581472632597727,
@@ -4934,7 +6196,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Uniszowice",
+            "OSP Uniszowice",
             "Uniszowice",
             "Uniszowice 65A, 21-030 Uniszowice",
             51.250508377442294, 22.443511140039117,
@@ -4948,7 +6210,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Jabłonna",
+            "OSP Jabłonna",
             "Jabłonna",
             "23-114 Jabłonna-Majątek",
             51.093162762248795, 22.577029180892968,
@@ -4967,7 +6229,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Tuszów",
+            "OSP Tuszów",
             "Tuszów",
             "Tuszów 62, 23-114 Tuszów",
             51.093206531943245, 22.5374615663296,
@@ -4981,7 +6243,7 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Czerniejów",
+            "OSP Czerniejów",
             "Czerniejów",
             "Czerniejów 102, 23-114 Czerniejów",
             51.1199248970452, 22.599183270576713,
@@ -4995,7 +6257,246 @@ var RAW_PROFILES = [
             ]
         ],
         [
-            ".OSP Prawiedniki",
+            "OSP Osmolice",
+            "Osmolice",
+            "Osmolice Pierwsze 33, 23-107 Osmolice Pierwsze",
+            51.11419984114305, 22.492279136478274,
+            true,
+            [
+                [
+                    "338[L]48",
+                    "GBA 2,5/24 Star 244/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Bystrzyca Stara",
+            "Bystrzyca Stara",
+            "Bystrzyca Stara 8, 23-107 Bystrzyca Stara",
+            51.06657645824931, 22.460166740507084,
+            true,
+            [
+                [
+                    "338[L]50",
+                    "GBA 2/16 Star 1466/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Strzyżewice",
+            "Strzyżewice",
+            "Strzyżewice 35A, 23-107 Strzyżewice",
+            51.03950499687235, 22.431910429429443,
+            true,
+            [
+                [
+                    "338[L]51",
+                    "GBA 2,3/16 Star 266/Dragon",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Kiełczewice Górne",
+            "Kiełczewice Górne",
+            "Kiełczewice Górne 120, 23-107",
+            50.99222450617904, 22.450184992064255,
+            true,
+            [
+                [
+                    "338[L]45",
+                    "GBA-Rt 3,5/28 Renault D16/Szczęśniak",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Bychawka Druga",
+            "Bychawka Druga",
+            "23-100 Bychawka Druga",
+            51.06316771384424, 22.526548397230968,
+            true,
+            [
+                [
+                    "338[L]25",
+                    "GCBA 5/35 MAN TGM 18.340/Stolarczyk",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Gałęzów",
+            "Gałęzów",
+            "23-100 Gałęzów",
+            50.98882504057115, 22.53399959194735,
+            true,
+            [
+                [
+                    "338[L]92",
+                    "GBA 2,5/16 Star 244/JZS",
+                    6
+                ],
+                [
+                    "338[L]24",
+                    "SLKw Renault Master",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Wola Gałęzowska",
+            "Wola Gałęzowska",
+            "Wola Gałęzowska 61B, 23-100 Wola Gałęzowska",
+            50.97044754408861, 22.536807034746243,
+            true,
+            [
+                [
+                    "338[L]94",
+                    "GBA 2,5/16 Star 244/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Piotrkówek",
+            "Piotrkówek",
+            "Piotrkówek 79, 23-110 Piotrkówek",
+            51.03061214040496, 22.67792643707809,
+            true,
+            [
+                [
+                    "338[L]95",
+                    "GBA 2,4/24 Scania P270",
+                    6
+                ],
+                [
+                    "338[L]65",
+                    "GLBA 0,2/8 Mercedes-Benz 608D/Ziegler",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Olszowiec",
+            "Olszowiec",
+            "Olszowiec 10, 23-100 Olszowiec",
+            51.01469095699572, 22.593025228118286,
+            true,
+            [
+                [
+                    "338[L]66",
+                    "GBA 2,3/16 Star 266/Dragon",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Krzczonów",
+            "Krzczonów",
+            "Strażacka 2, 23-110 Krzczonów",
+            51.006364953698316, 22.711349557015506,
+            true,
+            [
+                [
+                    "338[L]84",
+                    "GBA 2,5/16 Mercedes-Benz 1224/Schlingmann",
+                    6
+                ],
+                [
+                    "338[L]22",
+                    "GLBM 0,3/0,5 Renault Master/Bibmot",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Krzczonów Drugi",
+            "Krzczonów Drugi",
+            "Krzczonów Drugi 65, 23-110 Krzczonów Drugi",
+            50.9692240900104, 22.72160694151013,
+            true,
+            [
+                [
+                    "338[L]58",
+                    "GBA 2,5/16 Magirus Deutz",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Giełczew",
+            "Giełczew",
+            "Giełczew Pierwsza 1, 23-145 Giełczew",
+            50.9571038623768, 22.679520561056854,
+            true,
+            [
+                [
+                    "338[L]44",
+                    "GBA 2,3/16 Star 266/Bocar",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Wysokie",
+            "Wysokie",
+            "Strażacka 2, 23-145 Wysokie",
+            50.908363800082356, 22.66532904707864,
+            true,
+            [
+                [
+                    "338[L]60",
+                    "GCBA 6/32 Jelcz 004/JZS",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Nowy Dwór",
+            "Nowy Dwór",
+            "Nowy Dwór 23A, 23-145 Nowy Dwór",
+            50.87178726734492, 22.673905055334377,
+            true,
+            [
+                [
+                    "338[L]40",
+                    "GLBA 1/10 Iveco Daily 70-180/MotoTruck",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Guzówka",
+            "Guzówka",
+            "23-145 Guzówka",
+            50.86249052951013, 22.690623571874465,
+            true,
+            [
+                [
+                    "338[L]42",
+                    "GBA 2,3/16 Star 266/Dragon",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Biskupie",
+            "Biskupie",
+            "Biskupie 110, 23-145 Biskupie",
+            50.86296170254285, 22.64674091649904,
+            true,
+            [
+                [
+                    "338[L]59",
+                    "GBA 2,2/8 Volvo FL614/Emergency One",
+                    6
+                ]
+            ]
+        ],
+        [
+            "OSP Prawiedniki",
             "Prawiedniki",
             "20-515 Prawiedniki",
             51.13618706374408,
