@@ -66,12 +66,17 @@ function notice() {
   const shifts = rooms.map((r) =>
     Array.from(r.players, (s) => users.get(s.uid).nick),
   );
+  const roster = rooms.map(r => Array.from(r.players, player => {
+    const p = users.get(player.uid).profile;
+    return p ? [p.rank, p.first, p.last, p.code ? "[" + p.code + "]" : ""].filter(Boolean).join(" ") : "";
+  }));
   const ids = [...new Set(Array.from(online, (s) => s.uid))];
   for (const s of online) {
     const u = users.get(s.uid);
     s.emit("account", {
       ...u,
       shifts: approved(s) ? shifts : [],
+      roster: approved(s) && s.room ? roster : [],
       users: isAdmin(s)
         ? Array.from(users, ([uid, v]) => ({
             ...v,

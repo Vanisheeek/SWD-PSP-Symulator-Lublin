@@ -268,6 +268,7 @@ if (!window.swdEngine) {
     saving = true;
     const q = {
       op: "save",
+      cprId: pendingCprPoint?.id,
       id: activeEditingId,
       rev: swdRevision,
       services: servicesState,

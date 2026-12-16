@@ -647,7 +647,7 @@ async function refreshEventJrgForAddress() {
         Number.isFinite(Number(editingEvent.lat)) && Number.isFinite(Number(editingEvent.lng))
         ? { lat: Number(editingEvent.lat), lng: Number(editingEvent.lng) }
         : null;
-    const coords = expresswayCoords || await resolveExactCoordinates(street, city);
+    const coords = expresswayCoords || getCurrentIncidentCoordinates(city,street) || await resolveExactCoordinates(street, city);
     // Użytkownik mógł zmienić adres w trakcie geokodowania — nie stosuj starego wyniku.
     if (getEventJrgLocationKey(document.getElementById('inp-ev-city')?.value, document.getElementById('inp-ev-street')?.value) !== locationKey) return '';
     if (eventJrgManualOverride) {
@@ -1483,6 +1483,7 @@ function isSimulationNight() { return getSimulationClockParts().phase === 'Noc';
 
 let servicesState = emptyServices(), currentCPRData = null, cprCounter = 101;
 // Współrzędne zgłoszenia ekspresowego przekazywane z CPR do karty zdarzenia.
+let pendingCprPoint=null;
 let pendingExpresswayEventLocation = null;
 let openRadioWindows = {}, mainRadioLogs = [], mainRadioModalEl = null;
 let simSpeed = 1, simIntervalId = null, autoCprTimeoutId = null, autoCprBurstRemaining = 0;
@@ -2268,13 +2269,82 @@ function rememberPoint(city,street,point){
     if(addressCache.size>=256)addressCache.delete(addressCache.keys().next().value);
     addressCache.set(JSON.stringify([currentCountyId,city,street.trim()]),{until:Date.now()+3600000,promise:Promise.resolve({lat:point.lat,lng:point.lng})});
 }
+function terrainKind(item){
+    const d=normalizeRadioText(item.desc);
+    if(/most(k|u|em|ek)|nad rzeka/.test(d)&&/rzek|do wody|w wodzie/.test(d))return 'bridge';
+    if(/cieku wodn|rzece|rzeki|rzeka|potoku/.test(d))return 'river';
+    if(/\b(staw|stawu|stawie|stawem|stawach|stawow)\b/.test(d))return 'pond';
+    if(/jezior|zalewie|akwen|lodka|lodz wedkar|pod lodem|do wody|w wodzie|zbiornik[a-u]? wodn|kajak|\btonie\b|\btonac/.test(d)||/topienie sie|^mz wodne$/.test(normalizeRadioText(item.subtype)))return 'water';
+    if(/lesn|\blesie\b|\blasu\b|mlodnik/.test(d))return 'forest';
+    if(/na polu|na polach|zboza na pniu|prac polow|sciernisk/.test(d))return 'field';
+    if(/nieuzytk|suchej trawy|pozar traw/.test(d))return 'grass';
+    return '';
+}
+// Środek najdłuższego wewnętrznego odcinka. Działa też dla wklęsłych obrysów.
+function interiorLocation(path){
+    if(path.length<4||path[0].lat!==path.at(-1).lat||path[0].lon!==path.at(-1).lon)return null;
+    const ys=path.map(p=>p.lat),lo=Math.min(...ys),hi=Math.max(...ys);
+    let best=null,width=0;
+    for(const ratio of [.5,.3,.7,.15,.85]){
+        const lat=lo+ratio*(hi-lo),xs=[];
+        for(let i=1;i<path.length;i++){
+            const a=path[i-1],b=path[i];
+            if((a.lat>lat)!==(b.lat>lat))xs.push(a.lon+(lat-a.lat)*(b.lon-a.lon)/(b.lat-a.lat));
+        }
+        xs.sort((a,b)=>a-b);
+        for(let i=1;i<xs.length;i+=2){
+            const w=xs[i]-xs[i-1];
+            if(w>width){width=w;best={lat,lng:(xs[i]+xs[i-1])/2}}
+        }
+    }
+    return best;
+}
+const terrainPools=new Map();
+async function terrainLocation(city,kind){
+    const center=gpsCoords[city];
+    if(!center)return null;
+    const filters={
+        pond:'["natural"="water"]["water"="pond"]',
+        water:'["natural"="water"]["water"~"^(pond|lake|reservoir)$"]',
+        river:'["waterway"~"^(river|stream|canal)$"]',
+        bridge:'["waterway"~"^(river|stream|canal)$"]',
+        forest:'["landuse"="forest"]',field:'["landuse"="farmland"]',
+        grass:'["landuse"~"^(grass|meadow)$"]'
+    };
+    const pool=await cachedLookup(terrainPools,city+'|'+kind,async()=>{
+        const radius=city==='Lublin'?6500:city==='Bełżyce'||city==='Bychawa'?1500:700;
+        const around='(around:'+radius+','+center.join(',')+')';
+        const q='[out:json][timeout:5];(way'+around+filters[kind]+';'+(kind==='bridge'?'way'+around+'["bridge"="yes"]["highway"];':'')+');out geom 180;';
+        try{
+            const r=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
+            if(!r.ok)return null;
+            const objects=(await r.json()).elements||[],out=[];
+            const bridges=objects.filter(o=>o.tags?.bridge==='yes'&&o.tags.highway).flatMap(o=>o.geometry||[]);
+            for(const obj of objects){
+                const path=obj.geometry||[],t=obj.tags||{};
+                if(!path.length||path.some(p=>!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)))continue;
+                const line=kind==='river'||kind==='bridge';
+                if(line&&!t.waterway)continue;
+                if(kind==='pond'&&t.water!=='pond')continue;
+                if(kind==='water'&&!['pond','lake','reservoir'].includes(t.water))continue;
+                const pts=line?path.map(p=>({lat:p.lat,lng:p.lon})):[interiorLocation(path)];
+                for(const pt of pts){
+                    if(!pt||haversineKm(...center,pt.lat,pt.lng)>radius/1000)continue;
+                    if(kind==='bridge'&&!bridges.some(b=>haversineKm(pt.lat,pt.lng,b.lat,b.lon)<.035))continue;
+                    const label={pond:'Staw',water:'Zbiornik wodny',river:'Ciek wodny',bridge:'Ciek wodny przy moście',forest:'Teren leśny',field:'Pole uprawne',grass:'Teren trawiasty'}[kind];
+                    const name=String(t.name||'').replace(/[<>&]/g,'').slice(0,55);
+                    out.push({...pt,street:label+(name?' – '+name:'')+' ('+pt.lat.toFixed(5)+', '+pt.lng.toFixed(5)+')'});
+                }
+            }
+            return out.length?out:null;
+        }catch{return null}
+    },3600000,40);
+    return pool?.[Math.floor(Math.random()*pool.length)]||null;
+}
+
 async function numberedLocation(city,street,road,wanted){
     // W razie braku danych zachowaj pełny adres z generatora.
     let house=await mappedLocation(city,street,false,wanted);
-    if(!house&&city==='Bełżyce'&&streetNorm(street)==='strazacka'){
-        // Punkt adresowy wg pkt.pl, Strażacka 3, 24-200 Bełżyce.
-        house={street:'ul. Strażacka 3',lat:51.17081206,lng:22.28443360};
-    }
     if(!road)return house;
     if(!house){
         const exact=await resolveExactCoordinates(wanted,city);
@@ -2321,7 +2391,7 @@ async function mappedLocation(city,street,road,wanted,near){
         }catch{return null}
     },3600000,64);
     if(road&&pool&&near){
-        let best=null,limit=0.15;
+        let best=null,limit=0.035;
         for(const node of pool){
             const distance=haversineKm(near.lat,near.lng,node.lat,node.lng);
             if(distance<limit){best=node;limit=distance}
@@ -2377,8 +2447,8 @@ async function loadExactCoordinates(streetAddress, townName) {
                     const meta=data.candidates[0].attributes||{};
                     if (lng >= west && lng <= east && lat >= south && lat <= north &&
                         validTownPoint(townKey,lat,lng,meta.City,null)) {
-                        if(addressMatches(meta.AddNum,meta.StName))return {lat,lng};
-                        nearby={lat,lng,approximate:true};
+                        if(meta.City&&['PointAddress','Subaddress'].includes(meta.Addr_type)&&addressMatches(meta.AddNum,meta.StName))return {lat,lng};
+                        if(!parts||!parts[1]||streetNorm(meta.StName)===streetNorm(parts[1]))nearby={lat,lng,approximate:true};
                     }
                 }
             }
@@ -2403,8 +2473,8 @@ async function loadExactCoordinates(streetAddress, townName) {
                     const meta=data.features[0].properties||{};
                     if (validTownPoint(townKey,lat,lng,meta.village||meta.city||meta.locality,meta.municipality) &&
                         lng >= west && lng <= east && lat >= south && lat <= north) {
-                        if(addressMatches(meta.housenumber,meta.street))return {lat,lng};
-                        nearby??={lat,lng,approximate:true};
+                        if((meta.village||meta.city||meta.locality)&&addressMatches(meta.housenumber,meta.street))return {lat,lng};
+                        if(!parts||!parts[1]||streetNorm(meta.street)===streetNorm(parts[1]))nearby??={lat,lng,approximate:true};
                     }
                 }
             }
@@ -2534,6 +2604,12 @@ function initLeafletMap() {
     });
 }
 
+function approximateArea(e,label){
+    const text=document.createElement('span');
+    text.textContent=label+' • '+getSafePlace(e)+' • pozycja niepotwierdzona';
+    return L.circle([e.lat,e.lng],{radius:350,color:'#b36a00',weight:2,dashArray:'5 6',fillOpacity:0.06})
+        .bindTooltip(text,{permanent:true,direction:'center'});
+}
 function updateMapMarkers() {
     if (!leafletMap || !mapMarkersLayer || !window.L) return;
     if(document.getElementById('view-map-container')?.style.display==='none')return;
@@ -2644,7 +2720,7 @@ function updateMapMarkers() {
             ? `${iconEv} ${ev.highway} – ${ev.city}`
             : `${iconEv} ${safePlaceStr}`;
 
-        const marker = L.marker([evLat, evLng], {
+        const marker = ev.approximate ? approximateArea(ev,'ID '+ev.id) : L.marker([evLat, evLng], {
             icon: L.divIcon({
                 className: '',
                 html: `<div style="transform:translate(-50%, -50%); background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${markerLabel}</div>`,
@@ -2680,7 +2756,7 @@ function updateMapMarkers() {
     // Formatka CPR jest widoczna na mapie od chwili jej nadejścia,
     // jeszcze przed zaakceptowaniem i utworzeniem karty zdarzenia.
     if (currentCPRData && Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))) {
-        const cprMarker = L.marker([Number(currentCPRData.lat), Number(currentCPRData.lng)], {
+        const cprMarker = currentCPRData.approximate ? approximateArea(currentCPRData,'CPR') : L.marker([Number(currentCPRData.lat), Number(currentCPRData.lng)], {
             icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%, -50%); background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 CPR – oczekuje na przyjęcie ${currentCPRData.approximate?'(lokalizacja przybliżona)':''}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
         });
         cprMarker.bindPopup(`<b>NOWA FORMATKA CPR</b><br>${currentCPRData.city || ''}, ${currentCPRData.street || ''}<br>${currentCPRData.desc || ''}`);
@@ -4108,21 +4184,30 @@ async function createIncomingCPR() {
         const special = [{type:'P',subtype:'P - Obiekty magazynowe',desc:'Widoczny rozwinięty pożar hali magazynowej, pracownicy opuszczają obiekt.'},{type:'MZ',subtype:'MZ - Poszukiwanie osób zaginionych',desc:'Policja prosi o wsparcie w poszukiwaniu osoby zaginionej w okolicy.'},{type:'MZ',subtype:'MZ - Wypadek',desc:'Zderzenie kilku pojazdów, zgłaszający informuje o wielu osobach wymagających pomocy.'}];
         chosenTemplate=special[Math.floor(Math.random()*special.length)]; incidentClassification={type:chosenTemplate.type,subtype:chosenTemplate.subtype};
     }
+    const kind=expresswayLocation?'':terrainKind(chosenTemplate);
+    const terrain=kind?await terrainLocation(randomTown,kind):null;
+    if(kind&&!terrain){
+        // Brak potwierdzonego terenu — wybierz zgłoszenie pasujące do adresu.
+        const group=incidentClassification.type==='P'?'P':'L';
+        const pool=dispatchScenarios.filter(x=>x.group===group&&/budynek mieszkalny|mieszkanie/i.test(x.site)&&!terrainKind(x)&&!isRoadCall(x)&&!landing(x.desc));
+        chosenTemplate=pool[Math.floor(Math.random()*pool.length)]||{desc:'Pomoc ZRM w zniesieniu pacjenta do karetki.',type:'MZ'};
+        incidentClassification=inferIncidentClassification(chosenTemplate.desc,chosenTemplate.type||incidentClassification.type);
+    }
     const onRoad = !!expresswayLocation || isRoadCall(chosenTemplate) || trafficScene(chosenTemplate);
     let roadNo=expresswayLocation?.road||'', kmMark='';
     if(onRoad && !expresswayLocation && chosenTemplate.group==='D'){
-        const main=townStreets.filter(x=>typeof x==='string' && /Kraśnick|Solidarności|Tysiąclecia|Mełgiewsk|Turystyczn|Warszawsk|Lubartowsk|Piłsudskiego|Zana|Królewsk|Lubelsk/i.test(x));
+        const main=(streetsObj[randomTown]||[]).filter(x=>typeof x==='string' && /Kraśnick|Solidarności|Tysiąclecia|Mełgiewsk|Turystyczn|Warszawsk|Lubartowsk|Piłsudskiego|Zana|Królewsk|Lubelsk/i.test(x));
         if(main.length){
             baseStreet=main[Math.floor(Math.random()*main.length)];
             verifiedStreetAddress=baseStreet+' '+houseNum;
             nearestJrg=autoSelectJRGByCity(randomTown,baseStreet)||nearestJrg;
         }
     }
-    const mapped=expresswayLocation?null:await numberedLocation(randomTown,baseStreet,onRoad,verifiedStreetAddress);
+    const mapped=expresswayLocation?null:terrain||await numberedLocation(randomTown,baseStreet,onRoad,verifiedStreetAddress);
     if(mapped){
         verifiedStreetAddress=mapped.street;
         roadNo=mapped.ref||'';
-        rememberPoint(randomTown,verifiedStreetAddress,mapped);
+        if(!onRoad&&!terrain)rememberPoint(randomTown,verifiedStreetAddress,mapped);
         nearestJrg=autoSelectJRGByCity(randomTown,verifiedStreetAddress,mapped.lat,mapped.lng)||nearestJrg;
     }
     const roadName=roadNo?'drodze nr '+roadNo:!baseStreet?'drodze publicznej':/^(ul[.]|al[.]|alej)/i.test(baseStreet)?baseStreet:'ul. '+baseStreet;
@@ -4226,7 +4311,8 @@ function acceptCPRToEvent() {
     
     let cleanStreet = (currentCPRData.street || "").replace(/undefined/gi, "").trim();
     if (inpStreet) inpStreet.value = cleanStreet;
-    rememberPoint(currentCPRData.city,cleanStreet,currentCPRData);
+    pendingCprPoint={...currentCPRData,street:cleanStreet};
+
     
     let cleanDesc = (currentCPRData.desc || "").replace(/^(P|MZ|AF|CW|WG|BL|ZPR)\s*-\s*/i, "").trim();
     if (inpDesc) inpDesc.value = cleanDesc;
@@ -4234,8 +4320,8 @@ function acceptCPRToEvent() {
 
     const acceptedJrg = autoSelectJRGByCity(
         currentCPRData.city, cleanStreet,
-        currentCPRData.isExpressway ? currentCPRData.lat : null,
-        currentCPRData.isExpressway ? currentCPRData.lng : null
+        currentCPRData.lat,
+        currentCPRData.lng
     );
     if(landing(currentCPRData.desc)){servicesState.lpr=true;servicesState.prm=true;serviceCount()}
     if (inpJrg && acceptedJrg) updateEventJrgRegionDisplay(acceptedJrg);
@@ -4433,6 +4519,7 @@ function handleCityInput(input) {
 }
 
 function openNewEventModal() {
+    pendingCprPoint=null;
     fillLocationFields();
     pendingExpresswayEventLocation = null;
     activeEditingId = null;
@@ -4482,6 +4569,7 @@ function openNewEventModal() {
 
 let swdRevision=0;
 function openEditEventModal(id) {
+    pendingCprPoint=null;
     const ev = events.find(e => e.id === id);
     if (!ev) return;
     if(ev.regionalTrip)return openRadioForEvent(id);
@@ -4547,6 +4635,9 @@ function openEditEventModal(id) {
 // Dla ekspresówek nie geokodujemy opisu typu "S17, rejon..., kierunek..."
 // jako zwykłego adresu, bo geokoder potrafi wskazać miejscowość lub złą jezdnię.
 function getCurrentIncidentCoordinates(city = '', street = '') {
+    if(pendingCprPoint&&!pendingCprPoint.isExpressway&&pendingCprPoint.city===city&&pendingCprPoint.street===street&&Number.isFinite(pendingCprPoint.lat)&&Number.isFinite(pendingCprPoint.lng)&&!pendingCprPoint.approximate){
+        return {lat:pendingCprPoint.lat,lng:pendingCprPoint.lng};
+    }
     if (pendingExpresswayEventLocation &&
         Number.isFinite(Number(pendingExpresswayEventLocation.lat)) &&
         Number.isFinite(Number(pendingExpresswayEventLocation.lng))) {
@@ -5741,10 +5832,8 @@ function generateRelatedCPR(id){
     const normalized=normalizeRadioText(original+' '+e.subtype);
     const variants=e.monitoringAlarm?['Pracownik obiektu informuje o słyszalnym alarmie pożarowym. Prosi o sprawdzenie.']:/traw|sciern|pole|las/.test(normalized)?['Osoba przejeżdżająca zauważyła dym unoszący się nad terenem zielonym. Widać miejscami płomienie.','Zgłaszający widzi zadymienie od strony pobliskich pól, nie potrafi określić powierzchni pożaru.']:/koliz|wypad|zderz/.test(normalized)?['Kierowca informuje o utrudnieniach w ruchu i pojazdach stojących na jezdni. Nie zna liczby poszkodowanych.'] : e.type==='P'?['Zgłaszający zauważył dym w okolicy. Nie potrafi dokładnie określić źródła.']:/drzew|konar/.test(normalized)?['Mieszkaniec informuje o przeszkodzie na drodze, prawdopodobnie uszkodzonym drzewie.']:['Zgłaszający zauważył zagrożenie w okolicy: '+original.replace(/^(zgłaszający|zgłaszająca)\s*/i,'').split('\n')[0]];
     const desc=variants[Math.floor(Math.random()*variants.length)];
-    const street=e.monitoringAlarm?e.street:'Okolice '+e.street;
-    const offset=e.monitoringAlarm?0:0.0005+Math.random()*0.001;
-    const angle=Math.random()*Math.PI*2;
-    currentCPRData={id,city:e.city,street,type:e.type,subtype:e.subtype,desc,caller:generateRandomPolishCaller(),jrg:e.jrg,lat:Number(e.lat)+offset*Math.cos(angle),lng:Number(e.lng)+offset*Math.sin(angle)/0.63};
+    const street=e.street;
+    currentCPRData={id,city:e.city,street,type:e.type,subtype:e.subtype,desc,caller:generateRandomPolishCaller(),jrg:e.jrg,lat:e.lat,lng:e.lng,approximate:!!e.approximate};
     for(const [k,val] of Object.entries({id,city:e.city,street,caller:currentCPRData.caller,desc}))safeSetElementText('cpr-'+k,val);
     updateMapMarkers();return true;
 }
@@ -6405,15 +6494,17 @@ const localGroups={
 function localGroupActive(ev,k){
     return !!localGroups[k]&&ev.vehicles?.some(v=>v.specialistKind===k&&['PREP','TRAVEL','ONSITE'].includes(v.phase)&&!v.detachedReturn);
 }
-function regionalTime(){return Date.now()+1800000*(1+Math.random())}
+// Dyspozycje SKKW używają czasu rzeczywistego niezależnie od tempa zmiany.
+function regionalTime(now=Date.now()){
+    return now+(300+Math.floor(Math.random()*3301))*1000;
+}
 let regional={nextAt:regionalTime(),notice:null};
 function tickRegional(){
     if(!window.swdEngine)return;
     const now=Date.now();
     if(regional.notice&&regional.notice.expires<now&&!regional.notice.busy)regional.notice=null;
     if(regional.notice||now<regional.nextAt)return;
-    regional.nextAt=regionalTime();
-    if(Math.random()>=0.3)return;
+    regional.nextAt=regionalTime(now);
     const pick=a=>a[Math.floor(Math.random()*a.length)];
     const kind=pick(Object.keys(localGroups)),[city,county,lat,lng]=pick(regionalCities);
     regional.notice={kind,city,county,lat,lng,desc:localGroups[kind].desc,key:String(now),expires:now+180000};

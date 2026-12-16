@@ -24,6 +24,7 @@ function clean(x, max = 2000) {
 function editAlarm(r, form) {
   for (const k of ["type", "subtype", "desc"]) r[k] = clean(form[k]);
 }
+const acceptedLocations=new Map();
 async function engineCommand(q) {
   const ev = events.find((e) => e.id === q.id);
   const el = (id) => document.getElementById(id);
@@ -44,7 +45,11 @@ async function engineCommand(q) {
         "Formatka już obsłużona.",
       );
       const data = currentCPRData;
-      if (q.op === "accept") shiftStats.cprAccepted++;
+      if (q.op === "accept") {
+        shiftStats.cprAccepted++;
+        if(acceptedLocations.size>=128)acceptedLocations.delete(acceptedLocations.keys().next().value);
+        acceptedLocations.set(data.id,{...data});
+      }
       else {
         const reason = clean(q.reason, 200);
         shiftStats.cprRefused++;
@@ -159,7 +164,11 @@ async function engineCommand(q) {
           "Karta zmieniona. Otwórz ją ponownie.",
         );
         openEditEventModal(ev.id);
-      } else openNewEventModal();
+      } else {
+        openNewEventModal();
+        const point=acceptedLocations.get(q.cprId);
+        if(point&&point.city===q.city&&point.street===q.street)pendingCprPoint=point;
+      }
       for (const k of ["city", "street", "time", "desc", "jrg"])
         el("inp-ev-" + k).value = clean(q[k]);
       for (const k of locationFields) {

@@ -133,7 +133,12 @@ function swdRoster(){
     const line=document.createElement('div');
     line.style.cssText='padding:8px;margin:6px 0;background:white;overflow-wrap:anywhere;border:1px solid #aaa';
     if(i+1===swdRoom)line.style.background='#dbeaff';
-    line.textContent='Zmiana '+shiftName(i+1)+' ('+names.length+'/3) • '+(names.join(', ')||'Wolna');
+    line.style.whiteSpace='pre-line';
+    const players=names.map((nick,j)=>{
+      const profile=swdUser.roster?.[i]?.[j];
+      return profile ? profile+' — '+nick : nick;
+    });
+    line.textContent='Zmiana '+shiftName(i+1)+' ('+names.length+'/3)'+(players.length?'\n'+players.join('\n'):' • Wolna');
     return line;
   });
   swdEl('swd-roster-list').replaceChildren(...lines);
