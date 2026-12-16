@@ -106,7 +106,42 @@ function swdCrew() {
     names.join(", ")
   );
 }
+function swdRoster(){
+  const bar=document.querySelector('.workspace > .tabs-bar');
+  if(!bar)return;
+  let btn=swdEl('swd-players'),panel=swdEl('swd-roster');
+  if(!btn){
+    btn=document.createElement('button');
+    btn.id='swd-players';
+    btn.className='tab-btn';
+    panel=document.createElement('dialog');
+    panel.id='swd-roster';
+    panel.style.cssText='padding:10px;background:#ece9d8;color:#121212;border:2px outset #ddd;width:390px;max-width:90vw;font:12px Tahoma,sans-serif;margin:auto';
+    const title=document.createElement('strong'),list=document.createElement('div'),close=document.createElement('button');
+    title.textContent='Obsada SKKM • wszystkie zmiany';
+    list.id='swd-roster-list';
+    list.setAttribute('aria-live','polite');
+    close.className='btn-win';
+    close.textContent='Zamknij';
+    close.onclick=()=>panel.close();
+    panel.append(title,list,close);
+    btn.onclick=()=>panel.showModal();
+    bar.append(btn);
+    document.body.append(panel);
+  }
+  const lines=swdUser.shifts.map((names,i)=>{
+    const line=document.createElement('div');
+    line.style.cssText='padding:8px;margin:6px 0;background:white;overflow-wrap:anywhere;border:1px solid #aaa';
+    if(i+1===swdRoom)line.style.background='#dbeaff';
+    line.textContent='Zmiana '+shiftName(i+1)+' ('+names.length+'/3) • '+(names.join(', ')||'Wolna');
+    return line;
+  });
+  swdEl('swd-roster-list').replaceChildren(...lines);
+  btn.textContent='Gracze ('+swdUser.shifts.flat().length+')';
+  btn.title=lines.map(x=>x.textContent).join('\n');
+}
 function swdIdentity() {
+  swdRoster();
   const p = swdUser.profile;
   currentUserRank = p?.rank || "";
   currentUserName = p

@@ -2268,7 +2268,23 @@ function rememberPoint(city,street,point){
     if(addressCache.size>=256)addressCache.delete(addressCache.keys().next().value);
     addressCache.set(JSON.stringify([currentCountyId,city,street.trim()]),{until:Date.now()+3600000,promise:Promise.resolve({lat:point.lat,lng:point.lng})});
 }
-async function mappedLocation(city,street,road,wanted){
+async function numberedLocation(city,street,road,wanted){
+    // W razie braku danych zachowaj pełny adres z generatora.
+    let house=await mappedLocation(city,street,false,wanted);
+    if(!house&&city==='Bełżyce'&&streetNorm(street)==='strazacka'){
+        // Punkt adresowy wg pkt.pl, Strażacka 3, 24-200 Bełżyce.
+        house={street:'ul. Strażacka 3',lat:51.17081206,lng:22.28443360};
+    }
+    if(!road)return house;
+    if(!house){
+        const exact=await resolveExactCoordinates(wanted,city);
+        if(exact&&!exact.approximate)house={...exact,street:wanted};
+    }
+    if(!house)return null;
+    const node=await mappedLocation(city,street,true,wanted,house);
+    return node?{...node,street:house.street}:house;
+}
+async function mappedLocation(city,street,road,wanted,near){
     const center=gpsCoords[city];
     if(!center)return null;
     const name=street.replace(/^(ul\.|ulica)\s*/i,'').trim();
@@ -2304,6 +2320,14 @@ async function mappedLocation(city,street,road,wanted){
             return points.length?points:null;
         }catch{return null}
     },3600000,64);
+    if(road&&pool&&near){
+        let best=null,limit=0.15;
+        for(const node of pool){
+            const distance=haversineKm(near.lat,near.lng,node.lat,node.lng);
+            if(distance<limit){best=node;limit=distance}
+        }
+        return best;
+    }
     return pool?.find(x=>x.street===wanted)||pool?.[Math.floor(Math.random()*pool.length)]||null;
 }
 function resolveExactCoordinates(streetAddress,townName){
@@ -4094,19 +4118,12 @@ async function createIncomingCPR() {
             nearestJrg=autoSelectJRGByCity(randomTown,baseStreet)||nearestJrg;
         }
     }
-    let mapped=expresswayLocation?null:await mappedLocation(randomTown,baseStreet,onRoad,verifiedStreetAddress);
-    if(!mapped&&!expresswayLocation&&!onRoad){
-        const exact=await resolveExactCoordinates(verifiedStreetAddress,randomTown);
-        if(exact&&!exact.approximate)mapped={...exact,street:verifiedStreetAddress};
-        else verifiedStreetAddress=baseStreet||'';
-    }
+    const mapped=expresswayLocation?null:await numberedLocation(randomTown,baseStreet,onRoad,verifiedStreetAddress);
     if(mapped){
         verifiedStreetAddress=mapped.street;
         roadNo=mapped.ref||'';
         rememberPoint(randomTown,verifiedStreetAddress,mapped);
         nearestJrg=autoSelectJRGByCity(randomTown,verifiedStreetAddress,mapped.lat,mapped.lng)||nearestJrg;
-    }else if(onRoad&&!expresswayLocation){
-        verifiedStreetAddress=baseStreet||'Droga publiczna';
     }
     const roadName=roadNo?'drodze nr '+roadNo:!baseStreet?'drodze publicznej':/^(ul[.]|al[.]|alej)/i.test(baseStreet)?baseStreet:'ul. '+baseStreet;
     const streetForm=roadName.replace(/^(?:ul[.] )?Alej[ae] /i,'al. ').replace(/(sk|ck|zk)a$/i,'$1iej').replace(/(ow|n)a$/i,'$1ej');
