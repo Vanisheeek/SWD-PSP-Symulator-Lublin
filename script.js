@@ -2359,7 +2359,7 @@ async function fetchAddressMap(query){
     for(const host of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter']){
         try{
             const controller=new AbortController();
-            const timer=setTimeout(()=>controller.abort(),35000);
+            const timer=setTimeout(()=>controller.abort(),6000);
             try{
                 const response=await fetch(host+'?data='+encodeURIComponent(query),{signal:controller.signal});
                 if(!response.ok)continue;
@@ -2378,7 +2378,7 @@ function addressPoolFromObjects(city,objects){
         const place=t['addr:city']||t['addr:place'];
         if(!/^\d+[a-z]?(?:[/-]\d+[a-z]?)?$/i.test(num)||!Number.isFinite(lat)||!Number.isFinite(lng))continue;
         if(place&&normalizeRadioText(place)!==town)continue;
-        if(!place && town!=='lublin')continue;
+        if(!place)continue;
         if(!validTownPoint(city,lat,lng,place||getTownBaseName(city),null))continue;
         const roadName=String(t['addr:street']||'').trim();
         if(['lublin','belzyce','bychawa'].includes(town)&&!roadName)continue;
@@ -2396,18 +2396,19 @@ async function mappedLocation(city,street,road,wanted,near,randomize=false){
     const pool=await cachedLookup(mapPools,key,async()=>{
         const radius=town==='Lublin'?18000:urban?6000:5000;
         const around='(around:'+radius+','+center.join(',')+')';
-        const scope=town==='Lublin'?'rel["boundary"="administrative"]["admin_level"="6"]["name"="Lublin"];map_to_area->.region;':'rel["boundary"="administrative"]["admin_level"="6"]["name"="powiat lubelski"];map_to_area->.region;';
-        const area='(area.region)';
+        const scope='';
+        const area='';
         const filter=urban?'["addr:street"]':'';
         const tileBox=tile<0?'':`(${51.12+Math.floor(tile/3)*.075},${22.38+(tile%3)*.13},${51.12+(Math.floor(tile/3)+1)*.075},${22.38+(tile%3+1)*.13})`;
         const query='[out:json][timeout:30];'+scope+(road?'way'+area+around+'["highway"~"^(primary|secondary|tertiary|residential|unclassified|living_street)$"];out geom;':
-            (town==='Lublin'?'nwr'+area+tileBox+'["addr:housenumber"]'+filter+';':'('+['city','place'].map(k=>'nwr'+area+around+'["addr:housenumber"]["addr:'+k+'"='+JSON.stringify(town)+'];').join('')+');')+'out center;');
+            (town==='Lublin'?'nwr'+area+(tileBox||around)+'["addr:housenumber"]'+filter+';':'('+['city','place'].map(k=>'nwr'+area+around+'["addr:housenumber"]["addr:'+k+'"='+JSON.stringify(town)+'];').join('')+');')+'out center;');
         const objects=await fetchAddressMap(query);if(!objects)return null;
         if(!road){const pts=addressPoolFromObjects(city,objects);return pts.length?pts:null;}
         const pts=[];
         for(const obj of objects){const t=obj.tags||{},roadName=t.name||(t.ref?'Droga nr '+t.ref:'Droga publiczna');
             for(const {lat,lon:lng} of obj.geometry||[]){
-                if(!validTownPoint(city,lat,lng,town==='Lublin'?town:null,null))continue;
+                if(!validTownPoint(city,lat,lng,town,null))continue;
+                if(town!=='Lublin' && Object.keys(gpsCoords).some(k=>k!==city && haversineKm(...gpsCoords[k],lat,lng)<haversineKm(...center,lat,lng)))continue;
                 pts.push({lat,lng,roadName,ref:t.ref||'',street:roadName+' ('+lat.toFixed(5)+', '+lng.toFixed(5)+')'});
             }
         }return pts.length?pts:null;
@@ -2416,9 +2417,35 @@ async function mappedLocation(city,street,road,wanted,near,randomize=false){
     if(randomize){const preferred=street?pool.filter(p=>streetNorm(p.roadName)===streetNorm(street)):[];return chooseFreshLocation(city,preferred.length>1?preferred:pool);}
     return pool.find(x=>normalizeRadioText(x.street)===normalizeRadioText(wanted))||null;
 }
+// Offline reserve: only existing locked station address/coordinate pairs from profiles.
+// These are public facilities, never fabricated residential addresses.
+function reserveLocation(city){
+    const urban=getTownBaseName(city)==='Lublin';
+    const points=[];
+    for(const u of Object.values(unitExactLocations)){
+        if(!u.locked)continue;
+        const key=resolveTownKey(u.town);
+        if(!key||(getTownBaseName(key)==='Lublin')!==urban)continue;
+        let street=String(u.address||'').split(',')[0].trim();
+        const town=getTownBaseName(key);
+        if(street.startsWith(town+' '))street=street.slice(town.length+1);
+        if(!/\d+[a-z]?(?:[/-]\d+[a-z]?)?$/i.test(street)||!validTownPoint(key,u.lat,u.lng,town,null))continue;
+        points.push({city:key,street,roadName:street.replace(/\s*\d+[a-z]?(?:[/-]\d+[a-z]?)?$/i,'').trim(),lat:u.lat,lng:u.lng,reserve:true});
+    }
+    const local=points.filter(p=>p.city===city);
+    const point=chooseFreshLocation('reserve:'+urban,local.length?local:points);
+    return point?{city:point.city,street:point.roadName,house:point}:null;
+}
+let addressServiceRetry=0;
 async function verifiedLocation(city,street,road,wanted){
-    const point=await mappedLocation(city,street,road,null,null,true);
-    return point?{city,street:point.roadName,house:point}:null;
+    if(Date.now()>=addressServiceRetry){
+        try{
+            const point=await mappedLocation(city,street,road,null,null,true);
+            if(point)return {city,street:point.roadName,house:point};
+        }catch(e){console.warn('Pula adresowa:',e);}
+        addressServiceRetry=Date.now()+60000;
+    }
+    return reserveLocation(city);
 }
 function resolveExactCoordinates(streetAddress,townName){
     const key=JSON.stringify([currentCountyId,townName,String(streetAddress||'').trim()]);
@@ -4224,8 +4251,13 @@ async function createIncomingCPR() {
             logToMainRadio('CPR','Nie udało się potwierdzić adresu. Zgłoszenie pominięto.','#ffbf57',false,true);
             return;
         }
+        randomTown=result.city;
         baseStreet=result.street;
         mapped=result.house;
+        if(mapped.reserve){
+            chosenTemplate={desc:'Osoba zasłabła na terenie ogólnodostępnym pod wskazanym adresem. Zgłaszający prosi o pomoc medyczną.',type:'MZ',subtype:'MZ - Medyczne',site:'Teren ogólnodostępny'};
+            incidentClassification={type:'MZ',subtype:'MZ - Medyczne'};
+        }
     }
     if(mapped){
         verifiedStreetAddress=mapped.street;
