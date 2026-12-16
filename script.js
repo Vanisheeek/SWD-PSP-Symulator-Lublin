@@ -2351,72 +2351,74 @@ function chooseFreshLocation(city, points) {
     const fresh = points.filter(p => !recent.includes(key(p)));
     const pool = fresh.length ? fresh : points;
     const chosen = pool[Math.floor(Math.random()*pool.length)];
-    recentGeneratedLocations.set(city, [...recent, key(chosen)].slice(-30));
+    recentGeneratedLocations.set(city, [...recent, key(chosen)].slice(-200));
     return chosen;
 }
-async function verifiedLocation(city,street,road,wanted){
-    // Losuj z rzeczywistych punktów, nie z losowo wymyślonych numerów.
-    const alternatives = (realStreetsByTown[city]||[]).filter(x=>x&&x!==street);
-    const candidates = [street];
-    while(alternatives.length && candidates.length<3){
-        candidates.push(alternatives.splice(Math.floor(Math.random()*alternatives.length),1)[0]);
+// One complete pool per locality, not a capped query for a random street.
+async function fetchAddressMap(query){
+    for(const host of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter']){
+        try{
+            const controller=new AbortController();
+            const timer=setTimeout(()=>controller.abort(),35000);
+            try{
+                const response=await fetch(host+'?data='+encodeURIComponent(query),{signal:controller.signal});
+                if(!response.ok)continue;
+                const data=await response.json();
+                if(!data.remark&&Array.isArray(data.elements))return data.elements;
+            }finally{clearTimeout(timer)}
+        }catch(e){console.warn('Mapa adresowa:',host,String(e))}
     }
-    for(const candidate of candidates){
-        const point = await mappedLocation(city,candidate,road,null,null,true);
-        if(point)return {city,street:point.roadName||candidate,house:point};
+    return null;
+}
+function addressPoolFromObjects(city,objects){
+    const town=normalizeRadioText(getTownBaseName(city)), points=[], seen=new Set();
+    for(const obj of objects||[]){
+        const t=obj.tags||{}, {lat,lon:lng}=obj.center||obj;
+        const num=String(t['addr:housenumber']||'').trim();
+        const place=t['addr:city']||t['addr:place'];
+        if(!/^\d+[a-z]?(?:[/-]\d+[a-z]?)?$/i.test(num)||!Number.isFinite(lat)||!Number.isFinite(lng))continue;
+        if(place&&normalizeRadioText(place)!==town)continue;
+        if(!place && town!=='lublin')continue;
+        if(!validTownPoint(city,lat,lng,place||getTownBaseName(city),null))continue;
+        const roadName=String(t['addr:street']||'').trim();
+        if(['lublin','belzyce','bychawa'].includes(town)&&!roadName)continue;
+        const street=(roadName?roadName+' ':'')+num,key=normalizeRadioText(street);
+        if(seen.has(key))continue;seen.add(key);
+        points.push({lat,lng,street,roadName});
     }
-    // Druga pula obejmuje wszystkie oznaczone adresy danej miejscowości.
-    const point = await mappedLocation(city,'',road,null,null,true);
-    return point ? {city,street:point.roadName||'',house:point} : null;
+    return points;
 }
 async function mappedLocation(city,street,road,wanted,near,randomize=false){
-    const center=gpsCoords[city];
-    if(!center)return null;
-    const name=street.replace(/^(ul\.|ulica)\s*/i,'').trim();
-    const town=getTownBaseName(city);
-    const key=JSON.stringify([city,name,road]);
+    const center=gpsCoords[city];if(!center)return null;
+    const town=getTownBaseName(city), urban=['Lublin','Bełżyce','Bychawa'].includes(town);
+    const tile=town==='Lublin'&&randomize&&!road?Math.floor(Math.random()*9):-1;
+    const key=JSON.stringify(['v4',city,road,tile]);
     const pool=await cachedLookup(mapPools,key,async()=>{
-        const radius=town==='Lublin'?14000:town==='Bełżyce'||town==='Bychawa'?1800:road?650:3000;
+        const radius=town==='Lublin'?18000:urban?6000:5000;
         const around='(around:'+radius+','+center.join(',')+')';
-        const filter=name?'["name"='+JSON.stringify(name)+']':'';
-        const query=road?'way'+around+'["highway"~"^(primary|secondary|tertiary|residential|unclassified|living_street)$"]'+filter+';out geom 80;':
-            (name?'nwr'+around+'["addr:housenumber"]["addr:street"='+JSON.stringify(name)+'];':
-            '('+['city','place'].map(k=>'nwr'+around+'["addr:housenumber"]["addr:'+k+'"='+JSON.stringify(town)+'];').join('')+');')+'out center 300;';
-        try{
-            const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent('[out:json][timeout:4];'+query));
-            if(!res.ok)return null;
-            const points=[];
-            for(const obj of (await res.json()).elements||[]){
-                const t=obj.tags||{};
-                if(road){
-                    if(name&&streetNorm(t.name)!==streetNorm(name))continue;
-                    const ref=/^[A-Z0-9 -]{1,14}$/.test(t.ref||'')?t.ref:'';
-                    for(const {lat,lon:lng} of obj.geometry||[]){
-                        if(!validTownPoint(city,lat,lng,t['addr:city']||null,null))continue;
-                        const roadName=street||t.name||(ref?'Droga nr '+ref:'Droga publiczna');
-                        points.push({lat,lng,street:roadName+' ('+lat.toFixed(5)+', '+lng.toFixed(5)+')',roadName,ref});
-                    }
-                }else{
-                    const {lat,lon:lng}=obj.center||obj,num=t['addr:housenumber'],place=t['addr:city']||t['addr:place'];
-                    if(!place||!validTownPoint(city,lat,lng,place,null)||!/^\d+[a-z]?(?:\/\d+[a-z]?)?$/i.test(num))continue;
-                    if(name&&streetNorm(t['addr:street'])!==streetNorm(street))continue;
-                    const roadName=street||t['addr:street']||'';
-                    points.push({lat,lng,street:(roadName?roadName+' ':'')+num,roadName});
-                }
+        const scope=town==='Lublin'?'rel["boundary"="administrative"]["admin_level"="6"]["name"="Lublin"];map_to_area->.region;':'rel["boundary"="administrative"]["admin_level"="6"]["name"="powiat lubelski"];map_to_area->.region;';
+        const area='(area.region)';
+        const filter=urban?'["addr:street"]':'';
+        const tileBox=tile<0?'':`(${51.12+Math.floor(tile/3)*.075},${22.38+(tile%3)*.13},${51.12+(Math.floor(tile/3)+1)*.075},${22.38+(tile%3+1)*.13})`;
+        const query='[out:json][timeout:30];'+scope+(road?'way'+area+around+'["highway"~"^(primary|secondary|tertiary|residential|unclassified|living_street)$"];out geom;':
+            (town==='Lublin'?'nwr'+area+tileBox+'["addr:housenumber"]'+filter+';':'('+['city','place'].map(k=>'nwr'+area+around+'["addr:housenumber"]["addr:'+k+'"='+JSON.stringify(town)+'];').join('')+');')+'out center;');
+        const objects=await fetchAddressMap(query);if(!objects)return null;
+        if(!road){const pts=addressPoolFromObjects(city,objects);return pts.length?pts:null;}
+        const pts=[];
+        for(const obj of objects){const t=obj.tags||{},roadName=t.name||(t.ref?'Droga nr '+t.ref:'Droga publiczna');
+            for(const {lat,lon:lng} of obj.geometry||[]){
+                if(!validTownPoint(city,lat,lng,town==='Lublin'?town:null,null))continue;
+                pts.push({lat,lng,roadName,ref:t.ref||'',street:roadName+' ('+lat.toFixed(5)+', '+lng.toFixed(5)+')'});
             }
-            return points.length?points:null;
-        }catch{return null}
-    },3600000,64);
-    if(road&&pool&&near){
-        let best=null,limit=0.035;
-        for(const node of pool){
-            const distance=haversineKm(near.lat,near.lng,node.lat,node.lng);
-            if(distance<limit){best=node;limit=distance}
-        }
-        return best;
-    }
-    if(randomize)return chooseFreshLocation(city,pool);
-    return pool?.find(x=>normalizeRadioText(x.street)===normalizeRadioText(wanted))||null;
+        }return pts.length?pts:null;
+    },86400000,400);
+    if(!pool)return null;
+    if(randomize){const preferred=street?pool.filter(p=>streetNorm(p.roadName)===streetNorm(street)):[];return chooseFreshLocation(city,preferred.length>1?preferred:pool);}
+    return pool.find(x=>normalizeRadioText(x.street)===normalizeRadioText(wanted))||null;
+}
+async function verifiedLocation(city,street,road,wanted){
+    const point=await mappedLocation(city,street,road,null,null,true);
+    return point?{city,street:point.roadName,house:point}:null;
 }
 function resolveExactCoordinates(streetAddress,townName){
     const key=JSON.stringify([currentCountyId,townName,String(streetAddress||'').trim()]);
@@ -2443,13 +2445,13 @@ async function loadExactCoordinates(streetAddress, townName) {
         ? `${cleanedStreet}, ${geocodeTown}, Polska`
         : `${geocodeTown}, Polska`;
 
-    const parts=cleanedStreet.match(/^(?:(.*?)\s+)?(\d+[a-z]?(?:\/\d+[a-z]?)?)$/i);
+    const parts=cleanedStreet.match(/^(?:(.*?)\s+)?(\d+[a-z]?(?:[/-]\d+[a-z]?)?)$/i);
     function addressMatches(num,street){
         if(!parts)return false;
         if(normalizeRadioText(num)!==normalizeRadioText(parts[2]))return false;
         return parts[1]?streetNorm(street)===streetNorm(parts[1]):!street||streetNorm(street)===streetNorm(baseTown);
     }
-    if(parts&&cleanedStreet===streetAddress){
+    if(parts&&cleanedStreet===streetAddress&&mapPools.has(JSON.stringify(['v4',townKey,false,-1]))){
         const found=await mappedLocation(townKey,parts[1]||'',false,cleanedStreet);
         if(found&&normalizeRadioText(found.street)===normalizeRadioText(cleanedStreet))return {lat:found.lat,lng:found.lng};
     }
@@ -2505,9 +2507,7 @@ async function loadExactCoordinates(streetAddress, townName) {
         }
     } catch (e) {}
 
-    if(nearby)return nearby;
-    const center=gpsCoords[townKey];
-    return center?{lat:center[0],lng:center[1],approximate:true}:null;
+    return null;
 }
 
 let stationsGeocoded = false;
@@ -6343,7 +6343,9 @@ function validTownPoint(key,lat,lng,name,municipality){
     if(!center||!Number.isFinite(lat)||!Number.isFinite(lng))return false;
     const town=normalizeRadioText(getTownBaseName(key));
     const distance=haversineKm(center[0],center[1],lat,lng);
-    if(distance>(town==='lublin'?14:3.5))return false;
+    const bounds=COUNTY_PROFILES[currentCountyId].bbox.split(',').map(Number);
+    if(lng<bounds[0]||lat<bounds[1]||lng>bounds[2]||lat>bounds[3])return false;
+    if(distance>(town==='lublin'?18:5))return false;
     const region=normalizeRadioText((locationsDatabase[key]||'').split(',')[0]).replace(/^gm /,'');
     if(!municipality && name && /\(gm\. /i.test(key)) {
         const competitors=Object.keys(gpsCoords).filter(k=>k!==key&&normalizeRadioText(getTownBaseName(k))===town);
