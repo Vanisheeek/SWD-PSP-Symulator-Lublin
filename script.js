@@ -167,6 +167,10 @@ function formatEventListPlace(ev) {
     return `${city}, ${prefix}${address}`;
 }
 
+function formatCprAddress(ev) {
+    const city=String(ev?.city||'').trim(), full=formatEventListPlace(ev);
+    return full.startsWith(city+', ')?full.slice(city.length+2):full.startsWith(city+' ')?full.slice(city.length+1):String(ev?.street||'');
+}
 // --- ZOPTYMALIZOWANY DEKOMPRESOR PROFILI POWIATÓW ---
 function unpackProfile(raw) {
     const locationsDatabase = {}, gpsCoords = {}, realStreetsByTown = {}, unitExactLocations = {};
@@ -2255,6 +2259,7 @@ function explicitGroupTargets(text) {
 }
 async function sendMainRadioDispatchMsg(text) {
     if (!text) return;
+    if(swdPhoneRequest(text,selectedEvIdForRadio)){logToMainRadio(currentCountyCallsign,text,"#00ffff",true);return;}
     const group=explicitGroupTargets(text);
     if(group.length>1) {
         for(const target of group) {
@@ -3474,6 +3479,7 @@ function incidentMatchesWeather(item, season) {
     const d = String(item.desc || '').toLowerCase();
     const w = String(currentWeather?.condition || '').toLowerCase();
     const checks = [ [/burz|piorun|wyładowan|gradobic/, /burz/], [/siln\w* wiatr|wichur|nawałnic|powalon|powalił|zerw[a-ząćęłńóśźż]* przewod/, /wiatr|burz|wichur/], [/ulew|zalani|zalewa|podtop|intensywn\w* opad|woda opadowa|mokrej nawierzchni/, /deszcz|burz|ulew/], [/gołoledź|oblodz|marzną|śliskiej jezdni/, /gołoledź|marzną|przymrozk|śnieg/], [/śnieg|śnieży|zamieć|sople|odśnież/, /śnieg|śnieży|zamieć|marzną/], [/mgła|mgle/, /mgł/] ];
+    if (season === 'Lato' && /sadz|pożar.*komin|iskry.*komin|z komina.*iskr/.test(d)) return false;
     if (/pęknięcie .*rury/.test(d)) return true;
     if (checks.some(([a,b]) => a.test(d) && !b.test(w))) return false;
     if (/^P/.test(item.subtype || '') && /traw|torfow|ściernisk|poszyci|nieużyt|zboż/.test(d) && (season === 'Zima' || /burz|ulew|deszcz/.test(w))) return false;
@@ -3705,6 +3711,7 @@ async function sendRadioReplyDynamic(evId, text, forced=null) {
     if (!text || !String(text).trim()) return;
     const ev = events.find(e => e.id === evId);
     if (!ev) return;
+    if(!forced&&swdPhoneRequest(text,evId)){ev.radioLogs=ev.radioLogs||[];ev.radioLogs.push(`<div>SKKM: Prośba o kontakt telefoniczny.</div>`);updateRadioChatDynamic(evId);return;}
 
     if(!forced){
         const group=explicitGroupTargets(text);
@@ -4211,7 +4218,7 @@ async function createIncomingCPR() {
     if(kind&&!terrain){
         // Brak potwierdzonego terenu — wybierz zgłoszenie pasujące do adresu.
         const group=incidentClassification.type==='P'?'P':'L';
-        const pool=dispatchScenarios.filter(x=>x.group===group&&/budynek mieszkalny|mieszkanie/i.test(x.site)&&!terrainKind(x)&&!isRoadCall(x)&&!landing(x.desc));
+        const pool=dispatchScenarios.filter(x=>x.group===group&&incidentMatchesWeather(x, activeSeason)&&/budynek mieszkalny|mieszkanie/i.test(x.site)&&!terrainKind(x)&&!isRoadCall(x)&&!landing(x.desc));
         chosenTemplate=pool[Math.floor(Math.random()*pool.length)]||{desc:'Pomoc ZRM w zniesieniu pacjenta do karetki.',type:'MZ'};
         incidentClassification=inferIncidentClassification(chosenTemplate.desc,chosenTemplate.type||incidentClassification.type);
     }
@@ -4278,7 +4285,7 @@ async function createIncomingCPR() {
     saveSimulationState();
     safeSetElementText('cpr-id', currentCPRData.id);
     safeSetElementText('cpr-city', currentCPRData.city);
-    safeSetElementText('cpr-street', expresswayStreet);
+    safeSetElementText('cpr-street', formatCprAddress(currentCPRData));
     safeSetElementText('cpr-caller', currentCPRData.caller);
     safeSetElementText('cpr-desc', currentCPRData.desc);
 
@@ -5285,15 +5292,16 @@ function renderEvents() {
 
         const fullPlace = formatEventListPlace(ev);
 
-        const rowData=JSON.stringify([ev.time,ev.jrg,fullPlace,ev.vehicles.length,ev.type,ev.desc,ev.falseAlarmDetected]);
+        const rowData=JSON.stringify([ev.time,ev.jrg,fullPlace,ev.vehicles.length,ev.type,ev.desc,ev.falseAlarmDetected,ev.ewid?.data?.partial]);
         if(tr._swdRow===rowData){
-            const timer=tr.cells[8].firstElementChild;
+            const timer=tr.cells[9].firstElementChild;
             if(timer.textContent!==timeDisplay)timer.textContent=timeDisplay;
             return;
         }
         tr._swdRow=rowData;
         tr.innerHTML = `
             <td>${ev.id}/???/2026</td>
+            <td class="ewid-number" style="color:${ev.type==='PZR'?'inherit':ev.ewid?.data?.partial===false?'var(--text-green, #00ff00)':'#ff3030'} !important">${ev.type==='PZR'?'—':ewidNumber(ev)}</td>
             <td>${ev.time}</td>
             <td>KM PSP Lublin</td>
             <td>${ev.jrg}</td>
@@ -5302,7 +5310,6 @@ function renderEvents() {
             <td>${ev.type}</td>
             <td>${ev.desc || (ev.type === 'PZR' ? 'Przekazanie na zabezpieczenie rejonu' : '')}${ev.falseAlarmDetected ? ' <span style="color:#b00000;font-weight:bold;">[ALARM FAŁSZYWY]</span>' : ''}</td>
             <td><b>${timeDisplay}</b></td>
-            <td>${ev.type==='PZR'?'—':ewidNumber(ev)}</td>
         `;
     });
     for(const row of rows.values())row.remove();
@@ -6988,3 +6995,32 @@ document.addEventListener('click',event=>{
     if(trigger)openEwid(Number(trigger.dataset.ewidId));
 });
 document.addEventListener('DOMContentLoaded',ewidMenu);
+
+// Telefon SKKM — lokalny interfejs operatora.
+const swdPhoneCalls=[];
+let swdPhonePanel=null, swdPhoneAudio=null;
+function swdPhoneRefresh(){
+ if(typeof window==='undefined'||window.swdEngine)return;
+ const ringing=swdPhoneCalls.some(c=>c.status==='ringing'), active=swdPhoneCalls.some(c=>c.status==='active');
+ const icon=document.getElementById('swd-phone-icon');if(icon){icon.textContent=ringing?'☎':active?'☎':'';icon.style.color=ringing?'#c00000':'#008000';icon.style.animation=ringing?'swdPhoneBlink 0.8s steps(2,start) infinite':'';}
+ if(ringing&&!swdPhoneAudio){try{const a=new (window.AudioContext||window.webkitAudioContext)();const o=a.createOscillator(),g=a.createGain();o.frequency.value=440;g.gain.value=0;o.connect(g);g.connect(a.destination);o.start();const pulse=()=>{const t=a.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(0.06,t);g.gain.setValueAtTime(0,t+0.35);g.gain.setValueAtTime(0.06,t+0.5);g.gain.setValueAtTime(0,t+0.85);};pulse();swdPhoneAudio={a,o,timer:setInterval(pulse,2500)};}catch(e){}}
+ if(!ringing&&swdPhoneAudio){clearInterval(swdPhoneAudio.timer);swdPhoneAudio.a.close();swdPhoneAudio=null;}
+ if(swdPhonePanel?.isConnected)swdPhonePanel.refresh();
+}
+function swdPhoneRequest(text,id){
+ if(window.swdEngine||! /\b(zadzwon\w*|telefonicznie|oddzwon\w*)\b/.test(normalizeRadioText(text)))return false;
+ const e=events.find(x=>x.id===id);const target=resolveRadioTarget(text,e?.vehicles||null,'phone');
+ if(!target)return false;
+ const ev=e?.vehicles.some(v=>v.id===target.vehicle.id)?e:[...events].reverse().find(x=>x.vehicles?.some(v=>v.id===target.vehicle.id&&v.phase!=='DONE'));
+ if(!ev)return false;
+ if(swdPhoneCalls.some(c=>c.id===ev.id&&c.vehicle===target.vehicle.id&&['waiting','ringing','active'].includes(c.status)))return true;
+ const c={id:ev.id,vehicle:target.vehicle.id,label:target.alias||radioVehicleLabel(target.vehicle.id),status:'waiting',logs:[]};swdPhoneCalls.unshift(c);
+ setTimeout(()=>{if(c.status==='waiting'&&events.some(x=>x.id===c.id)){c.status='ringing';swdPhoneRefresh();}},5000+Math.random()*10000);return true;
+}
+function openSwdPhone(){
+ if(swdPhonePanel?.isConnected){swdPhonePanel.remove();}const d=extraDialog('Połączenia telefoniczne – SKKM Lublin',620);swdPhonePanel=d;
+ const list=document.createElement('div'), chat=document.createElement('pre'),input=document.createElement('input');chat.style.cssText='white-space:pre-wrap;background:#111;color:#ddd;padding:10px;height:220px;overflow:auto';input.style.width='75%';input.placeholder='Wpisz pytanie do zastępu';let selected=swdPhoneCalls[0];
+ d.append(list,chat,input);const send=extraButton(d,'Wyślij',async()=>{const c=selected,q=input.value.trim();if(!c||c.status!=='active'||!q)return;input.value='';c.logs.push('SKKM: '+q);d.refresh();const e=events.find(x=>x.id===c.id),v=e?.vehicles.find(x=>x.id===c.vehicle);let reply='Brak aktualnych danych zdarzenia.';if(e&&v){reply=situationReply(normalizeRadioText(q),e,v)||generateSmartKdrResponse(c.label,q,e,v);}await new Promise(r=>setTimeout(r,1200));if(c.status==='active')c.logs.push(c.label+': '+reply);swdPhoneRefresh();});input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click();}};
+ extraButton(d,'Minimalizuj',()=>d.remove());
+ d.refresh=()=>{list.replaceChildren();if(!selected)selected=swdPhoneCalls[0];for(const c of swdPhoneCalls){const b=extraButton(list,c.label+' | '+({waiting:'Oczekiwanie',ringing:'Dzwoni',active:'Rozmowa',ended:'Zakończono'}[c.status]),()=>{selected=c;d.refresh();});if(c===selected)b.style.fontWeight='bold';}if(selected?.status==='ringing'){extraButton(list,'Odbierz',()=>{selected.status='active';selected.logs.push(selected.label+': Słucham, w czym mogę pomóc?');swdPhoneRefresh();});}if(selected&&['ringing','active'].includes(selected.status))extraButton(list,'Rozłącz / odrzuć',()=>{selected.status='ended';swdPhoneRefresh();});chat.textContent=selected?.logs.join('\n')||'Brak rozmowy.';chat.scrollTop=chat.scrollHeight;input.disabled=send.disabled=selected?.status!=='active';};d.refresh();
+}

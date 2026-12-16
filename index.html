@@ -27,6 +27,8 @@
 <button class="tab-btn" id="btn-tab-map" onclick="switchMainView('map')">🗺️ Mapa Operacyjna</button>
 <button class="tab-btn" onclick="openReportsModal()">📊 Zestawienia i Raporty</button>
 <button class="tab-btn" onclick="openEremizaHistory()">e-Remiza</button>
+<button class="tab-btn" onclick="openSwdPhone()">Połączenia telefoniczne <span id="swd-phone-icon"></span></button>
+<style>@keyframes swdPhoneBlink{50%{opacity:0}}</style>
 <button class="tab-btn" onclick="serviceBoard()">Służby współdziałające</button>
         </div>
 
@@ -49,6 +51,7 @@
                             <thead>
                                 <tr>
                                     <th>ID zdarzenia</th>
+                                    <th>Nr meldunku</th>
                                     <th>Data/Godzina</th>
                                     <th>KP/KM</th>
                                     <th>JRG</th>
@@ -57,7 +60,6 @@
                                     <th>Rodzaj</th>
                                     <th>Opis</th>
                                     <th>Czas / Status</th>
-                                    <th>Nr meldunku</th>
                                 </tr>
                             </thead>
                             <tbody id="events-body"></tbody>

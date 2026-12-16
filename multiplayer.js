@@ -123,7 +123,7 @@ function swdFrame(json) {
     });
     if (currentCPRData) {
       for (const k of ["id", "city", "street", "caller", "desc"])
-        safeSetElementText("cpr-" + k, currentCPRData[k]);
+        safeSetElementText("cpr-" + k, k==="street"?formatCprAddress(currentCPRData):currentCPRData[k]);
       Object.assign(modal.style, {
         display: "flex",
         visibility: "visible",
@@ -243,8 +243,8 @@ if (!window.swdEngine) {
     }).catch(err=>alert(err.message));
     return chain;
   }
-  sendMainRadioDispatchMsg=text=>transmit("main",selectedEvIdForRadio,text);
-  sendRadioReplyDynamic=(id,text)=>transmit("radio",id,text);
+  sendMainRadioDispatchMsg=text=>swdPhoneRequest(text,selectedEvIdForRadio)||transmit("main",selectedEvIdForRadio,text);
+  sendRadioReplyDynamic=(id,text)=>swdPhoneRequest(text,id)||transmit("radio",id,text);
   setVehicleStatusManual = (id, status) => send({ op: "status", id, status });
   addCustomUnit = (type) => {
     const fields = ["Nazwa jednostki", "Miejscowość", "Adres strażnicy"].map(
