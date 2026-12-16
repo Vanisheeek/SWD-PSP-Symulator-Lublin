@@ -59,6 +59,7 @@ function swdFrame(json) {
   const changed = (k) => old[k] !== data[k];
   swdRestore(data);
   if(changed("regional"))renderRegionalNotice();
+  if(changed("events"))refreshServiceBoard();
   if (
     changed("unitsPSP") ||
     changed("unitsOSP") ||
@@ -72,7 +73,6 @@ function swdFrame(json) {
   if(changed("events")){
   const prev=new Map(old.events.map(ev=>[ev.id,ev]));
   for (const ev of events) {
-    refreshGroupButton(ev);
     const before = prev.get(ev.id);
     if (before && (ev.radioLogs?.length || 0) > (before.radioLogs?.length || 0))
       showIncomingEventRadio(ev.id);
@@ -171,6 +171,7 @@ function swdSound(src) {
 }
 const contacts=new Map();
 function swdReset() {
+  document.querySelectorAll(".swd-extra").forEach(d=>d.remove());
   contacts.clear();
   document.querySelectorAll("#local-order,#regional-order").forEach(d=>d.remove());
   stopCprFormatkaAlarm();

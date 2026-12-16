@@ -91,11 +91,20 @@ async function engineCommand(q) {
       window.prompt = () => args.shift();
       return q.op === "unit" ? addCustomUnit(q.type) : addCustomVehicle(q.type);
     }
-    case "group":
-      checkCommand(ev?.status==="ACTIVE" && !ev.plannedOuting && ev.type!=="PZR" &&
-        typeof q.kind==="string" && Object.hasOwn(specialistGroups,q.kind));
-      if(localGroups[q.kind]&&!q.external) await mobilizeGroup(ev,q.kind,q.codes);else sendGroup(ev,q.kind);
+    case "handover":
+      checkCommand(ev?.status==="ACTIVE"&&Object.hasOwn(serviceTypes,q.service)&&ev.services?.[q.service]&&ev.serviceArrivals?.[q.service]&&ev.firstArrived);
+      ev.handover=q.service;
+      triggerEventFinishAndReturn(ev);
       return;
+    case "group":
+      checkCommand(ev?.status==="ACTIVE"&&!ev.plannedOuting&&!ev.regionalTrip&&ev.type!=="PZR"&&
+          !q.external&&typeof q.kind==="string"&&Object.hasOwn(localGroups,q.kind),"Dostępne są tylko grupy z Lublina.");
+      await mobilizeGroup(ev,q.kind,q.codes);
+      return;
+
+
+
+
     case "history": {
       const row=q.key && eremizaRecords.find(x=>x.key===q.key);
       const event=q.key?events.find(x=>x.id===row?.event):ev;
@@ -303,10 +312,10 @@ async function mobilizeGroup(ev,k,codes){
   const chosen=codes??spec.codes;
   checkCommand(Array.isArray(chosen)&&chosen.length&&chosen.every(c=>spec.codes.includes(c)),"Sprawdź skład grupy.");
   const vehicles=[...new Set(chosen)].map(code=>unit?.vehicles.find(v=>v.id==='30'+spec.jrg+'[L]'+code));
-  checkCommand(vehicles.every(paAvailable),'Dowódca JRG zgłasza brak pełnego składu. Możesz wezwać wsparcie spoza powiatu.');
+  checkCommand(vehicles.every(paAvailable),'Dowódca JRG zgłasza brak pełnego składu. Wybierz dostępne pojazdy.');
   await attachPSP(ev,unit,vehicles,k);
   ev.radioLogs ||= [];
-  ev.radioLogs.push('<div style="color:#ffcc00">['+getSimulationTimeOnly()+'] '+spec.jrg+'-13 ➔ '+currentCountyCallsign+': Zarządzam wyjazd '+spec.name+'. Skład '+vehicles.map(v=>v.id).join(', ')+'.</div>');
+  ev.radioLogs.push('<div style="color:#ffcc00">['+getSimulationTimeOnly()+'] '+'Dowódca JRG '+spec.jrg+' ➔ '+currentCountyCallsign+': Zarządzam wyjazd '+spec.name+'. Skład '+vehicles.map(v=>v.id).join(', ')+'.</div>');
 }
 async function handleRegional(q){
   const notice=regional.notice;
