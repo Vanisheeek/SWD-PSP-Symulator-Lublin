@@ -2276,36 +2276,6 @@ function sendMainRadioCustom() {
     inp.value = '';
 }
 
-function streetKey(s){return normalizeRadioText(s).replace(/^(ulica|ul|al|aleja|aleje|plac|pl) /,'')}
-const mappedHomes=new Map();
-async function buildingAddress(city,street,requested){
-    const center=gpsCoords[city];
-    if(!center||!street)return null;
-    const key=JSON.stringify([city,streetKey(street)]);
-    const homes=await cachedLookup(mappedHomes,key,async()=>{
-        const radius=city==='Lublin'?14000:3500;
-        const name=street.replace(/^(ulica|ul\.)\s*/i,'').trim();
-        const q='[out:json][timeout:4];nwr(around:'+radius+','+center[0]+','+center[1]+')["addr:street"='+JSON.stringify(name)+']["addr:housenumber"];out center 120;';
-        try{
-            const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
-            if(!res.ok)return null;
-            const result=[];
-            for(const item of (await res.json()).elements||[]){
-                const tags=item.tags||{},number=tags['addr:housenumber'],{lat,lon:lng}=item.center||item;
-                const town=tags['addr:city']||tags['addr:place'];
-                if(!town||!validTownPoint(city,lat,lng,town,null)||streetKey(street)!==streetKey(tags['addr:street'])||!/^\d+[a-z]?$/i.test(number))continue;
-                result.push({lat,lng,street:street+' '+number});
-            }
-            return result.length?result:null;
-        }catch{return null}
-    },3600000,80);
-    if(!homes)return null;
-    const point=homes.find(x=>x.street===requested)||homes[Math.floor(Math.random()*homes.length)];
-    const cacheKey=JSON.stringify([currentCountyId,city,point.street]);
-    if(addressCache.size>=256)addressCache.delete(addressCache.keys().next().value);
-    addressCache.set(cacheKey,{until:Date.now()+3600000,promise:Promise.resolve({lat:point.lat,lng:point.lng})});
-    return point;
-}
 function resolveExactCoordinates(streetAddress,townName){
     const key=JSON.stringify([currentCountyId,townName,String(streetAddress||'').trim()]);
     return cachedLookup(addressCache,key,()=>loadExactCoordinates(streetAddress,townName),900000,256);
@@ -2331,33 +2301,53 @@ async function loadExactCoordinates(streetAddress, townName) {
         ? `${cleanedStreet}, ${geocodeTown}, Polska`
         : `${geocodeTown}, Polska`;
 
-    const centerPoint=gpsCoords[townKey]||profile.mapCenter;
-    const [west,south,east,north]=profile.bbox.split(',').map(Number);
-    const number=cleanedStreet.match(/(?:^|\s)(\d+[a-zA-Z]?)$/)?.[1]||'';
-    const street=number?cleanedStreet.slice(0,-number.length).trim():cleanedStreet;
-    function valid(lat,lng,city,municipality,road,house){
-        if(!city||!validTownPoint(townKey,lat,lng,city,municipality)||lng<west||lng>east||lat<south||lat>north)return false;
-        if(street&&streetKey(street)!==streetKey(road))return false;
-        if(number&&normalizeRadioText(number)!==normalizeRadioText(house))return false;
-        if(!street&&number&&road&&streetKey(road)!==streetKey(baseTown))return false;
-        return true;
-    }
-    const query=encodeURIComponent(fullQuery);
     try {
-        const res=await fetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine='+query+'&countryCode=POL&searchExtent='+profile.bbox+'&outFields=City,StName,StAddr,AddNum,Addr_type&maxLocations=5');
-        if(res.ok)for(const item of (await res.json()).candidates||[]){
-            const meta=item.attributes||{},lat=Number(item.location?.y),lng=Number(item.location?.x);
-            if(number&&!['PointAddress','Subaddress'].includes(meta.Addr_type))continue;
-            if(valid(lat,lng,meta.City,null,meta.StName||String(meta.StAddr||'').replace(/\s*\d+[a-z]?$/i,''),meta.AddNum))return {lat,lng};
+        const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine=${encodeURIComponent(fullQuery)}&countryCode=POL&searchExtent=${profile.bbox}&outFields=City,Subregion,District&maxLocations=1`;
+        const res = await fetch(arcUrl);
+        if (res.ok) {
+            const data = await res.json();
+            if (data.candidates && data.candidates.length > 0) {
+                const loc = data.candidates[0].location;
+                if (loc && Number.isFinite(Number(loc.y)) && Number.isFinite(Number(loc.x))) {
+                    const lat = Number(loc.y), lng = Number(loc.x);
+                    // Odrzucamy wynik spoza obszaru profilu; fallback użyje
+                    // współrzędnych konkretnej miejscowości z profiles.js.
+                    const [west, south, east, north] = profile.bbox.split(',').map(Number);
+                    const meta=data.candidates[0].attributes||{};
+                    if (lng >= west && lng <= east && lat >= south && lat <= north &&
+                        validTownPoint(townKey,lat,lng,meta.City,null)) {
+                        return { lat, lng };
+                    }
+                }
+            }
         }
-    }catch{}
-    try{
-        const res=await fetch('https://photon.komoot.io/api/?q='+query+'&lat='+centerPoint[0]+'&lon='+centerPoint[1]+'&limit=8');
-        if(res.ok)for(const item of (await res.json()).features||[]){
-            const meta=item.properties||{},[lng,lat]=item.geometry?.coordinates||[];
-            if(valid(lat,lng,meta.village||meta.city||meta.locality,meta.municipality,meta.street,meta.housenumber))return {lat,lng};
+    } catch (e) {}
+
+    try {
+        const streetNoPrefix = cleanedStreet.replace(/\b(ul\.|ulica|al\.|aleja|pl\.|plac)\s*/gi, '').trim();
+        const center = gpsCoords[townKey] || profile.mapCenter;
+        const photonQuery = streetNoPrefix
+            ? `${streetNoPrefix}, ${geocodeTown}, Polska`
+            : `${geocodeTown}, Polska`;
+        const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(photonQuery)}&lat=${center[0]}&lon=${center[1]}&limit=1`;
+        const res = await fetch(photonUrl);
+        if (res.ok) {
+            const data = await res.json();
+            if (data.features && data.features.length > 0) {
+                const coords = data.features[0].geometry?.coordinates;
+                if (coords && coords.length === 2) {
+                    const lng = Number(coords[0]), lat = Number(coords[1]);
+                    const [west, south, east, north] = profile.bbox.split(',').map(Number);
+                    const meta=data.features[0].properties||{};
+                    if (validTownPoint(townKey,lat,lng,meta.village||meta.city||meta.locality,meta.municipality) &&
+                        lng >= west && lng <= east && lat >= south && lat <= north) {
+                        return { lat, lng };
+                    }
+                }
+            }
         }
-    }catch{}
+    } catch (e) {}
+
     const center=gpsCoords[townKey];
     return center?{lat:center[0],lng:center[1],approximate:true}:null;
 }
@@ -4072,14 +4062,6 @@ async function createIncomingCPR() {
     const roadName=roadNo?'drodze nr '+roadNo:/^(ul[.]|al[.]|alej)/i.test(baseStreet)?baseStreet:'ul. '+baseStreet;
     const streetForm=roadName.replace(/^(?:ul[.] )?Alej[ae] /i,'al. ').replace(/(sk|ck|zk)a$/i,'$1iej').replace(/(ow|n)a$/i,'$1ej');
     const generatedDesc = expandScenario(chosenTemplate,streetForm);
-    let home=null;
-    if(!expresswayLocation&&baseStreet&&!roadNo&&/budyn|mieszka|piwnic|poddasz|garaż|stod[oó]ł|kotłown|komin|lokal|klatce|dachu|hali|szkoł|domu|posesj/i.test(generatedDesc+' '+(chosenTemplate.site||''))){
-        home=await buildingAddress(randomTown,baseStreet,verifiedStreetAddress);
-        if(home){
-            verifiedStreetAddress=home.street;
-            nearestJrg=autoSelectJRGByCity(randomTown,home.street,home.lat,home.lng)||nearestJrg;
-        }
-    }
     const expresswayStreet = expresswayLocation
         ? `${expresswayLocation.road}, ${expresswayLocation.area}, kierunek ${expresswayLocation.direction}`
         : verifiedStreetAddress;
@@ -4102,15 +4084,15 @@ async function createIncomingCPR() {
         road: expresswayLocation ? expresswayLocation.road : null,
         area: expresswayLocation ? expresswayLocation.area : null,
         direction: expresswayLocation ? expresswayLocation.direction : null,
-        approximate: !expresswayLocation&&!home,
-        lat: home?home.lat:expresswayLocation ? expresswayLocation.lat : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][0]) : null),
-        lng: home?home.lng:expresswayLocation ? expresswayLocation.lng : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][1]) : null)
+        approximate: !expresswayLocation,
+        lat: expresswayLocation ? expresswayLocation.lat : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][0]) : null),
+        lng: expresswayLocation ? expresswayLocation.lng : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][1]) : null)
     };
     // Od razu odśwież mapę: na początku używamy środka miejscowości,
     // a po geokodowaniu marker zostanie przesunięty pod dokładny adres.
     updateMapMarkers();
 
-    if (!home&&!expresswayLocation) resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
+    if (!expresswayLocation) resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
         if (coords && currentCPRData && currentCPRData.id === newCprId) {
             let acceptedCoords = coords;
             const townKey = resolveTownKey(randomTown) || randomTown;

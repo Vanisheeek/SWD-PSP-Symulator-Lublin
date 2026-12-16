@@ -102,7 +102,7 @@ function swdCrew() {
     shiftName(swdRoom) +
     " • " +
     names.length +
-    "/2 • " +
+    "/3 • " +
     names.join(", ")
   );
 }
@@ -142,13 +142,13 @@ async function swdAccount(u) {
       const b = document.createElement("button"),
         title = document.createElement("b");
       title.textContent =
-        "Zmiana " + shiftName(i + 1) + "   " + names.length + "/2";
+        "Zmiana " + shiftName(i + 1) + "   " + names.length + "/3";
       b.append(
         title,
         "Stanowisko Kierowania Komendanta Miejskiego\n\n" +
           (names.join(", ") || "Wolna zmiana"),
       );
-      b.disabled = names.length >= 2;
+      b.disabled = names.length >= 3;
       b.onclick = () => {
         sessionStorage.setItem("swd-room", i + 1);
         location.assign("index.html");

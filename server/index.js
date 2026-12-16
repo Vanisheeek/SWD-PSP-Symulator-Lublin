@@ -240,7 +240,7 @@ async function handle(s, q) {
     const r = roomFor(q.id);
     return enqueue(r, async () => {
       requireOk(approved(s) && !s.room);
-      requireOk(r.players.size < 2, "Zmiana jest pełna");
+      requireOk(r.players.size < 3, "Zmiana jest pełna");
       requireOk(
         !rooms.some((t) => [...t.players].some((p) => p.uid === s.uid)),
         "Konto jest już na zmianie",
