@@ -29,6 +29,7 @@ async function engineCommand(q) {
   const ev = events.find((e) => e.id === q.id);
   const el = (id) => document.getElementById(id);
   switch (q.op) {
+    case "ewid":return recordEwid(ev,q);
     case "speed":
       checkCommand([1, 2, 5, 10].includes(q.speed));
       return setSimulationSpeed(q.speed);
@@ -481,4 +482,41 @@ async function changeAssignment(source,v,n){
  dest.needsReplacement=false;
  for(const e of [source,dest])e.revision=(e.revision||0)+1;
  return 'Przyjąłem zmianę dyspozycji. '+getSafePlace(dest)+', karta nr '+dest.id+'.';
+}
+
+function recordEwid(e,q){
+  checkCommand(e&&e.type!=='PZR','Nie znaleziono karty zdarzenia.');
+  checkCommand(q.version===(e.ewid?.version||0),'Meldunek zmienił inny dyspozytor. Otwórz EWID ponownie.');
+  const report={version:q.version+1,history:[...(e.ewid?.history||[])],unlocked:!!e.ewid?.unlocked};
+  const user=clean(q.operator,250);
+  const record=(field,before,after)=>report.history.push({time:Date.now(),user,field,before,after});
+  if(q.unlock){
+    checkCommand(q.canUnlock===true&&ewidLocked(e),'Brak uprawnień lub meldunek jest odblokowany.');
+    report.unlocked=true;
+    if(e.ewid?.data)report.data=e.ewid.data;
+    record('Blokada edycji',true,false);
+  }else{
+    checkCommand(!ewidLocked(e),'Minęło 7 dni. Wymagane odblokowanie przez administratora.');
+    const d=q.data,prev=ewidValues(e);
+    checkCommand(d&&typeof d.partial==='boolean'&&typeof d.rescue==='boolean'&&ewidCauses.includes(d.cause));
+    checkCommand(d.partial||e.status==='FINISHED','Przed zakończeniem działań zapisz meldunek częściowy.');
+    checkCommand(d.partial||clean(d.actions).trim(),'Uzupełnij opis działań ratowniczych.');
+    const money=x=>{
+      const value=clean(x,24).trim().replace(',','.');
+      checkCommand(!value||/^\d{1,10}(?:\.\d{1,3})?$/.test(value),'Podaj kwotę nieujemną w tys. zł.');
+      return value?String(Number(value)):'';
+    };
+    report.data={partial:d.partial,rescue:ewidType(e)==='MZ'?d.rescue:ewidType(e)==='P',cause:d.cause,
+      loss:money(d.loss),saved:money(d.saved),actions:clean(d.actions).trim(),owner:clean(d.owner,120).trim()};
+    for(const [k,label] of Object.entries(ewidLabels)){
+      if(prev[k]!==report.data[k]||(!e.ewid?.data&&k==='partial'))record(label,e.ewid?.data?prev[k]:'',report.data[k]);
+    }
+    if(!report.data.partial&&prev.partial){
+      logToMainRadio('SKKW PSP Lublin ➔ SKKM PSP Lublin','Meldunek EWID nr '+ewidNumber(e)+' przyjęty.','#72ff83',true,true);
+    }else if(report.data.partial&&!prev.partial){
+      e.ewidDue=simClockSeconds+600;e.ewidWarnings=0;
+    }
+  }
+  e.ewid=report;
+  return report;
 }

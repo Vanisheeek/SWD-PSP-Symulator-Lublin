@@ -298,7 +298,13 @@ async function handle(s, q) {
   requireOk(r);
   return enqueue(r, async () => {
     requireOk(approved(s) && s.room === r);
+    if(q.op==="ewid"){
+      const u=users.get(s.uid),p=u.profile;
+      q.operator=p?[p.rank,p.first,p.last,"["+p.code+"]",u.nick].join(" "):u.nick;
+      q.canUnlock=!!isAdmin(s);
+    }
     const result = await r.game.command(q);
+    if(q.op==="ewid")await persist(r);
     frame(r);
     return result;
   });

@@ -69,3 +69,13 @@ Przetestowano lokalnie Firebase Authentication i Realtime Database na emulatorac
 Nie wykonywano wdrożenia do rzeczywistej bazy, na publiczny serwer ani na GitHub Pages. Testy lokalne nie obejmują odpowiedzi zewnętrznych dostawców AI, map i tras.
 
 Dokumentacja Firebase — [konta użytkowników](https://firebase.google.com/docs/auth/admin/manage-users), [weryfikacja tokenów](https://firebase.google.com/docs/auth/admin/verify-id-tokens), [Admin SDK](https://firebase.google.com/docs/admin/setup).
+
+## EWID i zgłoszenia
+
+Wybierz kartę na liście i otwórz Ewid w górnym menu. Podczas działań możesz zapisać meldunek częściowy. Po zakończeniu uzupełnij opis, odznacz „Meldunek częściowy” i wybierz „Prześlij końcowy”. Puste pole kwoty oznacza brak wyceny. Zero oznacza potwierdzoną zerową wartość.
+
+Pierwsze przypomnienie pojawia się po 10 minutach gry, kolejne co 15 minut gry. Kliknięcie czerwonego komunikatu otwiera meldunek. Po siedmiu dniach rzeczywistych od zakończenia zdarzenia administrator może zdjąć blokadę edycji. Dla wcześniejszych zapisów bez daty zakończenia czas liczy się od pierwszego uruchomienia zmiany w tej wersji. Meldunki pozostają wewnątrz gry.
+
+W radiu zdarzenia możesz zapytać np. „Jakie straty i uratowane mienie?”, „Jaka przypuszczalna przyczyna?” lub „Jakie macie zapotrzebowanie?”. Brakujące dane nie są wyceniane automatycznie.
+
+Generator wymaga potwierdzenia położenia adresu. Jeżeli nie znajdzie dokładnego punktu ani innego potwierdzonego adresu w miejscowości, pominie zgłoszenie. Test lokalny serwera uruchom poleceniem node server/check.js po instalacji zależności.

@@ -44,6 +44,7 @@ async function test() {
       services: {},
       vehicles: [[vehicle.id, unit.name]],
     };
+    w.rememberPoint(card.city,card.street,{lat:51.2465,lng:22.5684});
     await g.command(card);
     await assert.rejects(g.command(card), /zajęty/);
     assert.equal(g.state().events.length, 1);

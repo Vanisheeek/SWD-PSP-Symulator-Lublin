@@ -2342,17 +2342,31 @@ async function terrainLocation(city,kind){
     return pool?.[Math.floor(Math.random()*pool.length)]||null;
 }
 
+const confirmedHouses=new Map();
 async function numberedLocation(city,street,road,wanted){
-    // W razie braku danych zachowaj pełny adres z generatora.
     let house=await mappedLocation(city,street,false,wanted);
-    if(!road)return house;
     if(!house){
         const exact=await resolveExactCoordinates(wanted,city);
         if(exact&&!exact.approximate)house={...exact,street:wanted};
     }
     if(!house)return null;
-    const node=await mappedLocation(city,street,true,wanted,house);
-    return node?{...node,street:house.street}:house;
+    const key=JSON.stringify([city,house.street]);
+    if(confirmedHouses.size>=256)confirmedHouses.delete(confirmedHouses.keys().next().value);
+    confirmedHouses.set(key,{city,street,house});
+    return house;
+}
+async function verifiedLocation(city,street,road,wanted){
+    const first=await numberedLocation(city,street,road,wanted);
+    if(first)return {city,street,house:first};
+    const local=[...confirmedHouses.values()].filter(x=>x.city===city);
+    if(local.length)return local[Math.floor(Math.random()*local.length)];
+    const streets=(realStreetsByTown[city]||[]).filter(x=>x&&x!==street);
+    if(streets.length){
+        const alt=streets[Math.floor(Math.random()*streets.length)];
+        const house=await numberedLocation(city,alt,road,alt+' 1');
+        if(house)return {city,street:alt,house};
+    }
+    return null;
 }
 async function mappedLocation(city,street,road,wanted,near){
     const center=gpsCoords[city];
@@ -2431,9 +2445,13 @@ async function loadExactCoordinates(streetAddress, townName) {
         if(normalizeRadioText(num)!==normalizeRadioText(parts[2]))return false;
         return parts[1]?streetNorm(street)===streetNorm(parts[1]):!street||streetNorm(street)===streetNorm(baseTown);
     }
+    if(parts&&cleanedStreet===streetAddress){
+        const found=await mappedLocation(townKey,parts[1]||'',false,cleanedStreet);
+        if(found&&normalizeRadioText(found.street)===normalizeRadioText(cleanedStreet))return {lat:found.lat,lng:found.lng};
+    }
     let nearby=null;
     try {
-        const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine=${encodeURIComponent(fullQuery)}&countryCode=POL&searchExtent=${profile.bbox}&outFields=City,Subregion,District,AddNum,StName,Addr_type&maxLocations=1`;
+        const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine=${encodeURIComponent(fullQuery)}&countryCode=POL&searchExtent=${profile.bbox}&outFields=City,Subregion,District,AddNum,StName,Addr_type,DisplayX,DisplayY&maxLocations=1`;
         const res = await fetch(arcUrl);
         if (res.ok) {
             const data = await res.json();
@@ -2447,7 +2465,10 @@ async function loadExactCoordinates(streetAddress, townName) {
                     const meta=data.candidates[0].attributes||{};
                     if (lng >= west && lng <= east && lat >= south && lat <= north &&
                         validTownPoint(townKey,lat,lng,meta.City,null)) {
-                        if(meta.City&&['PointAddress','Subaddress'].includes(meta.Addr_type)&&addressMatches(meta.AddNum,meta.StName))return {lat,lng};
+                        if(meta.City&&['PointAddress','Subaddress'].includes(meta.Addr_type)&&addressMatches(meta.AddNum,meta.StName)){
+                            const x=Number(meta.DisplayX),y=Number(meta.DisplayY);
+                            return validTownPoint(townKey,y,x,meta.City,null)&&haversineKm(lat,lng,y,x)<0.12?{lat:y,lng:x}:{lat,lng};
+                        }
                         if(!parts||!parts[1]||streetNorm(meta.StName)===streetNorm(parts[1]))nearby={lat,lng,approximate:true};
                     }
                 }
@@ -2604,12 +2625,6 @@ function initLeafletMap() {
     });
 }
 
-function approximateArea(e,label){
-    const text=document.createElement('span');
-    text.textContent=label+' • '+getSafePlace(e)+' • pozycja niepotwierdzona';
-    return L.circle([e.lat,e.lng],{radius:350,color:'#b36a00',weight:2,dashArray:'5 6',fillOpacity:0.06})
-        .bindTooltip(text,{permanent:true,direction:'center'});
-}
 function updateMapMarkers() {
     if (!leafletMap || !mapMarkersLayer || !window.L) return;
     if(document.getElementById('view-map-container')?.style.display==='none')return;
@@ -2710,17 +2725,17 @@ function updateMapMarkers() {
             }
         });
 
-        if (isActiveEvent) {
+        if (isActiveEvent && hasSavedCoordinates && !ev.approximate) {
         const isPZR = ev.type === 'PZR';
         const bgEv = isPZR ? '#fff3a1' : '#ffcccc';
         const borderEv = isPZR ? '#d4ac0d' : '#b30000';
         const iconEv = isPZR ? '🛡️ [PZR]' : `🚨 [ID:${ev.id}]`;
-        const safePlaceStr = getSafePlace(ev)+(ev.approximate?' (lokalizacja przybliżona)':'');
+        const safePlaceStr = getSafePlace(ev);
         const markerLabel = ev.highway
             ? `${iconEv} ${ev.highway} – ${ev.city}`
             : `${iconEv} ${safePlaceStr}`;
 
-        const marker = ev.approximate ? approximateArea(ev,'ID '+ev.id) : L.marker([evLat, evLng], {
+        const marker = L.marker([evLat, evLng], {
             icon: L.divIcon({
                 className: '',
                 html: `<div style="transform:translate(-50%, -50%); background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${markerLabel}</div>`,
@@ -2755,9 +2770,9 @@ function updateMapMarkers() {
 
     // Formatka CPR jest widoczna na mapie od chwili jej nadejścia,
     // jeszcze przed zaakceptowaniem i utworzeniem karty zdarzenia.
-    if (currentCPRData && Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))) {
-        const cprMarker = currentCPRData.approximate ? approximateArea(currentCPRData,'CPR') : L.marker([Number(currentCPRData.lat), Number(currentCPRData.lng)], {
-            icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%, -50%); background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 CPR – oczekuje na przyjęcie ${currentCPRData.approximate?'(lokalizacja przybliżona)':''}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
+    if (currentCPRData && !currentCPRData.approximate && Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))) {
+        const cprMarker = L.marker([Number(currentCPRData.lat), Number(currentCPRData.lng)], {
+            icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%, -50%); background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 CPR – oczekuje na przyjęcie</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
         });
         cprMarker.bindPopup(`<b>NOWA FORMATKA CPR</b><br>${currentCPRData.city || ''}, ${currentCPRData.street || ''}<br>${currentCPRData.desc || ''}`);
         mapMarkersLayer.addLayer(cprMarker);
@@ -2903,7 +2918,8 @@ window.addEventListener('DOMContentLoaded', () => {
     ensureSubtypeDOMIntegration();
     document.querySelectorAll('.top-menu .menu-item').forEach(item => {
         const txt = item.innerText.trim().toLowerCase();
-        if (txt.includes('system')) item.onclick = () => openLauncherModal();
+        if (txt.startsWith('ewid')) item.onclick=()=>openEwid();
+        else if (txt.includes('system')) item.onclick = () => openLauncherModal();
         else if (txt.includes('siły i środki')) item.onclick = () => openSiSModal();
         else if (txt.includes('mapy')) item.onclick = () => switchMainView('map');
         else if (txt.includes('podział bojowy') || txt.includes('widok')) item.onclick = () => switchMainView('table');
@@ -3686,7 +3702,7 @@ async function sendRadioReplyDynamic(evId, text, forced=null) {
     const vehicles = Array.isArray(ev.vehicles) ? ev.vehicles : [];
     let target=forced||resolveRadioTarget(question,vehicles,`event:${evId}`);
     const q = normalizeRadioText(question);
-    const generic = /bojem|rozpozn/.test(q)|| !!supportIntent(q) || /^(za ile|kto |co robicie|jak idzie|kiedy|grupa|potrzebna|co sie dzieje|postep|ile jeszcze)/.test(q) || /^(?:(?:lublin )?(?:998|98) )?(?:co zastal|co macie|meldunek|powtorz|sytuacja|czy|jak|ile|gdzie|kiedy|podaj|przyjalem|potrzeb|wymag|dodatkow|rozpoznanie)/.test(q);
+    const generic = ewidTopic(q)|| /bojem|rozpozn/.test(q)|| !!supportIntent(q) || /^(za ile|kto |co robicie|jak idzie|kiedy|grupa|potrzebna|co sie dzieje|postep|ile jeszcze)/.test(q) || /^(?:(?:lublin )?(?:998|98) )?(?:co zastal|co macie|meldunek|powtorz|sytuacja|czy|jak|ile|gdzie|kiedy|podaj|przyjalem|potrzeb|wymag|dodatkow|rozpoznanie)/.test(q);
     if (generic && (!target || (supportIntent(q)&&!vehicles.some(x=>x.id===target.vehicle.id&&x.phase==="ONSITE"))) && !explicitGroupTargets(question).length) {
         const fallback = vehicles.find(v=>v.id===ev.kdrVehicleId && v.phase==='ONSITE') || vehicles.find(v=>v.phase==='ONSITE') || vehicles.find(v=>['TRAVEL','PREP'].includes(v.phase));
         if (fallback && (generic || !target) && !/^(?:do )?wszystkich/.test(q)) target = {vehicle:fallback, alias:commanderForVehicle(fallback.id)};
@@ -3902,12 +3918,8 @@ async function createIncomingCPR() {
         safeSetElementText('cpr-caller', 'Łączenie z operatorem 112...');
         safeSetElementText('cpr-desc', 'Trwa pobieranie treści zgłoszenia z CPR.');
     }
-    startCprFormatkaAlarm();
-    shiftStats.cprTotalGenerated++;
-    saveSimulationState();
-
     const newCprId = `WCPR-2026-${cprCounter++}`;
-    if (generateRelatedCPR(newCprId)) return;
+    if(generateRelatedCPR(newCprId)){shiftStats.cprTotalGenerated++;startCprFormatkaAlarm();saveSimulationState();return}
     
     // --- 1. POBRANIE MIEJSCOWOŚCI WYŁĄCZNIE DLA AKTUALNEGO POWIATU ---
     const currentProfile = COUNTY_PROFILES[currentCountyId] || {};
@@ -4203,11 +4215,22 @@ async function createIncomingCPR() {
             nearestJrg=autoSelectJRGByCity(randomTown,baseStreet)||nearestJrg;
         }
     }
-    const mapped=expresswayLocation?null:terrain||await numberedLocation(randomTown,baseStreet,onRoad,verifiedStreetAddress);
+    let mapped=terrain;
+    if(!expresswayLocation&&!terrain){
+        const result=await verifiedLocation(randomTown,baseStreet,onRoad,verifiedStreetAddress);
+        if(!result){
+            stopCprFormatkaAlarm();
+            if(incomingModal)incomingModal.style.display='none';
+            logToMainRadio('CPR','Nie udało się potwierdzić adresu. Zgłoszenie pominięto.','#ffbf57',false,true);
+            return;
+        }
+        baseStreet=result.street;
+        mapped=result.house;
+    }
     if(mapped){
         verifiedStreetAddress=mapped.street;
         roadNo=mapped.ref||'';
-        if(!onRoad&&!terrain)rememberPoint(randomTown,verifiedStreetAddress,mapped);
+        if(!terrain)rememberPoint(randomTown,verifiedStreetAddress,mapped);
         nearestJrg=autoSelectJRGByCity(randomTown,verifiedStreetAddress,mapped.lat,mapped.lng)||nearestJrg;
     }
     const roadName=roadNo?'drodze nr '+roadNo:!baseStreet?'drodze publicznej':/^(ul[.]|al[.]|alej)/i.test(baseStreet)?baseStreet:'ul. '+baseStreet;
@@ -4235,33 +4258,14 @@ async function createIncomingCPR() {
         road: expresswayLocation ? expresswayLocation.road : null,
         area: expresswayLocation ? expresswayLocation.area : null,
         direction: expresswayLocation ? expresswayLocation.direction : null,
-        approximate: !expresswayLocation&&!mapped,
-        lat: mapped?mapped.lat:expresswayLocation ? expresswayLocation.lat : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][0]) : null),
-        lng: mapped?mapped.lng:expresswayLocation ? expresswayLocation.lng : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][1]) : null)
+        approximate:false,
+        lat:(mapped||expresswayLocation).lat,
+        lng:(mapped||expresswayLocation).lng
     };
-    // Od razu odśwież mapę: na początku używamy środka miejscowości,
-    // a po geokodowaniu marker zostanie przesunięty pod dokładny adres.
     updateMapMarkers();
-
-    if (!mapped&&!expresswayLocation) resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
-        if (coords && currentCPRData && currentCPRData.id === newCprId) {
-            let acceptedCoords = coords;
-            const townKey = resolveTownKey(randomTown) || randomTown;
-            const townCenter = gpsCoords[townKey];
-            // Geokoder potrafi dopasować nazwę ulicy do innej miejscowości powiatu.
-            // Dla miasta Bychawa akceptujemy wyłącznie punkty w promieniu 4 km od centrum.
-            if (normalizeTownName(townKey) === 'bychawa' && townCenter &&
-                haversineKm(Number(townCenter[0]), Number(townCenter[1]), Number(coords.lat), Number(coords.lng)) > 4) {
-                acceptedCoords = { lat: Number(townCenter[0]), lng: Number(townCenter[1]) };
-            }
-            currentCPRData.approximate=!!acceptedCoords.approximate||acceptedCoords!==coords;
-            currentCPRData.lat = acceptedCoords.lat;
-            currentCPRData.lng = acceptedCoords.lng;
-            currentCPRData.jrg = autoSelectJRGByCity(randomTown, verifiedStreetAddress, acceptedCoords.lat, acceptedCoords.lng) || currentCPRData.jrg;
-            updateMapMarkers();
-        }
-    });
-
+    shiftStats.cprTotalGenerated++;
+    startCprFormatkaAlarm();
+    saveSimulationState();
     safeSetElementText('cpr-id', currentCPRData.id);
     safeSetElementText('cpr-city', currentCPRData.city);
     safeSetElementText('cpr-street', expresswayStreet);
@@ -5055,6 +5059,7 @@ function runSimulationTick() {
     advanceSimulationClock();
     processWeatherGame();
     tickRegional();
+    tickEwid();
     processPlannedOutings();
     let needsRender = false;
 
@@ -5232,6 +5237,7 @@ function runSimulationTick() {
 
 function renderEvents() {
     if (window.swdEngine) return;
+    ewidMenu();
     const tbody = document.getElementById('events-body');
     if (!tbody) return;
     const rows=new Map([...tbody.rows].map(row=>[row.dataset.evId,row]));
@@ -5286,7 +5292,7 @@ function renderEvents() {
             <td>${ev.type}</td>
             <td>${ev.desc || (ev.type === 'PZR' ? 'Przekazanie na zabezpieczenie rejonu' : '')}${ev.falseAlarmDetected ? ' <span style="color:#b00000;font-weight:bold;">[ALARM FAŁSZYWY]</span>' : ''}</td>
             <td><b>${timeDisplay}</b></td>
-            <td>???-0000${ev.id}</td>
+            <td>${ev.type==='PZR'?'—':ewidNumber(ev)}</td>
         `;
     });
     for(const row of rows.values())row.remove();
@@ -5409,6 +5415,11 @@ function saveEvent(alarmMode = null) {
         const eventCoords = savedPoint || (expresswayLocationForSave
             ? { lat: expresswayLocationForSave.lat, lng: expresswayLocationForSave.lng }
             : await resolveExactCoordinates(streetVal, city));
+        if(typeVal!=='PZR'&&(!eventCoords||eventCoords.approximate)){
+            const reason='Nie potwierdzono adresu. Sprawdź miejscowość, ulicę i numer budynku.';
+            if(window.swdEngine)throw Error(reason);
+            alert(reason);return;
+        }
         const finalAssignedJrg = (eventJrgManualOverride && selectedJrgNow)
             ? selectedJrgNow
             : (eventCoords
@@ -5534,6 +5545,7 @@ function saveEvent(alarmMode = null) {
                 vehicles: [...selectedVehicles],
                 status: 'ACTIVE'
             };
+            newEv.ewidYear=getSimulationClockParts().date.getFullYear();
             events.push(newEv);
             targetEventObj = newEv;
             selectEvent(newEv.id);
@@ -5693,6 +5705,7 @@ function finishLine(group,onsite,pzr,ospOnly){
 function triggerEventFinishAndReturn(ev) {
     if (!ev || ev.status === 'FINISHED') return;
     ev.status = 'FINISHED';
+    ewidFinish(ev);
     updateServices(ev);
     ev.remainingSeconds = 0;
     ev.recognitionPending = false;
@@ -5825,7 +5838,7 @@ function processVehicleRepairs(){
     for(const u of [...unitsPSP,...unitsOSP])for(const v of u.vehicles)if(v.failureUntil&&Date.now()>=v.failureUntil){delete v.failureUntil;v.status='green';logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`,'Usterka usunięta, odzyskaliśmy gotowość bojową.','#00ff7f');renderUnits();}
 }
 function generateRelatedCPR(id){
-    const candidates=events.filter(e=>e.status==='ACTIVE'&&e.type!=='PZR'&&!e.isExpressway&&!e.falseAlarmDetected&&e.street&&(!e.additionalCPR||e.additionalCPR.length<2));
+    const candidates=events.filter(e=>e.status==='ACTIVE'&&e.type!=='PZR'&&!e.approximate&&Number.isFinite(e.lat)&&Number.isFinite(e.lng)&&!e.highway&&!e.isExpressway&&!e.falseAlarmDetected&&e.street&&(!e.additionalCPR||e.additionalCPR.length<2));
     if(!candidates.length||Math.random()>.15)return false;
     const e=candidates[Math.floor(Math.random()*candidates.length)];
     const original=String(e.desc||'');
@@ -5852,7 +5865,7 @@ async function createPlannedOuting(exercise){
  const venue=urban?{city:'Lublin',street:'ul. Stadionowa 1',name:'Arena Lublin'}:{city:loc.town,street:String(loc.address).split(',')[0].replace(new RegExp('^'+loc.town+'\\s+','i'),''),name:exercise?'teren przy remizie OSP':'plac przy remizie OSP'};
  if(!venue.street||!/[0-9]/.test(venue.street))return;
  const coords=urban?await resolveExactCoordinates(venue.street,venue.city):loc;
- if(!coords||county!==currentCountyId||v.status!=='green'||isVehicleInCombatAction(v.id))return;
+ if(!coords||coords.approximate||county!==currentCountyId||v.status!=='green'||isVehicleInCombatAction(v.id))return;
  const route=urban?await getRoadRouting(loc.lat,loc.lng,coords.lat,coords.lng,true):{durationSec:2,coordinates:[[loc.lat,loc.lng],[coords.lat,coords.lng]]};
  if(county!==currentCountyId||v.status!=='green'||isVehicleInCombatAction(v.id))return;
  const duration=exercise?15+Math.floor(Math.random()*11):20+Math.floor(Math.random()*26);
@@ -6093,6 +6106,8 @@ function sceneBrief(ev){
 }
 function situationReply(q,ev,v){
     if(!ev||!v)return '';
+    const info=ewidReply(q,ev,v);
+    if(info)return info;
 
     if(/bojem|wstepne rozpozn|krotkie rozpozn/.test(q)){
         if(v.phase!=='ONSITE')return 'Rozpoznanie podam po dojeździe.';
@@ -6782,3 +6797,184 @@ function kdrRelease(e){
     e.revision=(e.revision||0)+1;
     incidentUpdate(e,leader,'Sytuacja opanowana. '+movementRadioLabel(spare)+' odsyłam do jednostki. Pozostałe siły wystarczą.',currentCountyCallsign,true);
 }
+
+// EWID — jeden meldunek na kartę, wspólny dla obsady zmiany.
+const ewidCauses=['Nie ustalono','Nieostrożność osób dorosłych','Niezachowanie zasad bezpieczeństwa ruchu środków transportu','Wady urządzeń i instalacji elektrycznych','Podpalenie umyślne','Silne wiatry / zjawiska atmosferyczne','Inna przyczyna'];
+const ewidLabels={rescue:'Zdarzenie ratownicze',partial:'Meldunek częściowy',owner:'Właściciel obiektu / poszkodowany',cause:'Przypuszczalna przyczyna',loss:'Straty ogółem (tys. zł)',saved:'Uratowane mienie (tys. zł)',actions:'Opis działań ratowniczych'};
+function ewidType(e){return e.falseAlarmDetected?'AF':e.type}
+function ewidNumber(e){return '300[L]'+String(e.id).padStart(4,'0')+'/'+(e.ewidYear||getSimulationClockParts().date.getFullYear())}
+function ewidValues(e){
+    const type=ewidType(e);
+    const data={partial:true,owner:'',cause:ewidCauses[0],loss:'',saved:'',actions:'',...e.ewid?.data};
+    data.rescue=type==='P'||(type==='MZ'&&(data.rescue??true));
+    return data;
+}
+function ewidLocked(e){return !!e.ewidFinishedAt&&Date.now()-e.ewidFinishedAt>=604800000&&!e.ewid?.unlocked}
+function ewidTopic(q){
+    return /dane do meldunku|caly meldunek|co potrzebujecie|czego jeszcze potrzeba|jakiego wsparcia/.test(q)||/\b(?:ewid\w*|strat\w*|szkod\w*|uratowan\w*|mieni\w*|przyczyn\w*|wlascici\w*|zapotrzebow\w*|czego wam|czego potrzeb|co potrzeb|co jeszcze potrzeba|jakie sily|opis dzialan|jakie dzialania|co zrobiliscie|co zostalo zrobione|numer meldunku|nr meldunku|co bylo powodem|co bylo przyczyna|co udalo sie uratowac)/.test(q);
+}
+function ewidReply(q,e,v){
+    if(!ewidTopic(q))return '';
+    if(/(?:numer|nr) (?:meldunku|ewid)/.test(q))return 'Numer meldunku '+ewidNumber(e)+'.';
+    if(v.phase==='TRAVEL'||v.phase==='PREP')return 'Jeszcze przed dojazdem. Dane do meldunku podam po rozpoznaniu.';
+    const f=ewidValues(e),out=[];
+    const all=/dane do (?:ewid|meldunku)|podaj ewid|caly meldunek/.test(q);
+    const info=!!e.reconReport||!!e.ewid;
+    if(!info&&!e.falseAlarmDetected)return 'Trwa rozpoznanie. Podam ustalenia, jak tylko je potwierdzimy.';
+    if(all||/przyczyn|bylo powodem/.test(q))out.push(f.cause===ewidCauses[0]?'Przyczyny jeszcze nie ustaliliśmy.':'Przypuszczalna przyczyna to '+f.cause.toLowerCase()+'.');
+    if(all||/strat|szkod/.test(q))out.push(f.loss===''?'Straty nie zostały jeszcze oszacowane.':Number(f.loss)===0?'Strat nie stwierdzono.':'Straty szacujemy na '+f.loss.replace('.',',')+' tys. zł.');
+    if(all||/mieni|uratowan|udalo sie uratowac/.test(q))out.push(f.saved===''?'Nie mamy jeszcze wyceny uratowanego mienia.':'Wartość uratowanego mienia to '+f.saved.replace('.',',')+' tys. zł.');
+    if(all||/wlascici/.test(q))out.push(f.owner?'W meldunku figuruje '+f.owner+'.':'Nie mamy jeszcze danych właściciela.');
+    if(all||/opis dzialan|jakie dzialania|co zrobiliscie|co zostalo zrobione/.test(q))out.push(f.actions||e.developmentReport||e.reconReport||'Nie mamy jeszcze opisu działań.');
+    if(/zapotrzebow|czego wam|potrzeb|jakie sily|wsparci/.test(q)){
+        if(v.phase==='RETURN'||e.falseAlarmDetected)out.push('Dodatkowego wsparcia nie potrzebujemy.');
+        else{
+            const keys=neededServices(e).filter(k=>!serviceDone(e,k));
+            out.push(radioNeeds(e));
+            if(keys.length)out.push(serviceCall(keys));
+        }
+    }
+    return out.join(' ')||'Do EWID mogę podać przyczynę, straty, uratowane mienie lub opis działań. Co mam przekazać?';
+}
+function openEwid(requestedId){
+    const cards=events.filter(e=>e.type!=='PZR').slice().reverse();
+    if(!cards.length)return alert('Brak kart zdarzeń do wyświetlenia.');
+    const d=extraDialog('Informacja ze zdarzenia (EWID) • KM PSP Lublin',810);
+    d.id='ewid-panel';
+    const selector=document.createElement('select');
+    selector.style.cssText='width:100%;margin-bottom:5px';
+    for(const e of cards)selector.add(new Option(ewidLabel(e),e.id));
+    selector.value=String(cards.find(e=>e.id===(requestedId??selectedEvIdForRadio??activeEditingId))?.id??cards[0].id);
+    const form=document.createElement('form');
+    d.append(selector,form);
+    form.innerHTML=`<style>
+    #ewid-panel{margin:auto;box-sizing:border-box}
+    #ewid-panel fieldset{margin:6px 0;padding:9px;border:1px solid #999;min-width:0}
+    #ewid-panel legend{font-weight:bold}
+    #ewid-panel label{display:block;margin:5px 0}
+    #ewid-panel .ewgrid{display:grid;grid-template-columns: minmax(135px,30%) 1fr;gap:6px;align-items:center}
+    #ewid-panel input:not([type=checkbox]),#ewid-panel textarea,#ewid-panel select{min-width:0;width:100%;box-sizing:border-box;font:inherit;padding:3px}
+    #ewid-panel table{width:100%;border-collapse:collapse;table-layout:fixed;font:11px Tahoma}
+    #ewid-panel td,#ewid-panel th{padding:4px;border:1px solid #bbb;overflow-wrap:anywhere;white-space:pre-wrap}
+    #ewid-panel th{background:#deddd6;position:sticky;top:0}
+    #ewid-panel tr:hover td{background:#376295;color:white}
+    </style>
+    <fieldset><legend>1. Dane nagłówkowe i flagi EWID</legend>
+    Nr meldunku <b data-num></b>　 Rodzaj zdarzenia <b data-kind></b>　 <span data-jrg></span>
+    <label><input type="checkbox" name="rescue"> Zdarzenie ratownicze (edycja dla MZ)</label>
+    <label style="color:#103b85"><input type="checkbox" name="partial"> Meldunek częściowy</label>
+    <span data-lock style="color:#9e1515"></span> <button class="btn-win" type="button" data-unlock>Zdejmij blokadę 7 dni</button></fieldset>
+    <fieldset><legend>2. Dane meldunku ze zdarzenia</legend><div class="ewgrid">
+    <label for="ewOwner">Właściciel / poszkodowany</label><input id="ewOwner" name="owner" maxlength="120">
+    <label for="ewCause">Przypuszczalna przyczyna</label><select name="cause" id="ewCause"></select>
+    <label for="ewLoss">Straty ogółem (tys. zł)</label><input id="ewLoss" name="loss" inputmode="decimal" placeholder="Nie oszacowano">
+    <label for="ewSaved">Uratowane mienie (tys. zł)</label><input id="ewSaved" name="saved" inputmode="decimal" placeholder="Nie oszacowano">
+    <label for="ewActions">Opis działań ratowniczych</label><textarea rows="3" maxlength="2000" id="ewActions" name="actions"></textarea>
+    </div><button type="button" class="btn-win" data-copy>Wstaw meldunek z rozpoznania</button></fieldset>
+    <fieldset><legend>3. Historia zmian meldunku</legend><div style="background:white;min-height:84px;max-height:160px;overflow:auto"><table><thead><tr><th>Data i godzina</th><th>Dyspozytor</th><th>Pole</th><th>Poprzednia wartość</th><th>Nowa wartość</th></tr></thead><tbody></tbody></table></div></fieldset>
+    <div style="display:flex;gap:6px;align-items:center"><span style="flex:1" role="status"></span><button class="btn-win" type="submit">✔ Zapisz meldunek EWID</button><button type="button" class="btn-win" data-close>Zamknij</button></div>`;
+    const el=s=>form.querySelector(s),f=form.elements,status=el('[role=status]');
+    for(const cause of ewidCauses)f.cause.add(new Option(cause,cause));
+    let current,version,dirty=false;
+    function load(e){
+        current=e;version=e.ewid?.version||0;dirty=false;
+        selector.selectedOptions[0].textContent=ewidLabel(e);
+        const locked=ewidLocked(e),data=ewidValues(e);
+        selector.value=String(e.id);
+        el('[data-num]').textContent=ewidNumber(e);
+        el('[data-kind]').textContent=ewidType(e);
+        el('[data-jrg]').textContent=e.jrg||'';
+        el('[data-lock]').textContent=locked?'Edycja zablokowana':e.ewid?.unlocked?'Odblokowano przez administratora':'Blokada edycji po 7 dniach od zakończenia zdarzenia';
+        el('[data-unlock]').hidden=!locked||!window.swdOnline||!swdUser?.admin;
+        for(const k of Object.keys(ewidLabels)){
+            const field=f[k];
+            field.disabled=locked||(k==='rescue'&&ewidType(e)!=='MZ');
+            if(field.type==='checkbox')field.checked=data[k];else field.value=data[k];
+        }
+        el('[data-copy]').disabled=locked||!e.reconReport;
+        el('[type=submit]').disabled=locked;
+        const button=el('[type=submit]');
+        const updateCaption=()=>button.textContent=f.partial.checked?'✔ Zapisz częściowy':'✔ Prześlij końcowy';
+        f.partial.onchange=updateCaption;
+        updateCaption();
+        const body=el('tbody');body.replaceChildren();
+        for(const r of [...(e.ewid?.history||[])].reverse()){
+            const tr=body.insertRow();
+            for(const x of [new Date(r.time).toLocaleString('pl-PL',{timeZone:'Europe/Warsaw'}),r.user,r.field,r.before,r.after])tr.insertCell().textContent=x===true?'Tak':x===false?'Nie':x||'—';
+        }
+        status.textContent='';
+    }
+    load(cards.find(e=>String(e.id)===selector.value));
+    selector.onchange=()=>{
+        if(dirty&&!confirm('Pominąć niezapisane zmiany?')){selector.value=String(current.id);return}
+        load(events.find(e=>String(e.id)===selector.value)||current);
+    };
+    d.refreshCards=()=>{
+        for(const e of events){
+            if(e.type==='PZR')continue;
+            const opt=[...selector.options].find(x=>x.value===String(e.id));
+            if(!opt)selector.add(new Option(ewidLabel(e),e.id));
+            else if(opt.textContent!==ewidLabel(e))opt.textContent=ewidLabel(e);
+        }
+        const next=events.find(e=>e.id===current.id);
+        if(next&&((next.ewid?.version||0)!==version||current.status!==next.status||current.reconReport!==next.reconReport)){
+            if(!dirty)load(next);
+            else if((next.ewid?.version||0)!==version)status.textContent='Inny operator zmienił meldunek. Otwórz go ponownie.';
+        }
+    };
+    form.oninput=()=>dirty=true;
+    el('[data-close]').onclick=()=>{if(!dirty||confirm('Pominąć niezapisane zmiany?'))d.remove()};
+    el('[data-copy]').onclick=()=>{if(!f.actions.value||confirm('Zastąpić opis meldunkiem?')){f.actions.value=current.reconReport;dirty=true}};
+    async function write(unlock){
+        const data={};
+        for(const k of Object.keys(ewidLabels))data[k]=f[k].type==='checkbox'?f[k].checked:f[k].value;
+        if(selector.disabled)return;
+        const id=current.id;
+        selector.disabled=true;
+        try{
+            const report=await swdRequest({op:'ewid',id,version,unlock,data});
+            load({...current,ewid:report});status.textContent=unlock?'Odblokowano.':'Meldunek zapisany.';
+        }catch(error){status.textContent=error.message}
+        finally{selector.disabled=false}
+    }
+    el('[data-unlock]').onclick=()=>write(true);
+    form.onsubmit=event=>{event.preventDefault();write(false)};
+}
+
+function ewidStatus(e){
+    return e.ewid?.data?.partial===false?'🟢 Przesłany':e.ewid?.data?'🟡 Częściowy':'🔴 Nieprzesłany';
+}
+function ewidLabel(e){return ewidStatus(e)+' • '+ewidNumber(e)+' • '+getSafePlace(e)+' • '+(e.status==='FINISHED'?'Zakończone':'Aktywne')}
+function ewidOutstanding(e){return e.type!=='PZR'&&e.status==='FINISHED'&&e.ewid?.data?.partial!==false}
+function ewidMenu(){
+    const menu=document.querySelector('[data-ewid-menu]')||[...document.querySelectorAll('.top-menu .menu-item')].find(x=>x.textContent.trim()==='Ewid');
+    if(!menu)return;
+    const count=events.filter(ewidOutstanding).length;
+    menu.dataset.ewidMenu='1';
+    menu.textContent=count?'Ewid ('+count+')':'Ewid';
+    menu.style.color=count?'#ab0000':'';
+    menu.onclick=()=>openEwid();
+    document.getElementById('ewid-panel')?.refreshCards?.();
+}
+function ewidFinish(e){
+    e.ewidFinishedAt??=Date.now();
+    e.ewidDue??=simClockSeconds+600;
+}
+function tickEwid(){
+    for(const e of events){
+        if(!ewidOutstanding(e))continue;
+        ewidFinish(e);
+        if(simClockSeconds<e.ewidDue)continue;
+        e.ewidDue=simClockSeconds+900;
+        e.ewidWarnings=(e.ewidWarnings||0)+1;
+        const title=e.ewidWarnings===1?'BRAK MELDUNKU KOŃCOWEGO EWID':'PONAGLENIE NR '+e.ewidWarnings;
+        const text=title+' • '+ewidNumber(e)+' • '+ewidType(e)+' • '+getSafePlace(e)+' • '+(e.lead||e.jrg||'SKKM Lublin')+'. Proszę o przesłanie meldunku końcowego.';
+        const safe=document.createElement('span');safe.textContent=text;
+        logToMainRadio('SKKW PSP Lublin ➔ SKKM PSP Lublin','<button type="button" data-ewid-id="'+Number(e.id)+'" style="border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit;padding:0">'+safe.innerHTML+'</button>','#ff4949',true,true);
+    }
+}
+document.addEventListener('click',event=>{
+    const trigger=event.target.closest?.('[data-ewid-id]');
+    if(trigger)openEwid(Number(trigger.dataset.ewidId));
+});
+document.addEventListener('DOMContentLoaded',ewidMenu);
