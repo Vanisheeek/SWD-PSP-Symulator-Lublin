@@ -1,5 +1,6 @@
 // Stan wspólny nie zawiera otwartych okien ani niezapisanych formularzy gracza.
 function swdState() {
+  if(window.swdEngine)swdPhoneTick();
   return {
     countyId: currentCountyId,
     events,
@@ -20,7 +21,7 @@ function swdState() {
     currentWeather,
     selectedSeasonOverride,
     activeWeatherEpisode,
-    regional,cprSourceQueue,
+    regional,cprSourceQueue,swdPhoneCalls,
   };
 }
 function swdRestore(snapshot) {
@@ -44,7 +45,7 @@ function swdRestore(snapshot) {
     currentWeather,
     selectedSeasonOverride,
     activeWeatherEpisode,
-    regional,cprSourceQueue,
+    regional,cprSourceQueue,swdPhoneCalls,
   } = data);
   if(window.swdEngine){normalizeOspCrews();if(regional.notice)delete regional.notice.busy;}
 }
@@ -58,6 +59,7 @@ function swdFrame(json) {
     get = (id) => document.getElementById(id);
   const changed = (k) => old[k] !== data[k];
   swdRestore(data);
+  if(changed("swdPhoneCalls"))swdPhoneRefresh();
   if(changed("regional"))renderRegionalNotice();
   if(changed("events"))refreshServiceBoard();
   if (
@@ -243,8 +245,8 @@ if (!window.swdEngine) {
     }).catch(err=>alert(err.message));
     return chain;
   }
-  sendMainRadioDispatchMsg=text=>swdPhoneRequest(text,selectedEvIdForRadio)||transmit("main",selectedEvIdForRadio,text);
-  sendRadioReplyDynamic=(id,text)=>swdPhoneRequest(text,id)||transmit("radio",id,text);
+  sendMainRadioDispatchMsg=text=>transmit("main",selectedEvIdForRadio,text);
+  sendRadioReplyDynamic=(id,text)=>transmit("radio",id,text);
   setVehicleStatusManual = (id, status) => send({ op: "status", id, status });
   addCustomUnit = (type) => {
     const fields = ["Nazwa jednostki", "Miejscowość", "Adres strażnicy"].map(

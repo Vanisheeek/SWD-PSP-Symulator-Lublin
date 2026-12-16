@@ -29,6 +29,7 @@ async function engineCommand(q) {
   const ev = events.find((e) => e.id === q.id);
   const el = (id) => document.getElementById(id);
   switch (q.op) {
+    case "phoneAccept": case "phoneEnd": case "phoneMessage": return swdPhoneCommand(q);
     case "ewid":return recordEwid(ev,q);
     case "speed":
       checkCommand([1, 2, 5, 10].includes(q.speed));
@@ -65,6 +66,7 @@ async function engineCommand(q) {
       if(q.op==="radio")checkCommand(ev);
       const text=q.text==='__SWD_ACK__'?quickRadioAck():clean(q.text),call=paMatch(text,q.pa);
       if(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?1 10(?: |$)/.test(normalizeRadioText(text)))return null;
+      if(swdPhoneRequest(text,q.id))return null;
       if(call)return await paExchange(q,text,call);
       const response=await dispatchConversation(q,text,ev);
       if(response!==undefined)return response;

@@ -6997,7 +6997,8 @@ document.addEventListener('click',event=>{
 document.addEventListener('DOMContentLoaded',ewidMenu);
 
 // Telefon SKKM — lokalny interfejs operatora.
-const swdPhoneCalls=[];
+let swdPhoneCalls=[];
+let swdPhoneSequence=0;
 let swdPhonePanel=null, swdPhoneAudio=null;
 function swdPhoneRefresh(){
  if(typeof window==='undefined'||window.swdEngine)return;
@@ -7008,19 +7009,65 @@ function swdPhoneRefresh(){
  if(swdPhonePanel?.isConnected)swdPhonePanel.refresh();
 }
 function swdPhoneRequest(text,id){
- if(window.swdEngine||! /\b(zadzwon\w*|telefonicznie|oddzwon\w*)\b/.test(normalizeRadioText(text)))return false;
- const e=events.find(x=>x.id===id);const target=resolveRadioTarget(text,e?.vehicles||null,'phone');
+ if(!/\b(zadzwon\w*|telefonicznie|oddzwon\w*)\b/.test(normalizeRadioText(text)))return false;
+ const e=events.find(x=>x.id===id);const target=resolveRadioTarget(text,e?.vehicles||null,'phone')||resolveRadioTarget(text,null,'phone');
  if(!target)return false;
  const ev=e?.vehicles.some(v=>v.id===target.vehicle.id)?e:[...events].reverse().find(x=>x.vehicles?.some(v=>v.id===target.vehicle.id&&v.phase!=='DONE'));
  if(!ev)return false;
  if(swdPhoneCalls.some(c=>c.id===ev.id&&c.vehicle===target.vehicle.id&&['waiting','ringing','active'].includes(c.status)))return true;
- const c={id:ev.id,vehicle:target.vehicle.id,label:target.alias||radioVehicleLabel(target.vehicle.id),status:'waiting',logs:[]};swdPhoneCalls.unshift(c);
- setTimeout(()=>{if(c.status==='waiting'&&events.some(x=>x.id===c.id)){c.status='ringing';swdPhoneRefresh();}},5000+Math.random()*10000);return true;
+ const c={key:Date.now()+'-'+(++swdPhoneSequence),id:ev.id,vehicle:target.vehicle.id,label:target.alias||radioVehicleLabel(target.vehicle.id),status:'waiting',ringAt:Date.now()+5000+Math.random()*10000,logs:[]};swdPhoneCalls.unshift(c);
+ if(swdPhoneCalls.length>100)swdPhoneCalls=swdPhoneCalls.filter((x,i)=>i<100||x.status!=='ended');
+ return true;
+}
+function swdPhoneTick(){
+ for(const c of swdPhoneCalls)if(c.status==='waiting'&&Date.now()>=c.ringAt){c.status=events.some(e=>e.id===c.id)?'ringing':'ended';}
+}
+function swdPhoneAnswer(c,question,e,v){
+ const q=normalizeRadioText(question),p=e.people;
+ if(/\b(dziekuje|dzieki|do uslyszenia)\b/.test(q)&&q.split(' ').length<5)return 'Proszę bardzo.';
+ if(/\b(dane|nazwisko|imie|pesel|wiek|lat|tozsamosc)\b/.test(q)&&! /meldunk|ewid/.test(q)){
+  if(/wlascici/.test(q)||c.topic==='owner')return ewidReply('wlasciciel',e,v);
+  return 'Nie mam potwierdzonych danych osobowych ani wieku tej osoby.';
+ }
+ if(/wlascici/.test(q))c.topic='owner';
+ if(/poszkod|rann|ofiar|zgon|ile osob|stan zdrowia|stan osoby|stan pacjent|przytomn|obrazen|uraz|stan (jej|jego)|jaki.*stan|co z nia|co z nim/.test(q)){
+  c.topic='people';
+  if(!p||(!e.reconReport&&!e.falseAlarmDetected))return 'Nie mamy jeszcze potwierdzonych informacji o poszkodowanych.';
+  if(/stan|przytomn|obrazen|uraz|co z nia|co z nim/.test(q))return !p.injured?(p.dead?'Potwierdzono zgon.':'Nie ma osób poszkodowanych.'):p.critical?'Stan ciężki. Szczegóły medyczne nie są jeszcze potwierdzone.':'Nie mam potwierdzonej oceny stanu zdrowia ani szczegółów obrażeń.';
+  return peopleReport(e)||'Nie ma osób poszkodowanych.';
+ }
+ if(/\b(dane do meldunku|caly meldunek|podaj wszystko)\b/.test(q))return [ewidReply('dane do meldunku',e,v),p?(peopleReport(e)||'Nie ma osób poszkodowanych.'):''].filter(Boolean).join(' ');
+ if(/powierzch|metry|metrow|hektar|ile sie spalilo/.test(q))return (e.reconReport||'').match(/[^.!?]*(?:m²|m2|metr|hektar)[^.!?]*/i)?.[0]?.trim()||'Nie mamy jeszcze potwierdzonego pomiaru powierzchni.';
+ const reply=ewidReply(q,e,v)||situationReply(q,e,v);
+ if(reply)return reply.replace(/^(?:Lublin (?:998|98),?\s*tu [^.!]+[.!]\s*)/i,'').replace(/\s*Bez odbioru\.?$/i,'');
+ if(/czesc|dzien dobry|witaj/.test(q))return 'Cześć, słucham. Jakich informacji potrzebujesz?';
+ return 'Nie mam potwierdzonej informacji na ten temat. Możesz doprecyzować pytanie?';
+}
+function swdPhoneCommand(q){
+ swdPhoneTick();
+ const c=swdPhoneCalls.find(x=>x.key===q.key);
+ if(!c)throw Error('Nie znaleziono połączenia.');
+ if(q.op==='phoneAccept'){
+  if(c.status!=='ringing')throw Error('Połączenie zostało już obsłużone.');
+  c.status='active';c.logs.push(c.label+': Słucham, w czym mogę pomóc?');
+ }else if(q.op==='phoneEnd'){
+  if(['ringing','active'].includes(c.status))c.status='ended';
+ }else if(q.op==='phoneMessage'){
+  if(c.status!=='active')throw Error('Połączenie nie jest aktywne.');
+  const text=String(q.text||'').trim();if(!text||text.length>2000)throw Error('Nieprawidłowa wiadomość.');
+  const e=events.find(x=>x.id===c.id),v=e?.vehicles.find(x=>x.id===c.vehicle);
+  const reply=e&&v?swdPhoneAnswer(c,text,e,v):'Nie mam już dostępu do danych tego zdarzenia.';
+  c.logs.push('SKKM: '+text,c.label+': '+reply);
+ }
+}
+function swdPhoneAction(op,c,text){
+ return swdRequest({op,key:c.key,text}).catch(e=>alert(e.message));
 }
 function openSwdPhone(){
- if(swdPhonePanel?.isConnected){swdPhonePanel.remove();}const d=extraDialog('Połączenia telefoniczne – SKKM Lublin',620);swdPhonePanel=d;
- const list=document.createElement('div'), chat=document.createElement('pre'),input=document.createElement('input');chat.style.cssText='white-space:pre-wrap;background:#111;color:#ddd;padding:10px;height:220px;overflow:auto';input.style.width='75%';input.placeholder='Wpisz pytanie do zastępu';let selected=swdPhoneCalls[0];
- d.append(list,chat,input);const send=extraButton(d,'Wyślij',async()=>{const c=selected,q=input.value.trim();if(!c||c.status!=='active'||!q)return;input.value='';c.logs.push('SKKM: '+q);d.refresh();const e=events.find(x=>x.id===c.id),v=e?.vehicles.find(x=>x.id===c.vehicle);let reply='Brak aktualnych danych zdarzenia.';if(e&&v){reply=situationReply(normalizeRadioText(q),e,v)||generateSmartKdrResponse(c.label,q,e,v);}await new Promise(r=>setTimeout(r,1200));if(c.status==='active')c.logs.push(c.label+': '+reply);swdPhoneRefresh();});input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click();}};
+ if(swdPhonePanel?.isConnected)swdPhonePanel.remove();const d=extraDialog('Połączenia telefoniczne – SKKM Lublin',620);swdPhonePanel=d;
+ const list=document.createElement('div'),chat=document.createElement('pre'),input=document.createElement('input');chat.style.cssText='white-space:pre-wrap;background:#111;color:#ddd;padding:10px;height:220px;overflow:auto';input.style.width='75%';input.placeholder='Wpisz pytanie do zastępu';let key=swdPhoneCalls[0]?.key;
+ const selected=()=>swdPhoneCalls.find(c=>c.key===key);
+ d.append(list,chat,input);const send=extraButton(d,'Wyślij',()=>{const c=selected(),q=input.value.trim();if(!c||c.status!=='active'||!q)return;input.value='';swdPhoneAction('phoneMessage',c,q);});input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click();}};
  extraButton(d,'Minimalizuj',()=>d.remove());
- d.refresh=()=>{list.replaceChildren();if(!selected)selected=swdPhoneCalls[0];for(const c of swdPhoneCalls){const b=extraButton(list,c.label+' | '+({waiting:'Oczekiwanie',ringing:'Dzwoni',active:'Rozmowa',ended:'Zakończono'}[c.status]),()=>{selected=c;d.refresh();});if(c===selected)b.style.fontWeight='bold';}if(selected?.status==='ringing'){extraButton(list,'Odbierz',()=>{selected.status='active';selected.logs.push(selected.label+': Słucham, w czym mogę pomóc?');swdPhoneRefresh();});}if(selected&&['ringing','active'].includes(selected.status))extraButton(list,'Rozłącz / odrzuć',()=>{selected.status='ended';swdPhoneRefresh();});chat.textContent=selected?.logs.join('\n')||'Brak rozmowy.';chat.scrollTop=chat.scrollHeight;input.disabled=send.disabled=selected?.status!=='active';};d.refresh();
+ d.refresh=()=>{list.replaceChildren();if(!selected())key=swdPhoneCalls[0]?.key;const c=selected();for(const x of swdPhoneCalls){const b=extraButton(list,x.label+' | '+({waiting:'Oczekiwanie',ringing:'Dzwoni',active:'Rozmowa',ended:'Zakończono'}[x.status]),()=>{key=x.key;d.refresh();});if(x===c)b.style.fontWeight='bold';}if(c?.status==='ringing')extraButton(list,'Odbierz',()=>swdPhoneAction('phoneAccept',c));if(c&&['ringing','active'].includes(c.status))extraButton(list,'Rozłącz / odrzuć',()=>swdPhoneAction('phoneEnd',c));chat.textContent=c?.logs.join('\n')||'Brak rozmowy.';chat.scrollTop=chat.scrollHeight;input.disabled=send.disabled=c?.status!=='active';};d.refresh();
 }
