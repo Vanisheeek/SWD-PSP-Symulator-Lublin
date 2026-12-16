@@ -57,7 +57,7 @@ async function engineCommand(q) {
     }
     case "main": case "radio": {
       if(q.op==="radio")checkCommand(ev);
-      const text=clean(q.text),call=paMatch(text,q.pa);
+      const text=q.text==='__SWD_ACK__'?quickRadioAck():clean(q.text),call=paMatch(text,q.pa);
       if(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?1 10(?: |$)/.test(normalizeRadioText(text)))return null;
       if(call)return await paExchange(q,text,call);
       const response=await dispatchConversation(q,text,ev);
@@ -228,10 +228,11 @@ function paMatch(text,context){
   const n=normalizeRadioText(text);
   const m=n.match(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?([2-6]) ?10(?: dla (?:lublin )?(?:998|98))?(?: |$)/);
   if(m)return {number:+m[1],rest:n.slice(m[0].length)};
-  if(context && /^[2-6]$/.test(String(context.number)) && Number.isFinite(context.until)&&context.until>=Date.now()&&context.until<=Date.now()+125000 && /^(?:prosze |to |no )?(?:wyje|wyjazd|jedz|wyslij|dysponuj|zadyspon|alarmuj|pierwsz|drugim|drabin|podnosnik|karta|zdarzenie|id |srednim|ciezkim)/.test(n))
+  if(context && /^[2-6]$/.test(String(context.number)) && Number.isFinite(context.until)&&context.until>=Date.now()&&context.until<=Date.now()+125000 && /^(?:prosze |to |no )?(?:(?:30)?[1-6] (?:l )?\d{2}\b|wyje|wyjazd|jedz|wyslij|dysponuj|zadyspon|alarmuj|pierwsz|drugim|drabin|podnosnik|karta|zdarzenie|id |srednim|ciezkim)/.test(n))
     return {number:Number(context.number),rest:n};
 }
 function paEvent(n,q){
+  n=n.replace(/\b(?:30)?[1-6] (?:l )?\d{2}\b/g,' ').replace(/\s+/g,' ').trim();
   const eligible=events.filter(e=>e.status==='ACTIVE'&&!e.regionalTrip&&!e.plannedOuting&&e.type!=='PZR');
   const id=n.match(/\b(?:karta|karty|karcie|zdarzenie|zdarzenia|id)(?: nr| numer)? (\d+)\b/);
   const norm=s=>normalizeRadioText(s).replace(/^(?:ul|ulica|al|aleja) /,'');
@@ -239,13 +240,17 @@ function paEvent(n,q){
   let candidates=eligible;
   if(id)candidates=candidates.filter(e=>e.id===Number(id[1]));
   else{
-    const street=candidates.filter(e=>norm(e.street)&&words.includes(' '+norm(e.street)+' ')&&
+    const street=candidates.filter(e=>norm(e.street)&&(words.includes(' '+norm(e.street)+' ')||
+      (/^[a-z].+ [0-9]+[a-z]?$/.test(norm(e.street))&&words.includes(' '+norm(e.street).split(' ').slice(-2).join(' ')+' ')))&&
       (!/^\d+[a-z]?$/.test(norm(e.street))||words.includes(' '+norm(getTownBaseName(e.city))+' ')));
     const city=candidates.filter(e=>words.includes(' '+norm(getTownBaseName(e.city))+' '));
     if(street.length)candidates=street;
     if(city.length)candidates=candidates.filter(x=>city.includes(x));
     if(!street.length&&(/\b(ul|ulica|aleja|al)\b/.test(n)||/\b\d+[a-z]?\b/.test(n)))return null;
-    if(!street.length&&!city.length&&q.id!=null)candidates=candidates.filter(x=>x.id===q.id);
+    if(!street.length&&!city.length){
+      if(/\b(?:na|do|adres) [a-z]/.test(n)&&!/(?:do zdarzenia|do karty|na karte|na zdarzenie|na miejsce)/.test(n))return null;
+      if(q.id!=null)candidates=candidates.filter(x=>x.id===q.id);
+    }
   }
   if(q.op==='radio')candidates=candidates.filter(x=>x.id===q.id);
   return candidates.length===1?candidates[0]:null;
@@ -260,7 +265,7 @@ function paVehicles(unit,n){
   add(/\bciezk/,list.find(v=>/^GCBA/i.test(v.name)));
   add(/\b(?:drabin|podnosnik|sd\b|sh\b)/,list.find(v=>/^S(?:D|H)/i.test(v.name)));
   add(/\b(?:technik|techniczn|scrt\b)/,list.find(v=>/^SCRt/i.test(v.name)));
-  for(const match of n.matchAll(/\b30([1-6]) (?:l )?(\d\d)\b/g))result.push(list.find(v=>v.id==='30'+match[1]+'[L]'+match[2]));
+  for(const match of n.matchAll(/\b(?:30)?([1-6]) (?:l )?(\d\d)\b/g))result.push(list.find(v=>v.id==='30'+match[1]+'[L]'+match[2]));
   return [...new Set(result)];
 }
 async function attachPSP(ev,unit,vehicles,groupKind){
@@ -269,6 +274,7 @@ async function attachPSP(ev,unit,vehicles,groupKind){
   checkCommand(ev.status==='ACTIVE'&&vehicles.every(paAvailable),'Zmieniła się dostępność zastępów lub stan karty.');
   const sec=Math.max(5,Math.round(route.sec)),coords=route.coordinates||[];
   for(const v of vehicles){
+    ev.vehicles=ev.vehicles.filter(old=>old.id!==v.id||old.phase!=='DONE');
     ev.vehicles.push({...v,unitName:unit.name,phase:'PREP',prepTime:generateDeparturePrepSeconds(unit.name),
       baseRouteSeconds:sec,travelTime:sec,returnTime:sec,returnRouteSeconds:sec,travelGeometry:coords,
       returnGeometry:[...coords].reverse(),specialistKind:groupKind||null});
@@ -444,14 +450,14 @@ async function changeAssignment(source,v,n){
    if(v.delayPlan?.rail&&v.delayPlan.sent&&!v.delayPlan.cleared)return v.delayPlan.point;
    const f=Math.max(0,Math.min(1,1-v.travelTime/Math.max(1,v.baseRouteSeconds)));
    const path=v.travelGeometry;
-   return path?.length?path[Math.floor(f*(path.length-1))]:[home.lat+f*(source.lat-home.lat),home.lng+f*(source.lng-home.lng)];
+   return path?.length?path[Math.floor(f*(path.length-1))]:[NaN,NaN];
  };
  const start=position();
  if(!start.every(Number.isFinite))return 'Nie ustalono pozycji pojazdu.';
  const [out,back]=await Promise.all([getRoadRouting(...start,dest.lat,dest.lng,true),getRoadRouting(dest.lat,dest.lng,home.lat,home.lng,true)]);
  if(!valid())return 'Przydział lub status uległ zmianie. Sprawdź kartę.';
  const seconds=Math.max(5,Math.round(out.durationSec)),ret=Math.max(5,Math.round(back.durationSec));
- const moved={...v,travelGeometry:[position(),...(out.coordinates||[]).slice(1)],travelTime:seconds,baseRouteSeconds:seconds,
+ const moved={...v,travelGeometry:out.coordinates||[],travelTime:seconds,baseRouteSeconds:seconds,
     returnTime:ret,returnRouteSeconds:ret,returnGeometry:back.coordinates||[],reassignedFromRoute:true,eremizaInformed:true};
  for(const k of ['delayPlan','railStops','alarmQuestionAt','detourExtra'])delete moved[k];
  if(ospDispatchQuestions.get(v.unitName)?.v===v)ospDispatchQuestions.delete(v.unitName);
