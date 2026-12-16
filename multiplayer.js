@@ -20,7 +20,7 @@ function swdState() {
     currentWeather,
     selectedSeasonOverride,
     activeWeatherEpisode,
-    cprSourceQueue,
+    regional,cprSourceQueue,
   };
 }
 function swdRestore(snapshot) {
@@ -44,8 +44,9 @@ function swdRestore(snapshot) {
     currentWeather,
     selectedSeasonOverride,
     activeWeatherEpisode,
-    cprSourceQueue,
+    regional,cprSourceQueue,
   } = data);
+  if(window.swdEngine){normalizeOspCrews();if(regional.notice)delete regional.notice.busy;}
 }
 function pzrAssignments(list) {
   return JSON.stringify(list.filter(e=>e.type==='PZR'&&e.status==='ACTIVE')
@@ -57,6 +58,7 @@ function swdFrame(json) {
     get = (id) => document.getElementById(id);
   const changed = (k) => old[k] !== data[k];
   swdRestore(data);
+  if(changed("regional"))renderRegionalNotice();
   if (
     changed("unitsPSP") ||
     changed("unitsOSP") ||
@@ -70,6 +72,7 @@ function swdFrame(json) {
   if(changed("events")){
   const prev=new Map(old.events.map(ev=>[ev.id,ev]));
   for (const ev of events) {
+    refreshGroupButton(ev);
     const before = prev.get(ev.id);
     if (before && (ev.radioLogs?.length || 0) > (before.radioLogs?.length || 0))
       showIncomingEventRadio(ev.id);
@@ -108,6 +111,10 @@ function swdFrame(json) {
           x.value = pending[x.dataset.field];
           if (x.dataset.field === active.dataset.field) x.focus();
         }
+  }
+  if(changed("events") && get("modal-osp-alarm")?.style.display==="flex" && ospAlarmMode==="eremiza"){
+    const e=ospAlarmEvent(),f=get("osp-alarm-details");
+    if(e && !f.contains(document.activeElement) && JSON.stringify(old.events.find(x=>x.id===e.id)?.eremizaForm)!==JSON.stringify(e.eremizaForm))renderOspAlarm();
   }
   if (old.currentCPRData?.id !== currentCPRData?.id) {
     const modal = get("cpr-modal");
@@ -162,7 +169,10 @@ function swdSound(src) {
     audio.play().catch(() => {});
   }
 }
+const contacts=new Map();
 function swdReset() {
+  contacts.clear();
+  document.querySelectorAll("#local-order,#regional-order").forEach(d=>d.remove());
   stopCprFormatkaAlarm();
   for (const k in openRadioWindows) closeRadioWindow(k);
   document
@@ -223,8 +233,17 @@ if (!window.swdEngine) {
         ) || "Inne",
     });
   };
-  sendMainRadioDispatchMsg = (text) => send({ op: "main", text });
-  sendRadioReplyDynamic = (id, text) => send({ op: "radio", id, text });
+  let chain=Promise.resolve();
+  function transmit(op,id,text){
+    const channel=op==="main"?op:id;
+    chain=chain.then(async()=>{
+      const pa=await swdRequest({op,id,text,pa:contacts.get(channel)});
+      if(pa)contacts.set(channel,pa);else contacts.delete(channel);
+    }).catch(err=>alert(err.message));
+    return chain;
+  }
+  sendMainRadioDispatchMsg=text=>transmit("main",selectedEvIdForRadio,text);
+  sendRadioReplyDynamic=(id,text)=>transmit("radio",id,text);
   setVehicleStatusManual = (id, status) => send({ op: "status", id, status });
   addCustomUnit = (type) => {
     const fields = ["Nazwa jednostki", "Miejscowość", "Adres strażnicy"].map(
@@ -256,7 +275,7 @@ if (!window.swdEngine) {
       type: document.querySelector('[name="ev-type"]:checked')?.value,
       vehicles: selectedVehicles.map((v) => [v.id, v.unitName]),
     };
-    for (const k of ["city", "street", "time", "desc", "jrg", "subtype", ...locationFields])
+    for (const k of ["city", "street", "time", "desc", "jrg", "subtype","lead","area", ...locationFields])
       q[k] = document.getElementById("inp-ev-" + k)?.value || "";
     try {
       await swdRequest(q);
