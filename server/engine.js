@@ -16,7 +16,7 @@ module.exports = async function engine(saved, sound) {
     runScripts: "outside-only",
     url: "https://simulation.invalid/",
     pretendToBeVisual: true,
-    storageQuota: 30000000,
+    storageQuota: 10000000,
   });
   const w = dom.window;
   Object.defineProperty(w.HTMLElement.prototype, "innerText", {
@@ -45,7 +45,7 @@ module.exports = async function engine(saved, sound) {
   w.fetch = (url, options = {}) => {
     if (process.env.SWD_OFFLINE === "1")
       return Promise.reject(Error("offline"));
-    const limit = AbortSignal.timeout(/overpass|private\.coffee/.test(url) ? 40000 : 8000);
+    const limit = AbortSignal.timeout(6000);
     return fetch(url, {
       ...options,
       signal: options.signal ? AbortSignal.any([options.signal, limit]) : limit,

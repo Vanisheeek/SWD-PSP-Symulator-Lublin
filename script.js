@@ -2342,112 +2342,78 @@ async function terrainLocation(city,kind){
     return pool?.[Math.floor(Math.random()*pool.length)]||null;
 }
 
-const confirmedHouses=new Map();
-const recentGeneratedLocations = new Map();
-function chooseFreshLocation(city, points) {
-    if (!points?.length) return null;
-    const recent = recentGeneratedLocations.get(city) || [];
-    const key = p => `${p.street}|${p.lat.toFixed(5)}|${p.lng.toFixed(5)}`;
-    const fresh = points.filter(p => !recent.includes(key(p)));
-    const pool = fresh.length ? fresh : points;
-    const chosen = pool[Math.floor(Math.random()*pool.length)];
-    recentGeneratedLocations.set(city, [...recent, key(chosen)].slice(-200));
-    return chosen;
+// Offline PRG address index, shared by browser and multiplayer engine.
+const prgRecent = new Map();
+function prgAddress(row){return [row[0],row[1]].filter(Boolean).join(' ');}
+function prgAddressNorm(value){return String(value||'').toLocaleLowerCase('pl-PL').normalize('NFC').trim().replace(/^(ul\.|ulica)\s+/i,'').replace(/\s+/g,' ');}
+function prgExact(city,address){
+    const key=resolveTownKey(city)||city;
+    const rows=PRG_ADDRESS_DATA[key]||[];
+    const target=prgAddressNorm(address);
+    const row=rows.find(r=>prgAddressNorm(prgAddress(r))===target);
+    return row?{lat:row[2],lng:row[3],approximate:false}:null;
 }
-// One complete pool per locality, not a capped query for a random street.
-async function fetchAddressMap(query){
-    for(const host of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter']){
-        try{
-            const controller=new AbortController();
-            const timer=setTimeout(()=>controller.abort(),6000);
-            try{
-                const response=await fetch(host+'?data='+encodeURIComponent(query),{signal:controller.signal});
-                if(!response.ok)continue;
-                const data=await response.json();
-                if(!data.remark&&Array.isArray(data.elements))return data.elements;
-            }finally{clearTimeout(timer)}
-        }catch(e){console.warn('Mapa adresowa:',host,String(e))}
-    }
-    return null;
-}
-function addressPoolFromObjects(city,objects){
-    const town=normalizeRadioText(getTownBaseName(city)), points=[], seen=new Set();
-    for(const obj of objects||[]){
-        const t=obj.tags||{}, {lat,lon:lng}=obj.center||obj;
-        const num=String(t['addr:housenumber']||'').trim();
-        const place=t['addr:city']||t['addr:place'];
-        if(!/^\d+[a-z]?(?:[/-]\d+[a-z]?)?$/i.test(num)||!Number.isFinite(lat)||!Number.isFinite(lng))continue;
-        if(place&&normalizeRadioText(place)!==town)continue;
-        if(!place)continue;
-        if(!validTownPoint(city,lat,lng,place||getTownBaseName(city),null))continue;
-        const roadName=String(t['addr:street']||'').trim();
-        if(['lublin','belzyce','bychawa'].includes(town)&&!roadName)continue;
-        const street=(roadName?roadName+' ':'')+num,key=normalizeRadioText(street);
-        if(seen.has(key))continue;seen.add(key);
-        points.push({lat,lng,street,roadName});
-    }
-    return points;
-}
-async function mappedLocation(city,street,road,wanted,near,randomize=false){
-    const center=gpsCoords[city];if(!center)return null;
-    const town=getTownBaseName(city), urban=['Lublin','Bełżyce','Bychawa'].includes(town);
-    const tile=town==='Lublin'&&randomize&&!road?Math.floor(Math.random()*9):-1;
-    const key=JSON.stringify(['v4',city,road,tile]);
-    const pool=await cachedLookup(mapPools,key,async()=>{
-        const radius=town==='Lublin'?18000:urban?6000:5000;
-        const around='(around:'+radius+','+center.join(',')+')';
-        const scope='';
-        const area='';
-        const filter=urban?'["addr:street"]':'';
-        const tileBox=tile<0?'':`(${51.12+Math.floor(tile/3)*.075},${22.38+(tile%3)*.13},${51.12+(Math.floor(tile/3)+1)*.075},${22.38+(tile%3+1)*.13})`;
-        const query='[out:json][timeout:30];'+scope+(road?'way'+area+around+'["highway"~"^(primary|secondary|tertiary|residential|unclassified|living_street)$"];out geom;':
-            (town==='Lublin'?'nwr'+area+(tileBox||around)+'["addr:housenumber"]'+filter+';':'('+['city','place'].map(k=>'nwr'+area+around+'["addr:housenumber"]["addr:'+k+'"='+JSON.stringify(town)+'];').join('')+');')+'out center;');
-        const objects=await fetchAddressMap(query);if(!objects)return null;
-        if(!road){const pts=addressPoolFromObjects(city,objects);return pts.length?pts:null;}
-        const pts=[];
-        for(const obj of objects){const t=obj.tags||{},roadName=t.name||(t.ref?'Droga nr '+t.ref:'Droga publiczna');
-            for(const {lat,lon:lng} of obj.geometry||[]){
-                if(!validTownPoint(city,lat,lng,town,null))continue;
-                if(town!=='Lublin' && Object.keys(gpsCoords).some(k=>k!==city && haversineKm(...gpsCoords[k],lat,lng)<haversineKm(...center,lat,lng)))continue;
-                pts.push({lat,lng,roadName,ref:t.ref||'',street:roadName+' ('+lat.toFixed(5)+', '+lng.toFixed(5)+')'});
-            }
-        }return pts.length?pts:null;
-    },86400000,400);
-    if(!pool)return null;
-    if(randomize){const preferred=street?pool.filter(p=>streetNorm(p.roadName)===streetNorm(street)):[];return chooseFreshLocation(city,preferred.length>1?preferred:pool);}
-    return pool.find(x=>normalizeRadioText(x.street)===normalizeRadioText(wanted))||null;
-}
-// Offline reserve: only existing locked station address/coordinate pairs from profiles.
-// These are public facilities, never fabricated residential addresses.
-function reserveLocation(city){
-    const urban=getTownBaseName(city)==='Lublin';
-    const points=[];
-    for(const u of Object.values(unitExactLocations)){
-        if(!u.locked)continue;
-        const key=resolveTownKey(u.town);
-        if(!key||(getTownBaseName(key)==='Lublin')!==urban)continue;
-        let street=String(u.address||'').split(',')[0].trim();
-        const town=getTownBaseName(key);
-        if(street.startsWith(town+' '))street=street.slice(town.length+1);
-        if(!/\d+[a-z]?(?:[/-]\d+[a-z]?)?$/i.test(street)||!validTownPoint(key,u.lat,u.lng,town,null))continue;
-        points.push({city:key,street,roadName:street.replace(/\s*\d+[a-z]?(?:[/-]\d+[a-z]?)?$/i,'').trim(),lat:u.lat,lng:u.lng,reserve:true});
-    }
-    const local=points.filter(p=>p.city===city);
-    const point=chooseFreshLocation('reserve:'+urban,local.length?local:points);
-    return point?{city:point.city,street:point.roadName,house:point}:null;
-}
-let addressServiceRetry=0;
 async function verifiedLocation(city,street,road,wanted){
-    if(Date.now()>=addressServiceRetry){
+    const rows=PRG_ADDRESS_DATA[city]||[];
+    if(!rows.length)return null;
+    const preferred=street?rows.filter(r=>streetNorm(r[0])===streetNorm(street)):[];
+    const recent=prgRecent.get(city)||[];
+    let pool=preferred.filter(r=>!recent.includes(r));
+    if(!pool.length)pool=rows.filter(r=>!recent.includes(r));
+    if(!pool.length)pool=rows;
+    const row=pool[Math.floor(Math.random()*pool.length)];
+    prgRecent.set(city,[...recent,row].slice(-Math.min(200,Math.max(1,rows.length-1))));
+    return {city,street:row[0],house:{street:prgAddress(row),lat:row[2],lng:row[3],approximate:false}};
+}
+async function mappedLocation(city,street,road,wanted,near){
+    const center=gpsCoords[city];
+    if(!center)return null;
+    const name=street.replace(/^(ul\.|ulica)\s*/i,'').trim();
+    const town=getTownBaseName(city);
+    const key=JSON.stringify([city,name,road]);
+    const pool=await cachedLookup(mapPools,key,async()=>{
+        const radius=town==='Lublin'?14000:name?3500:road?550:3000;
+        const around='(around:'+radius+','+center.join(',')+')';
+        const filter=name?'["name"='+JSON.stringify(name)+']':'';
+        const query=road?'way'+around+'["highway"~"^(primary|secondary|tertiary|residential|unclassified|living_street)$"]'+filter+';out geom 80;':
+            (name?'nwr'+around+'["addr:housenumber"]["addr:street"='+JSON.stringify(name)+'];':
+            '('+['city','place'].map(k=>'nwr'+around+'["addr:housenumber"]["addr:'+k+'"='+JSON.stringify(town)+'];').join('')+');')+'out center 300;';
         try{
-            const point=await mappedLocation(city,street,road,null,null,true);
-            if(point)return {city,street:point.roadName,house:point};
-        }catch(e){console.warn('Pula adresowa:',e);}
-        addressServiceRetry=Date.now()+60000;
+            const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent('[out:json][timeout:4];'+query));
+            if(!res.ok)return null;
+            const points=[];
+            for(const obj of (await res.json()).elements||[]){
+                const t=obj.tags||{};
+                if(road){
+                    if(name&&streetNorm(t.name)!==streetNorm(name))continue;
+                    const ref=/^[A-Z0-9 -]{1,14}$/.test(t.ref||'')?t.ref:'';
+                    for(const {lat,lon:lng} of obj.geometry||[]){
+                        if(!validTownPoint(city,lat,lng,name?town:null,null))continue;
+                        points.push({lat,lng,street:street||(ref?'Droga nr '+ref:'Droga publiczna'),ref});
+                    }
+                }else{
+                    const {lat,lon:lng}=obj.center||obj,num=t['addr:housenumber'],place=t['addr:city']||t['addr:place'];
+                    if(!place||!validTownPoint(city,lat,lng,place,null)||!/^\d+[a-z]?$/i.test(num))continue;
+                    if(streetNorm(t['addr:street'])!==streetNorm(street))continue;
+                    points.push({lat,lng,street:(street?street+' ':'')+num});
+                }
+            }
+            return points.length?points:null;
+        }catch{return null}
+    },3600000,64);
+    if(road&&pool&&near){
+        let best=null,limit=0.035;
+        for(const node of pool){
+            const distance=haversineKm(near.lat,near.lng,node.lat,node.lng);
+            if(distance<limit){best=node;limit=distance}
+        }
+        return best;
     }
-    return reserveLocation(city);
+    return pool?.find(x=>x.street===wanted)||pool?.[Math.floor(Math.random()*pool.length)]||null;
 }
 function resolveExactCoordinates(streetAddress,townName){
+    const local=prgExact(townName,streetAddress);
+    if(local)return Promise.resolve(local);
     const key=JSON.stringify([currentCountyId,townName,String(streetAddress||'').trim()]);
     return cachedLookup(addressCache,key,()=>loadExactCoordinates(streetAddress,townName),900000,256);
 }
@@ -2466,19 +2432,19 @@ async function loadExactCoordinates(streetAddress, townName) {
         : `${baseTown}, ${administrativeLabel}`;
     let cleanedStreet = (streetAddress || "")
         .replace(/^(Przystanek Autobusowy|Kamienica|Blok mieszkalny|Hala Magazynowa|Tartak \/ Skład Drzewny)[,\s-]*/i, '')
-        .trim();
+        .split('/')[0].trim();
 
     const fullQuery = cleanedStreet
         ? `${cleanedStreet}, ${geocodeTown}, Polska`
         : `${geocodeTown}, Polska`;
 
-    const parts=cleanedStreet.match(/^(?:(.*?)\s+)?(\d+[a-z]?(?:[/-]\d+[a-z]?)?)$/i);
+    const parts=cleanedStreet.match(/^(?:(.*?)\s+)?(\d+[a-z]?)$/i);
     function addressMatches(num,street){
         if(!parts)return false;
         if(normalizeRadioText(num)!==normalizeRadioText(parts[2]))return false;
         return parts[1]?streetNorm(street)===streetNorm(parts[1]):!street||streetNorm(street)===streetNorm(baseTown);
     }
-    if(parts&&cleanedStreet===streetAddress&&mapPools.has(JSON.stringify(['v4',townKey,false,-1]))){
+    if(parts&&cleanedStreet===streetAddress){
         const found=await mappedLocation(townKey,parts[1]||'',false,cleanedStreet);
         if(found&&normalizeRadioText(found.street)===normalizeRadioText(cleanedStreet))return {lat:found.lat,lng:found.lng};
     }
@@ -2499,7 +2465,8 @@ async function loadExactCoordinates(streetAddress, townName) {
                     if (lng >= west && lng <= east && lat >= south && lat <= north &&
                         validTownPoint(townKey,lat,lng,meta.City,null)) {
                         if(meta.City&&['PointAddress','Subaddress'].includes(meta.Addr_type)&&addressMatches(meta.AddNum,meta.StName)){
-                            return {lat,lng};
+                            const x=Number(meta.DisplayX),y=Number(meta.DisplayY);
+                            return validTownPoint(townKey,y,x,meta.City,null)&&haversineKm(lat,lng,y,x)<0.12?{lat:y,lng:x}:{lat,lng};
                         }
                         if(!parts||!parts[1]||streetNorm(meta.StName)===streetNorm(parts[1]))nearby={lat,lng,approximate:true};
                     }
@@ -2534,7 +2501,9 @@ async function loadExactCoordinates(streetAddress, townName) {
         }
     } catch (e) {}
 
-    return null;
+    if(nearby)return nearby;
+    const center=gpsCoords[townKey];
+    return center?{lat:center[0],lng:center[1],approximate:true}:null;
 }
 
 let stationsGeocoded = false;
@@ -2586,7 +2555,11 @@ async function geocodeEventAddress(ev) {
     const rawStreet = (ev.street || "").trim(),originalTown=ev.city;
     const coords = await resolveExactCoordinates(rawStreet, ev.city);
     if(ev.city!==originalTown||(ev.street||'').trim()!==rawStreet||ev.highway)return;
-    if (coords && !coords.approximate) { ev.approximate=false; ev.lat=coords.lat; ev.lng=coords.lng; }
+    if (coords) { ev.approximate=!!coords.approximate; ev.lat = coords.lat; ev.lng = coords.lng; }
+    else if (!ev.lat || !ev.lng) {
+        const fallback = gpsCoords[ev.city] || COUNTY_PROFILES[currentCountyId].mapCenter;
+        ev.lat = fallback[0]; ev.lng = fallback[1];
+    }
     updateMapMarkers();
     saveSimulationState();
 }
@@ -3867,7 +3840,7 @@ async function loadLubelskiExpresswaySegments() {
                     const points = way.geometry.map(point => [Number(point.lon), Number(point.lat)]);
                     for (let i = 1; i < points.length; i++) {
                         const length = getSegmentLengthMeters(points[i - 1], points[i]);
-                        if (length > 2 && length < 2000) segments.push({ a: points[i - 1], b: points[i], road, length, direction: String(way.tags?.destination||'').split(';')[0] });
+                        if (length > 2 && length < 2000) segments.push({ a: points[i - 1], b: points[i], road, length });
                     }
                 }
                 if (segments.length) return segments;
@@ -3879,7 +3852,6 @@ async function loadLubelskiExpresswaySegments() {
         return [];
     })();
     expresswayRoadGeometryCache.set(cacheKey, geometryPromise);
-    geometryPromise.then(result=>{if(!result.length)expresswayRoadGeometryCache.delete(cacheKey);});
     return geometryPromise;
 }
 
@@ -3915,7 +3887,7 @@ async function pickRandomExpresswayLocationInCounty() {
         road: chosen.road,
         town,
         area: `odcinek ${chosen.road} w rejonie ${town}`,
-        direction: chosen.direction || '',
+        direction: '',
         lat,
         lng
     };
@@ -3951,7 +3923,7 @@ async function createIncomingCPR() {
     // --- 1. POBRANIE MIEJSCOWOŚCI WYŁĄCZNIE DLA AKTUALNEGO POWIATU ---
     const currentProfile = COUNTY_PROFILES[currentCountyId] || {};
     const validTowns = (typeof townsList !== 'undefined' && Array.isArray(townsList))
-        ? townsList.filter(t => locationsDatabase[t])
+        ? townsList.filter(t => locationsDatabase[t] && PRG_ADDRESS_DATA[t]?.length)
         : [];
 
     // Rozkład zgłoszeń CPR: Lublin 50%, Bełżyce 15%, Bychawa 15%,
@@ -4034,7 +4006,7 @@ async function createIncomingCPR() {
             baseStreet = rawS.trim();
         }
     }
-    const houseNum = Math.floor(Math.random() * 30) + 1;
+    const houseNum = 1; // placeholder only; final address always comes from PRG
     let verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
     // --- 3. WYBÓR REJONU JRG DLA MIEJSCOWOŚCI ---
@@ -4251,13 +4223,8 @@ async function createIncomingCPR() {
             logToMainRadio('CPR','Nie udało się potwierdzić adresu. Zgłoszenie pominięto.','#ffbf57',false,true);
             return;
         }
-        randomTown=result.city;
         baseStreet=result.street;
         mapped=result.house;
-        if(mapped.reserve){
-            chosenTemplate={desc:'Osoba zasłabła na terenie ogólnodostępnym pod wskazanym adresem. Zgłaszający prosi o pomoc medyczną.',type:'MZ',subtype:'MZ - Medyczne',site:'Teren ogólnodostępny'};
-            incidentClassification={type:'MZ',subtype:'MZ - Medyczne'};
-        }
     }
     if(mapped){
         verifiedStreetAddress=mapped.street;
@@ -4269,7 +4236,7 @@ async function createIncomingCPR() {
     const streetForm=roadName.replace(/^(?:ul[.] )?Alej[ae] /i,'al. ').replace(/(sk|ck|zk)a$/i,'$1iej').replace(/(ow|n)a$/i,'$1ej');
     const generatedDesc = expandScenario(chosenTemplate,streetForm);
     const expresswayStreet = expresswayLocation
-        ? `${expresswayLocation.road}, ${expresswayLocation.area}${expresswayLocation.direction?', kierunek '+expresswayLocation.direction:''}`
+        ? `${expresswayLocation.road}, ${expresswayLocation.area}, kierunek ${expresswayLocation.direction}`
         : verifiedStreetAddress;
 
     const finalCaller = Math.random()<0.05 ? (Math.random()<0.5 ? "Dyżurny Policji" : "Dyspozytor medyczny") : generateRandomPolishCaller();
@@ -6375,14 +6342,8 @@ function validTownPoint(key,lat,lng,name,municipality){
     if(!center||!Number.isFinite(lat)||!Number.isFinite(lng))return false;
     const town=normalizeRadioText(getTownBaseName(key));
     const distance=haversineKm(center[0],center[1],lat,lng);
-    const bounds=COUNTY_PROFILES[currentCountyId].bbox.split(',').map(Number);
-    if(lng<bounds[0]||lat<bounds[1]||lng>bounds[2]||lat>bounds[3])return false;
-    if(distance>(town==='lublin'?18:5))return false;
+    if(distance>(town==='lublin'?14:3.5))return false;
     const region=normalizeRadioText((locationsDatabase[key]||'').split(',')[0]).replace(/^gm /,'');
-    if(!municipality && name && /\(gm\. /i.test(key)) {
-        const competitors=Object.keys(gpsCoords).filter(k=>k!==key&&normalizeRadioText(getTownBaseName(k))===town);
-        if(competitors.some(k=>haversineKm(...gpsCoords[k],lat,lng)<=distance))return false;
-    }
     if(municipality && town!=='lublin' && normalizeRadioText(municipality).replace(/^(gmina|gm) /,'')!==region)return false;
     if(name && normalizeRadioText(name)!==town)return false;
     return Boolean(name)||distance<0.7;
