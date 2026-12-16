@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.9.5 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.9.6 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
