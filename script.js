@@ -150,6 +150,23 @@ function getSafePlace(ev) {
     return /^\d+[a-z]?(?:\/\d+)?$/i.test(ev.street.trim()) ? `${ev.city} ${ev.street.trim()}` : `${ev.city}, ${ev.street}`;
 }
 
+// Formatowanie wyłącznie kolumny lokalizacji; dane adresowe i GPS bez zmian.
+function formatEventListPlace(ev) {
+    const city = String(ev?.city || '').trim();
+    const address = String(ev?.street || '').trim();
+    if (!address || address.includes('undefined')) return city;
+    if (/^\d/i.test(address)) return `${city} ${address}`;
+    if (ev.highway || /^(?:[SAD]\d+|DK\s*\d+|DW\s*\d+|droga|las|pole|teren|łąka|nieużytek|kompleks leśny)\b/i.test(address)) return `${city}, ${address}`;
+    const key = resolveTownKey(city) || city;
+    const rows = typeof PRG_ADDRESS_DATA !== 'undefined' ? PRG_ADDRESS_DATA[key] || [] : [];
+    const normalized = prgAddressNorm(address);
+    const row = rows.find(r => prgAddressNorm(prgAddress(r)) === normalized);
+    if (row && !row[0]) return `${city} ${address}`;
+    if (!row && !/\d/.test(address)) return `${city}, ${address}`;
+    const prefix = /^(?:ul\.|ulica\b|al\.|alej[ae]\b|pl\.|plac\b|os\.|osiedle\b|rondo\b|skwer\b|bulwar\b)/i.test(address) ? '' : 'ul. ';
+    return `${city}, ${prefix}${address}`;
+}
+
 // --- ZOPTYMALIZOWANY DEKOMPRESOR PROFILI POWIATÓW ---
 function unpackProfile(raw) {
     const locationsDatabase = {}, gpsCoords = {}, realStreetsByTown = {}, unitExactLocations = {};
@@ -3926,9 +3943,7 @@ async function createIncomingCPR() {
         ? townsList.filter(t => locationsDatabase[t] && PRG_ADDRESS_DATA[t]?.length)
         : [];
 
-    // Rozkład zgłoszeń CPR: Lublin 50%, Bełżyce 15%, Bychawa 15%,
-    // pozostałe miejscowości powiatu 20%. Każda pula losuje równomiernie
-    // spośród swoich miejscowości, a brakująca pula nie blokuje generatora.
+    // Rozkład CPR: Lublin 70%, cały powiat lubelski 30%.
     const normalizeTownName = name => String(name || '')
         .normalize('NFD')
         .replace(/[łŁ]/g, 'l')
@@ -3948,14 +3963,10 @@ async function createIncomingCPR() {
         normalizeTownName(t) === 'bychawa' && normalizeTownName(getTownBaseName(t)) === 'bychawa'
     );
     const bychawaTowns = bychawaCityKey ? [bychawaCityKey] : [];
-    const priorityTowns = [...lublinCityTowns, ...belzyceTowns, ...bychawaTowns];
-    const remainingTowns = validTowns.filter(t => !priorityTowns.includes(t));
-
+    const countyTowns = validTowns.filter(t => !lublinCityTowns.includes(t));
     const weightedTownPools = [
         { towns: lublinCityTowns, weight: 70 },
-        { towns: belzyceTowns, weight: 9 },
-        { towns: bychawaTowns, weight: 9 },
-        { towns: remainingTowns, weight: 12 }
+        { towns: countyTowns, weight: 30 }
     ].filter(pool => pool.towns.length > 0);
 
     let randomTown;
@@ -5272,7 +5283,7 @@ function renderEvents() {
             timeDisplay = `Działania: ${typeof formatMMSS === 'function' ? formatMMSS(ev.remainingSeconds) : ev.remainingSeconds + 's'}`;
         }
 
-        const fullPlace = typeof getSafePlace === 'function' ? getSafePlace(ev) : (ev.city || 'Lublin');
+        const fullPlace = formatEventListPlace(ev);
 
         const rowData=JSON.stringify([ev.time,ev.jrg,fullPlace,ev.vehicles.length,ev.type,ev.desc,ev.falseAlarmDetected]);
         if(tr._swdRow===rowData){
