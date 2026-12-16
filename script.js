@@ -1329,13 +1329,19 @@ function weatherWarningText(kind, degree, durationMinutes) {
         }
     };
     const type = descriptions[kind] ? kind : 'burza';
-    return `[SYMULACJA IMGW] OSTRZEŻENIE METEOROLOGICZNE NR ${String(Math.floor(Math.random()*90)+10).padStart(3,'0')}\nZjawisko: ${type === 'wiatr' ? 'SILNY WIATR' : type === 'deszcz' ? 'INTENSYWNE OPADY DESZCZU' : 'BURZE'}\nStopień: ${degree}\nObszar: Lublin i powiat lubelski\nWażność: od ${getSimulationTimeOnly()} do ${formatGameTime(simClockSeconds + (durationMinutes+10)*60)}\nPrawdopodobieństwo: ${degree===1?80:90}%\nTreść: ${descriptions[type][degree]}\nKomunikat wygenerowany na potrzeby symulatora.`;
+    return `OSTRZEŻENIE METEOROLOGICZNE NR ${String(Math.floor(Math.random()*90)+10).padStart(3,'0')}\nZjawisko: ${type === 'wiatr' ? 'SILNY WIATR' : type === 'deszcz' ? 'INTENSYWNE OPADY DESZCZU' : 'BURZE'}\nStopień: ${degree}\nObszar: Lublin i powiat lubelski\nPoczątek: ${formatGameTime(simClockSeconds+600)}\nPrawdopodobieństwo: ${degree===1?80:90}%\nTreść: ${descriptions[type][degree]}`;
 }
-function weatherDraw(season,windowOpen,roll){
+function stormParameters(roll=Math.random(),lengthRoll=Math.random()){
+    const degree=roll<.50?1:roll<.80?2:3;
+    const min=degree*30;
+    return {degree,durationMinutes:min+Math.floor(lengthRoll*(min+1))};
+}
+function weatherDraw(season,windowOpen,roll,hour=getSimulationClockParts().hour){
     if(season==='Lato'){
-        if(roll<0.15)return 'burza';
+        const chance=hour < 7 ? 0.25 : hour < 12 ? 0.10 : hour < 16 ? 0.20 : hour < 22 ? 0.35 : 0.30;
+        if(roll<chance)return 'burza';
         if(!windowOpen)return null;
-        return roll<0.23?'wiatr':roll<0.31?'deszcz':null;
+        return roll<chance+.08?'wiatr':roll<chance+.16?'deszcz':null;
     }
     if(season==='Wiosna'&&windowOpen&&roll<0.16)return ['burza','wiatr','deszcz'][Math.floor(roll*3/0.16)];
     return null;
@@ -1344,8 +1350,9 @@ function startWeatherEpisode() {
     if(activeWeatherEpisode)return false;
     const kind=weatherDraw(getSeasonNameForDate(getSimulationClockParts().date),getWeatherWarningWindowOpen(),Math.random());
     if(!kind)return false;
-    const degree = Math.random() < 0.68 ? 1 : Math.random() < 0.82 ? 2 : 3;
-    const durationMinutes = Math.floor(Math.random() * 90) + 30;
+    const {degree,durationMinutes}=kind==='burza'&&getSeasonNameForDate(getSimulationClockParts().date)==='Lato'
+        ?stormParameters()
+        :{degree:Math.random()<0.68?1:Math.random()<0.82?2:3,durationMinutes:Math.floor(Math.random()*90)+30};
     const icon = kind === 'wiatr' ? '💨' : kind === 'deszcz' ? '🌧️' : '⛈️';
     activeWeatherEpisode = { kind, degree, durationMinutes, endsAt: Date.now() + durationMinutes * 60000 };
     const alertText = weatherWarningText(kind, degree, durationMinutes);
@@ -1843,14 +1850,19 @@ function askOspDispatch(ev,v) {
     const q={ev,v,unit,stage:Math.random()<0.5?'call':'address',next:0,offer:null};
     ospDispatchQuestions.set(unit.name,q); repeatOspDispatch(q);
 }
+function ospCall(unit){
+    const number=['Lublin 998','Lublin 98','998','98'][Math.floor(Math.random()*4)];
+    const label=Math.random()<.5?ospRadioName(unit):ospGenitive(unit);
+    return number+' dla '+label;
+}
 function repeatOspDispatch(q) {
     if(!events.includes(q.ev)||q.ev.status!=='ACTIVE'||!q.ev.vehicles.includes(q.v)||q.v.phase!=='PREP') {ospDispatchQuestions.delete(q.unit.name);return;}
     q.next=Date.now()+35000+Math.random()*5000;
-    if(q.stage==='call') ospDispatchSay(q,`${currentCountyCallsign} dla ${ospGenitive(q.unit)}.`);
+    if(q.stage==='call') ospDispatchSay(q,`${ospCall(q.unit)}.`);
     else if(q.stage==='offer') ospDispatchSay(q,q.offer && ospExtraAvailable(q.offer)?`Mamy obsadę na dwa samochody, możemy wyjechać ${ospInstrument(q.v)} i ${ospInstrument(q.offer)}?`:'Czy wyjeżdżać tylko jednym samochodem?');
     else {
         const question = q.question ||= Math.random()<0.5?'Gdzie mamy się udać?':'Jaka dyspozycja?';
-        ospDispatchSay(q,q.contactEstablished ? question : `${currentCountyCallsign} dla ${ospGenitive(q.unit)}, ${question.charAt(0).toLowerCase()+question.slice(1)}`);
+        ospDispatchSay(q,q.contactEstablished ? question : `${ospCall(q.unit)}, ${question.charAt(0).toLowerCase()+question.slice(1)}`);
     }
 }
 async function handleOspDispatchReply(text, forcedUnit=null) {
@@ -1920,8 +1932,7 @@ function announcePendingRadio(key,q){
     if(key!=='main'&&!ev){pendingRadioCalls.delete(key);return;}
     const id=q.items[0].id;
     const unit=unitsOSP.find(u=>u.vehicles.some(v=>v.id===id));
-    const label=unit?ospGenitive(unit):movementRadioLabel({id});
-    const msg=`${currentCountyCallsign} dla ${label}.`;
+    const msg=(unit?ospCall(unit):currentCountyCallsign+' dla '+movementRadioLabel({id}))+'.';
     if(ev){ev.radioLogs ||= [];ev.radioLogs.push(`<div style="color:#ffcc00">[${getSimulationTimeOnly()}] ${radioVehicleLabel(id)} ➔ ${currentCountyCallsign}: ${msg}</div>`);rememberRadioSender(key,id);showIncomingEventRadio(ev.id);audioMotorola.currentTime=0;audioMotorola.play().catch(()=>{});}
     else {logToMainRadio(`${id} ➔ ${currentCountyCallsign}`,msg,'#ffcc00',true,true);openMainRadio();}
     q.timer=setTimeout(()=>announcePendingRadio(key,q),35000+Math.random()*5000);
@@ -2265,6 +2276,36 @@ function sendMainRadioCustom() {
     inp.value = '';
 }
 
+function streetKey(s){return normalizeRadioText(s).replace(/^(ulica|ul|al|aleja|aleje|plac|pl) /,'')}
+const mappedHomes=new Map();
+async function buildingAddress(city,street,requested){
+    const center=gpsCoords[city];
+    if(!center||!street)return null;
+    const key=JSON.stringify([city,streetKey(street)]);
+    const homes=await cachedLookup(mappedHomes,key,async()=>{
+        const radius=city==='Lublin'?14000:3500;
+        const name=street.replace(/^(ulica|ul\.)\s*/i,'').trim();
+        const q='[out:json][timeout:4];nwr(around:'+radius+','+center[0]+','+center[1]+')["addr:street"='+JSON.stringify(name)+']["addr:housenumber"];out center 120;';
+        try{
+            const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
+            if(!res.ok)return null;
+            const result=[];
+            for(const item of (await res.json()).elements||[]){
+                const tags=item.tags||{},number=tags['addr:housenumber'],{lat,lon:lng}=item.center||item;
+                const town=tags['addr:city']||tags['addr:place'];
+                if(!town||!validTownPoint(city,lat,lng,town,null)||streetKey(street)!==streetKey(tags['addr:street'])||!/^\d+[a-z]?$/i.test(number))continue;
+                result.push({lat,lng,street:street+' '+number});
+            }
+            return result.length?result:null;
+        }catch{return null}
+    },3600000,80);
+    if(!homes)return null;
+    const point=homes.find(x=>x.street===requested)||homes[Math.floor(Math.random()*homes.length)];
+    const cacheKey=JSON.stringify([currentCountyId,city,point.street]);
+    if(addressCache.size>=256)addressCache.delete(addressCache.keys().next().value);
+    addressCache.set(cacheKey,{until:Date.now()+3600000,promise:Promise.resolve({lat:point.lat,lng:point.lng})});
+    return point;
+}
 function resolveExactCoordinates(streetAddress,townName){
     const key=JSON.stringify([currentCountyId,townName,String(streetAddress||'').trim()]);
     return cachedLookup(addressCache,key,()=>loadExactCoordinates(streetAddress,townName),900000,256);
@@ -2290,53 +2331,33 @@ async function loadExactCoordinates(streetAddress, townName) {
         ? `${cleanedStreet}, ${geocodeTown}, Polska`
         : `${geocodeTown}, Polska`;
 
+    const centerPoint=gpsCoords[townKey]||profile.mapCenter;
+    const [west,south,east,north]=profile.bbox.split(',').map(Number);
+    const number=cleanedStreet.match(/(?:^|\s)(\d+[a-zA-Z]?)$/)?.[1]||'';
+    const street=number?cleanedStreet.slice(0,-number.length).trim():cleanedStreet;
+    function valid(lat,lng,city,municipality,road,house){
+        if(!city||!validTownPoint(townKey,lat,lng,city,municipality)||lng<west||lng>east||lat<south||lat>north)return false;
+        if(street&&streetKey(street)!==streetKey(road))return false;
+        if(number&&normalizeRadioText(number)!==normalizeRadioText(house))return false;
+        if(!street&&number&&road&&streetKey(road)!==streetKey(baseTown))return false;
+        return true;
+    }
+    const query=encodeURIComponent(fullQuery);
     try {
-        const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine=${encodeURIComponent(fullQuery)}&countryCode=POL&searchExtent=${profile.bbox}&outFields=City,Subregion,District&maxLocations=1`;
-        const res = await fetch(arcUrl);
-        if (res.ok) {
-            const data = await res.json();
-            if (data.candidates && data.candidates.length > 0) {
-                const loc = data.candidates[0].location;
-                if (loc && Number.isFinite(Number(loc.y)) && Number.isFinite(Number(loc.x))) {
-                    const lat = Number(loc.y), lng = Number(loc.x);
-                    // Odrzucamy wynik spoza obszaru profilu; fallback użyje
-                    // współrzędnych konkretnej miejscowości z profiles.js.
-                    const [west, south, east, north] = profile.bbox.split(',').map(Number);
-                    const meta=data.candidates[0].attributes||{};
-                    if (lng >= west && lng <= east && lat >= south && lat <= north &&
-                        validTownPoint(townKey,lat,lng,meta.City,null)) {
-                        return { lat, lng };
-                    }
-                }
-            }
+        const res=await fetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine='+query+'&countryCode=POL&searchExtent='+profile.bbox+'&outFields=City,StName,StAddr,AddNum,Addr_type&maxLocations=5');
+        if(res.ok)for(const item of (await res.json()).candidates||[]){
+            const meta=item.attributes||{},lat=Number(item.location?.y),lng=Number(item.location?.x);
+            if(number&&!['PointAddress','Subaddress'].includes(meta.Addr_type))continue;
+            if(valid(lat,lng,meta.City,null,meta.StName||String(meta.StAddr||'').replace(/\s*\d+[a-z]?$/i,''),meta.AddNum))return {lat,lng};
         }
-    } catch (e) {}
-
-    try {
-        const streetNoPrefix = cleanedStreet.replace(/\b(ul\.|ulica|al\.|aleja|pl\.|plac)\s*/gi, '').trim();
-        const center = gpsCoords[townKey] || profile.mapCenter;
-        const photonQuery = streetNoPrefix
-            ? `${streetNoPrefix}, ${geocodeTown}, Polska`
-            : `${geocodeTown}, Polska`;
-        const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(photonQuery)}&lat=${center[0]}&lon=${center[1]}&limit=1`;
-        const res = await fetch(photonUrl);
-        if (res.ok) {
-            const data = await res.json();
-            if (data.features && data.features.length > 0) {
-                const coords = data.features[0].geometry?.coordinates;
-                if (coords && coords.length === 2) {
-                    const lng = Number(coords[0]), lat = Number(coords[1]);
-                    const [west, south, east, north] = profile.bbox.split(',').map(Number);
-                    const meta=data.features[0].properties||{};
-                    if (validTownPoint(townKey,lat,lng,meta.village||meta.city||meta.locality,meta.municipality) &&
-                        lng >= west && lng <= east && lat >= south && lat <= north) {
-                        return { lat, lng };
-                    }
-                }
-            }
+    }catch{}
+    try{
+        const res=await fetch('https://photon.komoot.io/api/?q='+query+'&lat='+centerPoint[0]+'&lon='+centerPoint[1]+'&limit=8');
+        if(res.ok)for(const item of (await res.json()).features||[]){
+            const meta=item.properties||{},[lng,lat]=item.geometry?.coordinates||[];
+            if(valid(lat,lng,meta.village||meta.city||meta.locality,meta.municipality,meta.street,meta.housenumber))return {lat,lng};
         }
-    } catch (e) {}
-
+    }catch{}
     const center=gpsCoords[townKey];
     return center?{lat:center[0],lng:center[1],approximate:true}:null;
 }
@@ -2369,7 +2390,7 @@ async function geocodeAllFireStationsExact() {
         const info = unitExactLocations[uName];
         if (!info) return;
         const coords = await resolveExactCoordinates(info.address, info.town);
-        if (coords) {
+        if (coords && !coords.approximate) {
             info.lat = coords.lat; info.lng = coords.lng;
             cacheToSave[uName] = { lat: info.lat, lng: info.lng };
         }
@@ -2390,7 +2411,7 @@ async function geocodeEventAddress(ev) {
     const rawStreet = (ev.street || "").trim(),originalTown=ev.city;
     const coords = await resolveExactCoordinates(rawStreet, ev.city);
     if(ev.city!==originalTown||(ev.street||'').trim()!==rawStreet||ev.highway)return;
-    if (coords) { ev.lat = coords.lat; ev.lng = coords.lng; }
+    if (coords) { ev.approximate=!!coords.approximate; ev.lat = coords.lat; ev.lng = coords.lng; }
     else if (!ev.lat || !ev.lng) {
         const fallback = gpsCoords[ev.city] || COUNTY_PROFILES[currentCountyId].mapCenter;
         ev.lat = fallback[0]; ev.lng = fallback[1];
@@ -2566,7 +2587,7 @@ function updateMapMarkers() {
         const bgEv = isPZR ? '#fff3a1' : '#ffcccc';
         const borderEv = isPZR ? '#d4ac0d' : '#b30000';
         const iconEv = isPZR ? '🛡️ [PZR]' : `🚨 [ID:${ev.id}]`;
-        const safePlaceStr = getSafePlace(ev);
+        const safePlaceStr = getSafePlace(ev)+(ev.approximate?' (lokalizacja przybliżona)':'');
         const markerLabel = ev.highway
             ? `${iconEv} ${ev.highway} – ${ev.city}`
             : `${iconEv} ${safePlaceStr}`;
@@ -2608,7 +2629,7 @@ function updateMapMarkers() {
     // jeszcze przed zaakceptowaniem i utworzeniem karty zdarzenia.
     if (currentCPRData && Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))) {
         const cprMarker = L.marker([Number(currentCPRData.lat), Number(currentCPRData.lng)], {
-            icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%, -50%); background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 CPR – oczekuje na przyjęcie</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
+            icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%, -50%); background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 CPR – oczekuje na przyjęcie ${currentCPRData.approximate?'(lokalizacja przybliżona)':''}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
         });
         cprMarker.bindPopup(`<b>NOWA FORMATKA CPR</b><br>${currentCPRData.city || ''}, ${currentCPRData.street || ''}<br>${currentCPRData.desc || ''}`);
         mapMarkersLayer.addLayer(cprMarker);
@@ -4051,6 +4072,14 @@ async function createIncomingCPR() {
     const roadName=roadNo?'drodze nr '+roadNo:/^(ul[.]|al[.]|alej)/i.test(baseStreet)?baseStreet:'ul. '+baseStreet;
     const streetForm=roadName.replace(/^(?:ul[.] )?Alej[ae] /i,'al. ').replace(/(sk|ck|zk)a$/i,'$1iej').replace(/(ow|n)a$/i,'$1ej');
     const generatedDesc = expandScenario(chosenTemplate,streetForm);
+    let home=null;
+    if(!expresswayLocation&&baseStreet&&!roadNo&&/budyn|mieszka|piwnic|poddasz|garaż|stod[oó]ł|kotłown|komin|lokal|klatce|dachu|hali|szkoł|domu|posesj/i.test(generatedDesc+' '+(chosenTemplate.site||''))){
+        home=await buildingAddress(randomTown,baseStreet,verifiedStreetAddress);
+        if(home){
+            verifiedStreetAddress=home.street;
+            nearestJrg=autoSelectJRGByCity(randomTown,home.street,home.lat,home.lng)||nearestJrg;
+        }
+    }
     const expresswayStreet = expresswayLocation
         ? `${expresswayLocation.road}, ${expresswayLocation.area}, kierunek ${expresswayLocation.direction}`
         : verifiedStreetAddress;
@@ -4073,14 +4102,15 @@ async function createIncomingCPR() {
         road: expresswayLocation ? expresswayLocation.road : null,
         area: expresswayLocation ? expresswayLocation.area : null,
         direction: expresswayLocation ? expresswayLocation.direction : null,
-        lat: expresswayLocation ? expresswayLocation.lat : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][0]) : null),
-        lng: expresswayLocation ? expresswayLocation.lng : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][1]) : null)
+        approximate: !expresswayLocation&&!home,
+        lat: home?home.lat:expresswayLocation ? expresswayLocation.lat : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][0]) : null),
+        lng: home?home.lng:expresswayLocation ? expresswayLocation.lng : (gpsCoords[randomTown] ? Number(gpsCoords[randomTown][1]) : null)
     };
     // Od razu odśwież mapę: na początku używamy środka miejscowości,
     // a po geokodowaniu marker zostanie przesunięty pod dokładny adres.
     updateMapMarkers();
 
-    if (!expresswayLocation) resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
+    if (!home&&!expresswayLocation) resolveExactCoordinates(verifiedStreetAddress, randomTown).then(coords => {
         if (coords && currentCPRData && currentCPRData.id === newCprId) {
             let acceptedCoords = coords;
             const townKey = resolveTownKey(randomTown) || randomTown;
@@ -4091,6 +4121,7 @@ async function createIncomingCPR() {
                 haversineKm(Number(townCenter[0]), Number(townCenter[1]), Number(coords.lat), Number(coords.lng)) > 4) {
                 acceptedCoords = { lat: Number(townCenter[0]), lng: Number(townCenter[1]) };
             }
+            currentCPRData.approximate=!!acceptedCoords.approximate||acceptedCoords!==coords;
             currentCPRData.lat = acceptedCoords.lat;
             currentCPRData.lng = acceptedCoords.lng;
             currentCPRData.jrg = autoSelectJRGByCity(randomTown, verifiedStreetAddress, acceptedCoords.lat, acceptedCoords.lng) || currentCPRData.jrg;
@@ -5450,7 +5481,7 @@ ev.type = typeVal;
         });
 
         if (!alarmMode && !activeEditingId) stopCprFormatkaAlarm();
-        if(targetEventObj) Object.assign(targetEventObj,readLocationFields());
+        if(targetEventObj) Object.assign(targetEventObj,readLocationFields(),{approximate:!targetEventObj.plannedOuting&&!!eventCoords?.approximate});
         if(targetEventObj)for(const key of ["lead","area"]){
             const el=document.getElementById("inp-ev-"+key);
             targetEventObj[key]=el.dataset.pinned&&el.value||targetEventObj.jrg;
@@ -6394,7 +6425,6 @@ function updateServices(e){
        if(Date.now()>=row.finishAt){
           row.end=now;row.result='Zakończono';
           delete e.serviceArrivals[k];
-          logToMainRadio(name+' ➔ '+currentCountyCallsign,'Zakończyliśmy czynności. '+getSafePlace(e)+'.','#90e7ff',true,true);
           continue;
        }
     }

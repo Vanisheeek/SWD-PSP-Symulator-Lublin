@@ -50,7 +50,7 @@ Panel pozwala zatwierdzić, odrzucić, zablokować lub odblokować konto, nadać
 1. Na hostingu z obsługą Node.js i WebSocket umieść cały katalog projektu. Ustaw **jedną stale działającą instancję** bez skalowania do zera. Każda zmiana ma własny silnik w pamięci tego procesu. Kilka kopii procesu utworzy niezależne symulacje.
 2. W katalogu głównym ustaw polecenie instalacji `npm ci --prefix server` i polecenie startowe `node server/index.js`. Port pochodzi ze zmiennej PORT, domyślnie 8080. Skonfiguruj HTTPS i przekazywanie WebSocket dla ścieżki /socket.io/.
 3. Ustaw ORIGIN na dokładny adres źródłowy strony, np. `https://vanisheeek.github.io`, bez końcowego ukośnika i nazwy repozytorium. Ustaw także dane dostępowe z punktu 2. Na produkcji pozostaw zmienne FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_DATABASE_EMULATOR_HOST i SWD_OFFLINE nieustawione.
-4. W firebase-config.js zastąp cały adres https://UZUPELNIJ_ADRES_SERWERA publicznym adresem HTTPS usługi Node.js. Po otwarciu adresu usługi powinien pojawić się napis SWD Lublin.
+4. Adres Rendera jest już wpisany w firebase-config.js. Zmień go tylko przy zmianie serwera. Po otwarciu adresu usługi powinien pojawić się napis SWD Lublin.
 5. W repozytorium [SWD-PSP-Symulator-Lublin](https://github.com/Vanisheeek/SWD-PSP-Symulator-Lublin) zachowaj index.html w katalogu głównym. Dodaj pliki z paczki, bez katalogu node_modules, logów i sekretów. W Settings → Pages wybierz main i / (root). Na GitHub Pages działa interfejs. Kod z server/ uruchamia się na hostingu z punktu 1.
 6. Sprawdź logowanie na opublikowanej stronie. Przy błędzie połączenia porównaj ORIGIN z originem przeglądarki i sprawdź logi usługi, certyfikat HTTPS, WebSocket oraz konfigurację Firebase. Zezwól przeglądarce na dźwięk.
 

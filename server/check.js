@@ -9,11 +9,11 @@ async function test() {
     const targets = (text) =>
       Array.from(w.explicitGroupTargets(text), (t) => t.unit.name);
     assert.deepEqual(targets("Bystrzyca, udajcie się Turka 35, pożar traw"), [
-      ".OSP Bystrzyca",
+      "OSP Bystrzyca",
     ]);
     assert.deepEqual(targets("Bystrzyca i Turka, udajcie się Moszenki 1"), [
-      ".OSP Bystrzyca",
-      ".OSP KSRG Turka",
+      "OSP Bystrzyca",
+      "OSP KSRG Turka",
     ]);
     assert.equal(targets("2-13 i 3-13, udajcie się Turka 35").length, 2);
     assert.equal(w.getSimulationTimeOnly(), "08:15:00");
