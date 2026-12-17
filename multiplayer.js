@@ -65,6 +65,7 @@ function swdFrame(json) {
   if(changed("regional"))renderRegionalNotice();
   if(changed("events"))refreshServiceBoard();
   if (
+    changed("events") || Math.floor((old.simClockSeconds-28800)/86400)!==Math.floor((data.simClockSeconds-28800)/86400) ||
     changed("unitsPSP") ||
     changed("unitsOSP") ||
     changed("unitExactLocations") ||

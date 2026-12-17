@@ -3551,6 +3551,7 @@ function updateIncidentCommand(ev, vehicle) {
     ev.commandHistory = ev.commandHistory || [];
     const alias=commanderForVehicle(vehicle.id)||(pspParts(vehicle.id)?`${pspParts(vehicle.id)[1]}-${pspParts(vehicle.id)[2]}`:radioSpokenCallsign(vehicle.id));
     ev.kdrCallsign=alias;
+    ev.kdrPerson=vehicle.staffCommander||staffCommander(alias);
     const variants=previous?[`${alias}, przejmuję kierowanie działaniami.`,`${alias}, od tej chwili dowodzę na miejscu.`]:[`${alias}, obejmuję dowodzenie.`,`${alias}, kieruję działaniami na miejscu.`];
     const message=variants[Math.floor(Math.random()*variants.length)];
     ev.commandHistory.push({time:getSimulationTimeOnly(), vehicleId:vehicle.id, unitName:vehicle.unitName, reason:message});
@@ -4454,6 +4455,20 @@ function toggleService(service) {
 
 }
 
+
+function staffLimit(u){const n=typeof u==='string'?u:u?.name;return /^JRG\s*1\b/i.test(n)?17:/^JRG\s*(?:[2-6]\b|Bełżyce|Bychawa)/i.test(n)?8:0;}
+function staffShift(){return ((Math.floor((simClockSeconds-28800)/86400)%3)+3)%3;}
+function staffCrew(v){return gearKind(v)?0:Math.max(1,Number(v.obsada)||6);}
+function staffBusy(unit){const m=new Map();for(const e of events)for(const v of e.vehicles||[])if(v.unitName===unit&&['PREP','TRAVEL','ONSITE','RETURN'].includes(v.phase))m.set(v.id,Math.max(m.get(v.id)||0,staffCrew(v)));return m;}
+function staffFree(unit){return staffLimit(unit)-[...staffBusy(unit).values()].reduce((a,b)=>a+b,0);}
+function staffValidate(list){const totals=new Map();for(const v of list){if(!staffLimit(v.unitName))continue;const busy=staffBusy(v.unitName);if(busy.has(v.id))continue;const n=(totals.get(v.unitName)||0)+staffCrew(v);totals.set(v.unitName,n);if(n>staffFree(v.unitName))throw Error(v.unitName+': brak dostępnej obsady (wolni: '+staffFree(v.unitName)+').');}}
+const staffFirst=['Michał','Paweł','Tomasz','Mateusz','Marcin','Łukasz','Piotr','Adam','Krzysztof','Rafał','Grzegorz','Daniel','Kamil','Bartosz','Robert','Artur','Damian','Marek','Adrian','Jakub','Karol','Wojciech','Jan','Maciej'];
+const staffLast=['Wójcik','Mazurek','Król','Baran','Dąbrowski','Wrona','Nowicki','Krawczyk','Zając','Dudek','Lis','Kowalczyk','Wróbel','Szymański','Wilk','Maj','Nowak','Bąk','Sikora','Kaczmarek','Pawlak','Michalski','Olszewski'];
+function staffCommander(code,shift=staffShift()){const m=String(code||'').match(/^(?:30)?([1-6])-(1[1-6])$/);if(!m)return '';const i=(+m[1]-1)*6+(+m[2]-13)+shift*36+72;return (+m[2]===13?'mł. kpt.':+m[2]===14?'asp. sztab.':'st. asp.')+' '+staffFirst[i%staffFirst.length]+' '+staffLast[(i+Math.floor(i/24)*7)%staffLast.length];}
+async function staffEdit(unit,index){const u=unitsPSP.find(x=>x.name===unit),v=u?.vehicles[index];if(!v)return;const max=v.staffCapacity||staffCrew(v);const val=prompt('Obsada '+v.id+' (1–'+max+')',staffCrew(v));if(val===null)return;try{await swdRequest({op:'staffCrew',unit,index,crew:Number(val)});}catch(e){alert(e.message);}}
+function staffEditClick(el){staffEdit(el.dataset.unit,Number(el.dataset.index));}
+function staffHeader(u){const n=staffLimit(u);if(!n)return /^KM PSP/.test(u.name)?'<div style="font-size:10px;padding:3px">Kierownictwo KM PSP – osobna obsada</div>':'';const free=staffFree(u.name),j=u.name.match(/JRG\s*([1-6])/i)?.[1]||(/Bełżyce/i.test(u.name)?5:6);return `<div style="font-size:10px;padding:3px;background:#eee">Zmiana ${['I','II','III'][staffShift()]} | Stan: ${n} | Wolni: ${free} | Zajęci: ${n-free}<br>30${j}-13: ${staffCommander('30'+j+'-13')}<br>30${j}-14: ${staffCommander('30'+j+'-14')}</div>`;}
+
 function renderUnits() {
     if (window.swdEngine) return;
     const pspGrid = document.getElementById('grid-psp');
@@ -4470,16 +4485,17 @@ function createUnitHTML(unit,pzr,carriers) {
     const unitHasPzr = unit.vehicles.some(v => v.status === 'yellow' || lookup(v.id) !== null);
 
     let vehiclesHTML = unit.vehicles.length === 0 ? `<div style="padding: 4px; color: #888; font-style: italic;">Brak pojazdów</div>` :
-        unit.vehicles.map(v => {
+        unit.vehicles.map((v,idx) => {
             const pzrEv = lookup(v.id);
             const carrier=gearKind(v)?(carriers?carriers.get(v.id):events.flatMap(e=>e.vehicles||[]).find(x=>x.gear?.id===v.id&&x.phase!=='DONE')):null;
             const gearStatus=withdrawn(v)?'red':carrier?(carrier.phase==='ONSITE'?'red':'orange'):v.status;
+            const noCrew=staffLimit(unit)&&!staffBusy(unit.name).has(v.id)&&staffCrew(v)>staffFree(unit.name)&&!withdrawn(v);
             const isYellowRow = v.status === 'yellow' || pzrEv !== null;
             const pzrBadge = pzrEv ? ` <span style="background:#f1c40f; color:#000; padding:0 4px; border-radius:2px; font-weight:bold; font-size:9px;">PZR (${pzrEv.city})</span>` : '';
             return `
                 <div class="vehicle-row ${isYellowRow ? 'pzr-active' : ''}">
-                    <span class="status-dot ${gearStatus}"></span>
-                    <span style="color:${withdrawn(v)?'#c00000':'#000000'};"><b>${v.id}</b> - ${v.name}${v.failureUntil>Date.now()?" [AWARIA]":""}${pzrBadge}</span>
+                    <span class="status-dot ${gearStatus}" style="${noCrew?'background:#999':''}"></span>
+                    <span style="color:${withdrawn(v)?'#c00000':'#000000'};"><b>${v.id}</b> - ${v.name}${v.failureUntil>Date.now()?" [AWARIA]":""}${pzrBadge}${noCrew?' [Brak obsady]':''}</span>${staffLimit(unit)&&!gearKind(v)&&!withdrawn(v)?` <button class="btn-win" style="font-size:10px" data-unit="${unit.name}" data-index="${idx}" onclick="staffEditClick(this)">${staffCrew(v)} os.</button>`:''}
                 </div>
             `;
         }).join('');
@@ -4489,7 +4505,7 @@ function createUnitHTML(unit,pzr,carriers) {
             <div class="unit-header ${unitHasPzr ? 'header-on-pzr' : ''}" style="color:#000000; font-weight:bold;">
                 ${unit.name} ${unitHasPzr ? '🛡️ [PZR]' : ''}
             </div>
-            <div>${vehiclesHTML}</div>
+            ${staffHeader(unit)}<div>${vehiclesHTML}</div>
         </div>
     `;
 }
@@ -5041,7 +5057,7 @@ async function confirmDispatch(selection = null) {
                             const routeSec = Math.max(5, Math.round(outbound.durationSec));
                             const returnSec = Math.max(5, Math.round(inbound.durationSec));
                             newSelection.push({
-                                ...v, unitName: u.name, phase: 'PREP', prepTime: 4 + Math.floor(Math.random() * 7), pzrEventId: pzrEv.id,
+                                ...v, staffCommander:staffCommander(commanderForVehicle(v.id)), unitName: u.name, phase: 'PREP', prepTime: 4 + Math.floor(Math.random() * 7), pzrEventId: pzrEv.id,
                                 recalledReturnTarget: { lat: Number(pzrEv.lat), lng: Number(pzrEv.lng), label: `PZR ${pzrEv.city}` },
                                 travelTime: routeSec, baseRouteSeconds: routeSec, returnTime: returnSec, returnRouteSeconds: returnSec,
                                 travelGeometry: outbound.coordinates || [],
@@ -5054,7 +5070,7 @@ async function confirmDispatch(selection = null) {
                             const routeSec = alt?.sec||prox.sec;
                             const travelCoords = alt?.points||prox.coordinates||[];
                             newSelection.push({
-                                ...v, unitName: u.name, phase: 'PREP', prepTime: prepSec,
+                                ...v, staffCommander:staffCommander(commanderForVehicle(v.id)), unitName: u.name, phase: 'PREP', prepTime: prepSec,
                                 recalledReturnTarget: unitExactLocations[u.name] ? { lat: Number(unitExactLocations[u.name].lat), lng: Number(unitExactLocations[u.name].lng), label: `jednostka ${u.name}` } : null,
                                 travelTime: routeSec, baseRouteSeconds: routeSec, returnTime: routeSec, returnRouteSeconds: routeSec,
                                 travelGeometry: travelCoords, detourExtra:alt?routeSec-prox.sec:0, returnGeometry: [...travelCoords].reverse()
@@ -5067,6 +5083,7 @@ async function confirmDispatch(selection = null) {
         }
     }
 
+    if(window.swdEngine)staffValidate(newSelection);
     selectedVehicles = newSelection;
     for(const v of selectedVehicles)if(links.has(v.id))v.gear=links.get(v.id);
     const countLbl = document.getElementById('lbl-selected-count');
