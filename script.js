@@ -199,7 +199,7 @@ function unpackProfile(raw) {
         unitExactLocations[uName] = { town, address: addr, lat, lng, locked: !!locked };
         return {
             name: uName,
-            vehicles: (vehs || []).map(([id, name, obsada]) => ({ id, name, status: "green", obsada: obsada ?? 6 }))
+            vehicles: (Array.isArray(vehs) ? vehs : []).filter(v => Array.isArray(v) && v.length >= 2 && v[0] != null).map(([id, name, obsada]) => ({ id, name, status: "green", obsada: obsada ?? 6 }))
         };
     });
     return {
