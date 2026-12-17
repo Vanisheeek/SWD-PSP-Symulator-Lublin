@@ -634,6 +634,7 @@ function autoSelectJRGByCity(cityName, streetName = '', targetLat = null, target
     let bestDistance = Infinity;
     if (Number.isFinite(targetLatNum) && Number.isFinite(targetLngNum)) {
         for (const jrgName of profile.jrgList) {
+            if (!/^JRG\b/i.test(jrgName)) continue;
             const station = profile.unitExactLocations?.[jrgName] || unitExactLocations[jrgName];
             if (!station) continue;
             const stationLat = Number(station.lat), stationLng = Number(station.lng);
@@ -3080,8 +3081,8 @@ function renderSiSManagerList() {
     [...unitsPSP, ...unitsOSP].forEach(u => {
         const addr = unitExactLocations[u.name]?.address || "";
         u.vehicles.forEach(v => {
-            const stText = v.failureUntil>Date.now() ? 'Awaria – poza podziałem' : v.status === 'green' ? 'W bazie' : (v.status === 'yellow' ? 'Zabezpieczenie rejonu (PZR)' : (v.status === 'orange' ? 'W drodze / Powrót' : 'W akcji na miejscu'));
-            const stColor = v.status === 'green' ? '#155724' : (v.status === 'yellow' ? '#b38600' : (v.status === 'orange' ? '#b36b00' : '#b30000'));
+            const stText = withdrawn(v)?'WYCOFANY':v.failureUntil>Date.now() ? 'Awaria – poza podziałem' : v.status === 'green' ? 'W bazie' : (v.status === 'yellow' ? 'Zabezpieczenie rejonu (PZR)' : (v.status === 'orange' ? 'W drodze / Powrót' : 'W akcji na miejscu'));
+            const stColor = withdrawn(v)?'#c00000':v.status === 'green' ? '#155724' : (v.status === 'yellow' ? '#b38600' : (v.status === 'orange' ? '#b36b00' : '#b30000'));
             html += `
                 <tr style="${v.status === 'yellow' ? 'background:#fff8c4;' : ''}">
                     <td><b>${u.name}</b></td>
@@ -3090,9 +3091,9 @@ function renderSiSManagerList() {
                     <td>${v.name}</td>
                     <td style="color:${stColor}; font-weight:bold;">${stText}</td>
                     <td>
-                        <button class="btn-win" style="font-size:10px; padding:1px 5px;" onclick="setVehicleStatusManual('${v.id}', 'green')">Wolny</button>
-                        <button class="btn-win" style="font-size:10px; padding:1px 5px; background:#fff3a1;" onclick="setVehicleStatusManual('${v.id}', 'yellow')">PZR</button>
-                        <button class="btn-win" style="font-size:10px; padding:1px 5px;" onclick="setVehicleStatusManual('${v.id}', 'red')">W akcji</button>
+                        <button ${withdrawn(v)?'disabled':''} class="btn-win" style="font-size:10px; padding:1px 5px;" onclick="setVehicleStatusManual('${v.id}', 'green')">Wolny</button>
+                        <button ${withdrawn(v)?'disabled':''} class="btn-win" style="font-size:10px; padding:1px 5px; background:#fff3a1;" onclick="setVehicleStatusManual('${v.id}', 'yellow')">PZR</button>
+                        <button ${withdrawn(v)?'disabled':''} class="btn-win" style="font-size:10px; padding:1px 5px;" onclick="setVehicleStatusManual('${v.id}', 'red')">W akcji</button>
                     </td>
                 </tr>
             `;
@@ -3105,7 +3106,7 @@ function renderSiSManagerList() {
 function setVehicleStatusManual(vehId, newStatus) {
     [...unitsPSP, ...unitsOSP].forEach(u => {
         const v = u.vehicles.find(x => x.id === vehId);
-        if (v) v.status = newStatus;
+        if (v && !withdrawn(v)) v.status = newStatus;
     });
     renderUnits(); renderSiSManagerList(); updateMapMarkers(); saveSimulationState();
 }
@@ -3518,17 +3519,22 @@ function incidentMatchesWeather(item, season) {
     return true;
 }
 
-function getCommandRank(vehicle) {
+function getCommandRank(vehicle, ev) {
     const uName = String(vehicle.unitName || '').toUpperCase();
-    if (uName.includes('JRG') || uName.includes('PSP')) { const role=commanderForVehicle(vehicle.id)?.split('-')[1]; return ({11:6,13:5,14:4,15:3,16:3})[role]||3; }
+    if (/^KM PSP\b/.test(uName) || /^300(?:\[L\]|[- ])/.test(vehicle.id)) return 100;
+    if (uName.includes('JRG') || uName.includes('PSP')) {
+        const role=commanderForVehicle(vehicle.id)?.split('-')[1];
+        const local=ev && vehicle.unitName===ev.jrg;
+        return (local?20:0)+(({11:6,13:5,14:4,15:3,16:3})[role]||3);
+    }
     return uName.includes('KSRG') ? 2 : 1;
 }
 function updateIncidentCommand(ev, vehicle) {
     if (ev.type === 'PZR' || ev.plannedOuting) return;
-    const rank = getCommandRank(vehicle);
+    const rank = getCommandRank(vehicle, ev);
     if (vehicle.phase !== 'ONSITE' || ev.kdrVehicleId === vehicle.id) return;
     const incumbent=ev.vehicles.find(v=>v.id===ev.kdrVehicleId&&v.phase==='ONSITE');
-    if (incumbent && getCommandRank(incumbent) >= rank) return; // Zmiana KDR tylko na zastęp o wyższym priorytecie.
+    if (incumbent && getCommandRank(incumbent, ev) >= rank) return; // Zmiana KDR tylko na zastęp o wyższym priorytecie.
     const previous = ev.kdrVehicleId;
     ev.kdrVehicleId = vehicle.id; ev.kdrUnitName = vehicle.unitName; ev.kdrRank = rank;
     ev.commandHistory = ev.commandHistory || [];
@@ -4453,13 +4459,13 @@ function createUnitHTML(unit) {
         unit.vehicles.map(v => {
             const pzrEv = getActivePzrForVehicle(v.id);
             const carrier=gearKind(v)?events.flatMap(e=>e.vehicles||[]).find(x=>x.gear?.id===v.id&&x.phase!=='DONE'):null;
-            const gearStatus=carrier?(carrier.phase==='ONSITE'?'red':'orange'):v.status;
+            const gearStatus=withdrawn(v)?'red':carrier?(carrier.phase==='ONSITE'?'red':'orange'):v.status;
             const isYellowRow = v.status === 'yellow' || pzrEv !== null;
             const pzrBadge = pzrEv ? ` <span style="background:#f1c40f; color:#000; padding:0 4px; border-radius:2px; font-weight:bold; font-size:9px;">PZR (${pzrEv.city})</span>` : '';
             return `
                 <div class="vehicle-row ${isYellowRow ? 'pzr-active' : ''}">
                     <span class="status-dot ${gearStatus}"></span>
-                    <span style="color:#000000;"><b>${v.id}</b> - ${v.name}${v.failureUntil>Date.now()?" [AWARIA]":""}${pzrBadge}</span>
+                    <span style="color:${withdrawn(v)?'#c00000':'#000000'};"><b>${v.id}</b> - ${v.name}${v.failureUntil>Date.now()?" [AWARIA]":""}${pzrBadge}</span>
                 </div>
             `;
         }).join('');
@@ -4835,7 +4841,8 @@ async function openDispatchModal() {
     for (const unit of unitsWithProximity) {
         const isPSPUnit = /JRG|KP PSP|KM PSP/i.test(unit.name);
         const type = isPSPUnit ? 'PSP' : 'OSP';
-        const hasFreeVehicle = unit.vehicles.some(v => !isVehicleInCombatAction(v.id) || selectedVehicles.some(sv => sv.id === v.id));
+        const hasFreeVehicle = unit.vehicles.some(v => !withdrawn(v)&&!gearKind(v)&&(!isVehicleInCombatAction(v.id) || selectedVehicles.some(sv => sv.id === v.id)));
+        if(isPSPUnit&&!/^JRG\b/i.test(unit.name))continue;
         if (!closestAvailableByType[type] && hasFreeVehicle && unit.hasLocation) closestAvailableByType[type] = unit.name;
     }
 
@@ -4868,7 +4875,7 @@ async function openDispatchModal() {
                 let isBlocked = false;
                 let statusBadge = '';
                 
-                if (inCombat && !isAssignedToThisEvent) {
+                if(withdrawn(v)){isBlocked=true;statusBadge='<b style="color:#c00000">WYCOFANY</b>';} else if (inCombat && !isAssignedToThisEvent) {
                     isBlocked = true;
                     statusBadge = `<span style="margin-left:auto; background:#c0392b; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🚨 W AKCJI</span>`;
                 } else if (outing || linkedEvent) {
@@ -4880,7 +4887,7 @@ async function openDispatchModal() {
                 }
 
                 return `
-                    <label class="dispatch-vehicle-item" style="cursor:${isBlocked ? 'not-allowed' : 'pointer'}; color:${isBlocked ? '#888888' : '#000000'}; ${isBlocked ? 'background:#f2f2f2; opacity:0.75;' : (retState ? 'background:#ebf5fb;' : (pzrEv ? 'background:#fff8c4;' : ''))}">
+                    <label class="dispatch-vehicle-item" style="cursor:${isBlocked ? 'not-allowed' : 'pointer'}; color:${withdrawn(v)?'#c00000':isBlocked ? '#888888' : '#000000'}; ${isBlocked ? 'background:#f2f2f2; opacity:0.75;' : (retState ? 'background:#ebf5fb;' : (pzrEv ? 'background:#fff8c4;' : ''))}">
                         <input type="checkbox" value="${v.id}" data-unit="${u.name}" ${isAssignedToThisEvent ? 'checked' : ''} ${isBlocked ? 'disabled' : ''}>
                         <span class="status-dot ${v.status}"></span>
                         <span><b>${v.id}</b> - ${v.name}${gearKind(v)?" (sprzęt – wymaga pojazdu)":""}</span>
@@ -4895,11 +4902,12 @@ async function openDispatchModal() {
 
 
 function gearKind(v){const n=String(v?.name||'');return /^kontener\b/i.test(n)?'container':/^przyczep/i.test(n)?'trailer':/^(łód|lod|ponton)/i.test(n)||/\]Ł/i.test(v?.id||'')?'boat':'';}
+function withdrawn(v){return /wycofan/i.test(v?.name||'');}
 function gearProfile(id,unit){return [...unitsPSP,...unitsOSP].find(u=>u.name===unit)?.vehicles.find(v=>v.id===id);}
 function gearCarrier(v,g){return !gearKind(v)&&(g==='container'?/^SCK/i.test(v.name):/^(G(?:C|L)?BA|S(?:LR|R|LKw|LBus|CK|CR))/i.test(v.name));}
 function gearBusy(id){return events.some(e=>e.vehicles?.some(v=>v.phase!=='DONE'&&v.gear?.id===id));}
 function gearChoices(boxes){
- const all=Array.from(boxes), cars=all.filter(c=>!gearKind(gearProfile(c.value,c.dataset.unit))), gear=all.filter(c=>gearKind(gearProfile(c.value,c.dataset.unit))), links=new Map();
+ const all=Array.from(boxes); if(all.some(c=>withdrawn(gearProfile(c.value,c.dataset.unit))))throw Error('Pojazd wycofany nie może zostać zadysponowany.'); const cars=all.filter(c=>!gearKind(gearProfile(c.value,c.dataset.unit))), gear=all.filter(c=>gearKind(gearProfile(c.value,c.dataset.unit))), links=new Map();
  for(const c of cars){const old=selectedVehicles.find(v=>v.id===c.value&&v.unitName===c.dataset.unit)||getReturningVehicleState(c.value)?.vehicleEntry;if(old?.gear)links.set(c.value,old.gear);}
  for(const c of gear){const g=gearProfile(c.value,c.dataset.unit);if([...links.values()].some(x=>x.id===g.id))continue;
  const carrier=cars.find(x=>x.dataset.unit===c.dataset.unit&&!links.has(x.value)&&gearCarrier(gearProfile(x.value,x.dataset.unit),gearKind(g))&&!isVehicleInCombatAction(x.value)&&!getReturningVehicleState(x.value)&&!getActivePzrForVehicle(x.value));
@@ -4958,7 +4966,7 @@ async function confirmDispatch(selection = null) {
                 if(u.name!==cb.dataset.unit) continue;
                 const v = u.vehicles.find(veh => veh.id === vehId);
                 const linkedEvent = events.find(e=>e.plannedOuting&&e.status==='ACTIVE'&&e.vehicles.some(x=>x.id===vehId&&['TRAVEL','ONSITE'].includes(x.phase)));
-                if (v && (!isVehicleInCombatAction(v.id)||linkedEvent)) {
+                if (v && !withdrawn(v) && (!isVehicleInCombatAction(v.id)||linkedEvent)) {
                     const plan = plannedOutings.find(p=>p.vehicleId===v.id && ['departed','returning','linked'].includes(p.state));
                     const samePlace=plan && plan.state==='departed' && normalizeRadioText(plan.city)===normalizeRadioText(targetCity) && normalizeRadioText(plan.street)===normalizeRadioText(targetStreet);
                     if(samePlace && !linkedEvent) { newSelection.push({...v,unitName:u.name,phase:plan.arrived?'ONSITE':'TRAVEL',prepTime:0,travelTime:Math.max(1,Math.ceil((plan.arriveGame-simClockSeconds)/12)),baseRouteSeconds:plan.routeTicks,returnTime:plan.routeTicks,returnRouteSeconds:plan.routeTicks,travelGeometry:plan.geometry,returnGeometry:[...plan.geometry].reverse(),plannedId:plan.id}); break; }
@@ -5146,7 +5154,7 @@ function runSimulationTick() {
     events.forEach(ev => {
         if (ev.status === 'ACTIVE') {
             if(ev.type!=='PZR' && ev.kdrVehicleId && !ev.vehicles.some(v=>v.id===ev.kdrVehicleId&&v.phase==='ONSITE')) {
-                const next=ev.vehicles.filter(v=>v.phase==='ONSITE').sort((a,b)=>getCommandRank(b)-getCommandRank(a))[0];
+                const next=ev.vehicles.filter(v=>v.phase==='ONSITE').sort((a,b)=>getCommandRank(b,ev)-getCommandRank(a,ev))[0];
                 if(next) updateIncidentCommand(ev,next); else {ev.kdrVehicleId=null;ev.kdrUnitName=null;ev.kdrRank=0;ev.kdrCallsign=null;}
             }
             advanceGroups(ev);
@@ -5939,9 +5947,9 @@ async function createPlannedOuting(exercise){
  if(planningBusy)return; planningBusy=true; const county=currentCountyId;
  try {
  const urban=!exercise&&Math.random()<0.45;
- const pool=unitsOSP.filter(u=>u.vehicles.some(v=>!gearKind(v)&&v.status==='green'&&!isVehicleInCombatAction(v.id)&&!plannedOutings.some(p=>p.vehicleId===v.id&&['scheduled','departed','returning'].includes(p.state))) && (urban?(/KSRG/i.test(u.name)&&haversineKm(unitExactLocations[u.name]?.lat,unitExactLocations[u.name]?.lng,51.2465,22.5684)<15):/Moszenki|Piotrowice Wielkie|Niemce|Dys|Świdnik Duży|Chmiel|Wilczopole/i.test(u.name)) && unitExactLocations[u.name]);
+ const pool=unitsOSP.filter(u=>u.vehicles.some(v=>!withdrawn(v)&&!gearKind(v)&&v.status==='green'&&!isVehicleInCombatAction(v.id)&&!plannedOutings.some(p=>p.vehicleId===v.id&&['scheduled','departed','returning'].includes(p.state))) && (urban?(/KSRG/i.test(u.name)&&haversineKm(unitExactLocations[u.name]?.lat,unitExactLocations[u.name]?.lng,51.2465,22.5684)<15):/Moszenki|Piotrowice Wielkie|Niemce|Dys|Świdnik Duży|Chmiel|Wilczopole/i.test(u.name)) && unitExactLocations[u.name]);
  if(!pool.length)return;
- const u=pool[Math.floor(Math.random()*pool.length)], loc=unitExactLocations[u.name]; const v=u.vehicles.find(v=>!gearKind(v)&&v.status==='green'&&!isVehicleInCombatAction(v.id)&&!plannedOutings.some(p=>p.vehicleId===v.id&&['scheduled','departed','returning'].includes(p.state)));
+ const u=pool[Math.floor(Math.random()*pool.length)], loc=unitExactLocations[u.name]; const v=u.vehicles.find(v=>!withdrawn(v)&&!gearKind(v)&&v.status==='green'&&!isVehicleInCombatAction(v.id)&&!plannedOutings.some(p=>p.vehicleId===v.id&&['scheduled','departed','returning'].includes(p.state)));
  // Adresy remiz z profilu dla ćwiczeń; miejskie obiekty sportowe dla zabezpieczeń.
  const venue=urban?{city:'Lublin',street:'ul. Stadionowa 1',name:'Arena Lublin'}:{city:loc.town,street:String(loc.address).split(',')[0].replace(new RegExp('^'+loc.town+'\\s+','i'),''),name:exercise?'teren przy remizie OSP':'plac przy remizie OSP'};
  if(!venue.street||!/[0-9]/.test(venue.street))return;
@@ -6014,7 +6022,7 @@ function renderOspAlarm(){
 
  const assigned=new Set(ev.vehicles.filter(v=>v.phase!=='DONE'&&!v.detachedReturn).map(v=>String(v.id)));
  const units=unitsOSP.map(u=>({u,p:getUnitProximity(u.name,ev.city,ev.lat,ev.lng)})).sort((a,b)=>a.p.sec-b.p.sec);
- for(const {u,p} of units){const group=document.createElement('div');group.className='dispatch-unit-group';group.dataset.search=normalizeRadioText(u.name+' '+u.vehicles.map(v=>v.id+' '+v.name).join(' '));const h=document.createElement('div');h.className='dispatch-unit-header';h.textContent=u.name+' — '+p.km;group.append(h);for(const v of u.vehicles){const label=document.createElement('label');label.className='dispatch-vehicle-item';const cb=document.createElement('input');cb.type='checkbox';cb.value=v.id;cb.dataset.unit=u.name;const linked=ev.vehicles.find(x=>String(x.id)===String(v.id)&&x.phase!=='DONE'&&!x.detachedReturn);cb.disabled=linked?(ospAlarmMode==='digitex'?!!linked.digitexSent:!!linked.eremizaInformed):(isVehicleInCombatAction(v.id)||gearBusy(v.id));cb.checked=alarmSelection().has(String(v.id))&&!cb.disabled;cb.onchange=()=>{if(cb.checked)alarmSelection().add(String(v.id));else alarmSelection().delete(String(v.id));};label.append(cb,document.createTextNode(v.id+' – '+v.name+(assigned.has(String(v.id))?' (zadysponowany)':cb.disabled?' (w akcji)':'')));group.append(label);}list.append(group);}
+ for(const {u,p} of units){const group=document.createElement('div');group.className='dispatch-unit-group';group.dataset.search=normalizeRadioText(u.name+' '+u.vehicles.map(v=>v.id+' '+v.name).join(' '));const h=document.createElement('div');h.className='dispatch-unit-header';h.textContent=u.name+' — '+p.km;group.append(h);for(const v of u.vehicles){const label=document.createElement('label');label.className='dispatch-vehicle-item';const cb=document.createElement('input');cb.type='checkbox';cb.value=v.id;cb.dataset.unit=u.name;const linked=ev.vehicles.find(x=>String(x.id)===String(v.id)&&x.phase!=='DONE'&&!x.detachedReturn);cb.disabled=withdrawn(v)|| (linked?(ospAlarmMode==='digitex'?!!linked.digitexSent:!!linked.eremizaInformed):(isVehicleInCombatAction(v.id)||gearBusy(v.id)));if(withdrawn(v))label.style.color="#c00000";cb.checked=alarmSelection().has(String(v.id))&&!cb.disabled;cb.onchange=()=>{if(cb.checked)alarmSelection().add(String(v.id));else alarmSelection().delete(String(v.id));};label.append(cb,document.createTextNode(v.id+' – '+v.name+(assigned.has(String(v.id))?' (zadysponowany)':cb.disabled?' (w akcji)':'')));group.append(label);}list.append(group);}
  filterOspAlarm();
 }
 function filterOspAlarm(){const q=normalizeRadioText(document.getElementById('osp-alarm-search').value);for(const g of document.querySelectorAll('#osp-alarm-list .dispatch-unit-group'))g.hidden=!g.dataset.search.includes(q);}
@@ -7073,13 +7081,16 @@ function swdPhoneRefresh(){
  if(swdPhonePanel?.isConnected)swdPhonePanel.refresh();
 }
 function swdPhoneRequest(text,id){
- if(!/\b(zadzwon\w*|telefonicznie|oddzwon\w*)\b/.test(normalizeRadioText(text)))return false;
+ if(!/\b(zadzwon\w*|telefonicznie|oddzwon\w*|przedzwon\w*)\b/.test(normalizeRadioText(text)))return false;
  const e=events.find(x=>x.id===id);const target=resolveRadioTarget(text,e?.vehicles||null,'phone')||resolveRadioTarget(text,null,'phone');
  if(!target)return false;
- const ev=e?.vehicles.some(v=>v.id===target.vehicle.id)?e:[...events].reverse().find(x=>x.vehicles?.some(v=>v.id===target.vehicle.id&&v.phase!=='DONE'));
+ const ev=e?.vehicles.some(v=>v.id===target.vehicle.id)?e:[...events].reverse().find(x=>x.vehicles?.some(v=>v.id===target.vehicle.id));
  if(!ev)return false;
  if(swdPhoneCalls.some(c=>c.id===ev.id&&c.vehicle===target.vehicle.id&&['waiting','ringing','active'].includes(c.status)))return true;
  const c={key:Date.now()+'-'+(++swdPhoneSequence),id:ev.id,vehicle:target.vehicle.id,label:target.alias||radioVehicleLabel(target.vehicle.id),status:'waiting',ringAt:Date.now()+5000+Math.random()*10000,logs:[]};swdPhoneCalls.unshift(c);
+ const ack='Przyjąłem, zaraz przedzwonię do stanowiska.';
+ if(e){const safe=String(text).replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));(e.radioLogs||=[]).push(`<div style="color:#00ff00">[${getSimulationTimeOnly()}] SKKM: ${safe}</div>`);incidentUpdate(e,target.vehicle,ack,currentCountyCallsign,true);}else{logToMainRadio(currentCountyCallsign,text,'#00ff00',false,true);logToMainRadio(target.vehicle.id+' ➔ '+currentCountyCallsign,ack,'#ffcc00',true,true);}
+
  if(swdPhoneCalls.length>100)swdPhoneCalls=swdPhoneCalls.filter((x,i)=>i<100||x.status!=='ended');
  return true;
 }
@@ -7088,6 +7099,19 @@ function swdPhoneTick(){
 }
 function swdPhoneAnswer(c,question,e,v){
  const q=normalizeRadioText(question),p=e.people;
+ const pick=a=>a[Math.floor(Math.random()*a.length)];
+ const f=e.phoneFacts||=( {owner:pick(['Marek Kowalski','Piotr Nowak','Anna Wiśniewska','Ewa Zielińska']),patient:pick(['Jan Nowak','Adam Kowalski','Maria Wójcik','Anna Mazur']),age:18+Math.floor(Math.random()*65),loss:e.falseAlarmDetected?0:e.type==='P'?5+Math.floor(Math.random()*96):Math.floor(Math.random()*16),saved:e.type==='P'?100+Math.floor(Math.random()*301):0,injury:p?.critical?'stan ciężki, uraz wielonarządowy':'stan stabilny, przytomna osoba, obrażenia wymagające oceny medycznej'} );
+ const report=ewidValues(e);
+ if(/wlascici/.test(q)){c.topic='owner';return 'Właściciel: '+(report.owner||f.owner)+'.';}
+ if(/strat|szkod|kwot|oszac|szacowan/.test(q))return 'Straty szacujemy na '+(report.loss!==''?report.loss:f.loss)+' tys. zł.';
+ if(/uratowan|mieni/.test(q))return 'Uratowane mienie: '+(report.saved!==''?report.saved:f.saved)+' tys. zł.';
+ if(/szpital|transport|przekazan|zrm/.test(q))return p?.injured?'Osobę poszkodowaną przekazano ZRM do dalszej oceny.':'Nie było osób wymagających transportu medycznego.';
+ if(/dane|nazwisko|imie|wiek|ile lat/.test(q)&&!/meldunk|ewid/.test(q)){if(c.topic==='owner')return 'Właściciel: '+(report.owner||f.owner)+'.';return p?.injured||p?.dead?'Dane osoby: '+f.patient+', wiek '+f.age+' lat.':'Nie odnotowano osób poszkodowanych.';}
+ if(/stan|obrazen|uraz|przytomn/.test(q)&&p?.injured)return 'Stan poszkodowanego: '+f.injury+'.';
+ if(e.status==='FINISHED'&&/przyczyn|powod/.test(q))return report.cause!==ewidCauses[0]?'Przypuszczalna przyczyna: '+report.cause+'.':'Przyczyna nie została jednoznacznie ustalona.';
+ if(e.status==='FINISHED'&&/dzialan|zrobiliscie|sprzet/.test(q))return report.actions||e.developmentReport||e.reconReport||'Działania zakończono, miejsce zdarzenia zabezpieczono.';
+ if(e.status==='FINISHED'&&/meldunk|ewid|podaj wszystko/.test(q))return `Straty: ${f.loss} tys. zł. Uratowane mienie: ${f.saved} tys. zł. Właściciel: ${f.owner}. ${peopleReport(e)||'Brak poszkodowanych.'}`;
+
  if(/\b(dziekuje|dzieki|do uslyszenia)\b/.test(q)&&q.split(' ').length<5)return 'Proszę bardzo.';
  if(/\b(dane|nazwisko|imie|pesel|wiek|lat|tozsamosc)\b/.test(q)&&! /meldunk|ewid/.test(q)){
   if(/wlascici/.test(q)||c.topic==='owner')return ewidReply('wlasciciel',e,v);
@@ -7096,8 +7120,8 @@ function swdPhoneAnswer(c,question,e,v){
  if(/wlascici/.test(q))c.topic='owner';
  if(/poszkod|rann|ofiar|zgon|ile osob|stan zdrowia|stan osoby|stan pacjent|przytomn|obrazen|uraz|stan (jej|jego)|jaki.*stan|co z nia|co z nim/.test(q)){
   c.topic='people';
-  if(!p||(!e.reconReport&&!e.falseAlarmDetected))return 'Nie mamy jeszcze potwierdzonych informacji o poszkodowanych.';
-  if(/stan|przytomn|obrazen|uraz|co z nia|co z nim/.test(q))return !p.injured?(p.dead?'Potwierdzono zgon.':'Nie ma osób poszkodowanych.'):p.critical?'Stan ciężki. Szczegóły medyczne nie są jeszcze potwierdzone.':'Nie mam potwierdzonej oceny stanu zdrowia ani szczegółów obrażeń.';
+  if(e.status!=='FINISHED'&&(!p||(!e.reconReport&&!e.falseAlarmDetected)))return 'Nie mamy jeszcze potwierdzonych informacji o poszkodowanych.';
+  if(/stan|przytomn|obrazen|uraz|co z nia|co z nim/.test(q))return !p?.injured?(p?.dead?'Potwierdzono zgon.':'Nie ma osób poszkodowanych.'):p.critical?'Stan ciężki. Szczegóły medyczne nie są jeszcze potwierdzone.':'Nie mam potwierdzonej oceny stanu zdrowia ani szczegółów obrażeń.';
   return peopleReport(e)||'Nie ma osób poszkodowanych.';
  }
  if(/\b(dane do meldunku|caly meldunek|podaj wszystko)\b/.test(q))return [ewidReply('dane do meldunku',e,v),p?(peopleReport(e)||'Nie ma osób poszkodowanych.'):''].filter(Boolean).join(' ');
