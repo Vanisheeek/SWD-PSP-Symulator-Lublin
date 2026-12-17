@@ -2502,7 +2502,6 @@ var RAW_PROFILES = [
                 true,
                 [
                     ["302[L]21", "GBA 3/30 Iveco Eurocargo 150-320/MotoTruck", 3],
-                    ["302[L]21", "GBA 3/30 Iveco Eurocargo 150-320/MotoTruck", 3],
                     ["302[L]25", "GCBA 5/32 MAN TGM 18.320/Stolarczyk", 5],
                     ["302[L]26", "GCBA 10/61 Scania P450 XT/Szczęśniak", 2],
                     ["302[L]51", "SD 37 Iveco Magirus 160E30/Magirus", 2],
@@ -2903,6 +2902,7 @@ var RAW_PROFILES = [
                 true,
                 [
                     ["339[L]96", "GBA 4,2/16 Volvo FL280/Bocar", 6]
+                    ["339[L]97", "SLOp Volkswagen Passat", 6]
                 ]
             ],
             [
@@ -3085,7 +3085,7 @@ var RAW_PROFILES = [
                 ]
             ],
             [
-                "OSP Miłocin - Czajki",
+                "OSP KSRG Miłocin - Czajki",
                 "Miłocin - Czajki",
                 "Palikije Drugie 29A, 24-204 Palikije Drugie",
                 51.24756467880187,
@@ -3303,6 +3303,17 @@ var RAW_PROFILES = [
                 true,
                 [
                     ["338[L]69", "GBA 2,3/16 Star 266/Dragon", 6]
+                ]
+            ],
+            [
+                "OSP Radawczyk",
+                "Radawczyk",
+                "Radawczyk Drugi 33, 21-030 Radawczyk Drugi",
+                51.183154542690566, 22.41088903298169,
+                true,
+                [
+                    ["338[L]46", "GCBA 9,5/50 Scania G440/Wawrzaszek", 3],
+                    ["338[L]68", "GLBA 1/16 Mercedes Benz", 6]
                 ]
             ],
             [
