@@ -45,7 +45,7 @@ module.exports = async function engine(saved, sound) {
   w.fetch = (url, options = {}) => {
     if (process.env.SWD_OFFLINE === "1")
       return Promise.reject(Error("offline"));
-    const limit = AbortSignal.timeout(6000);
+    const limit = AbortSignal.timeout(15000);
     return fetch(url, {
       ...options,
       signal: options.signal ? AbortSignal.any([options.signal, limit]) : limit,

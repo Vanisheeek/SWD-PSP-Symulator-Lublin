@@ -435,7 +435,7 @@ async function loadRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
         const controller = new AbortController();
         // OSRM czasem odpowiada wolniej dla długich tras do ekspresówek.
         // Krótki timeout powodował prostą linię zamiast rzeczywistej trasy.
-        const timeoutId = setTimeout(() => controller.abort(), 3500);
+        const timeoutId = setTimeout(() => controller.abort(), 12000);
         try {
             const geomParam = withGeometry ? '?overview=full&geometries=geojson&alternatives=false' : '?overview=false';
             const url = `https://${host}/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
@@ -1782,7 +1782,7 @@ function getVehicleCurrentCoords(vehId, unitName) {
     }
 
     if (baseLoc && Number.isFinite(Number(baseLoc.lat)) && Number.isFinite(Number(baseLoc.lng))) {
-        return v.returnOrigin || null;
+        return v.returnOrigin || [evLat,evLng];
     }
     return [evLat, evLng];
 }
@@ -2748,7 +2748,7 @@ function updateMapMarkers() {
                 const lerp = (a,b,t) => a.map((n,i)=>Number(n)+(Number(b[i])-Number(n))*t);
                 const position = (path,from,to,t) => {
                     const pts = Array.isArray(path) ? path.filter(valid) : [];
-                    if(pts.length < 2) return lerp(valid(pts[0])?pts[0]:from,to,t);
+                    if(pts.length < 2) return valid(pts[0])?pts[0]:from;
                     const n=t*(pts.length-1), i=Math.floor(n);
                     return lerp(pts[i],pts[Math.min(i+1,pts.length-1)],n-i);
                 };
@@ -2765,7 +2765,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:#e74c3c; color:#ffffff; border:2px solid #78281f; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Dojazd${v.travelGeometry?.length>1?'':' – szac.'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:#e74c3c; color:#ffffff; border:2px solid #78281f; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Dojazd${v.travelGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -2781,7 +2781,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:#3498db; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Powrót${v.returnGeometry?.length>1?'':' – szac.'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:#3498db; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Powrót${v.returnGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -5010,7 +5010,7 @@ async function confirmDispatch(selection = null) {
                         const route=await getRoadRouting(pos[0],pos[1],destLat,destLng,true);
                         const base=unitExactLocations[u.name]; const back=base?await getRoadRouting(destLat,destLng,base.lat,base.lng,true):null;
                         const sec=Math.max(1,Math.round(route.durationSec||1)), ret=Math.max(1,Math.round(back?.durationSec||sec));
-                        newSelection.push({...v,unitName:u.name,phase:'TRAVEL',prepTime:0,travelTime:sec,baseRouteSeconds:sec,returnTime:ret,returnRouteSeconds:ret,travelGeometry:route.coordinates||[],returnGeometry:back?.coordinates||[...(route.coordinates||[])].reverse(),reassignedFromRoute:true,redirectedPlanId:plan?.id,redirectedPlannedEventId:linkedEvent?.id}); break;
+                        newSelection.push({...v,unitName:u.name,phase:'TRAVEL',prepTime:0,travelOrigin:pos,travelTime:sec,baseRouteSeconds:sec,returnTime:ret,returnRouteSeconds:ret,travelGeometry:route.coordinates||[],returnGeometry:back?.coordinates||[...(route.coordinates||[])].reverse(),reassignedFromRoute:true,redirectedPlanId:plan?.id,redirectedPlannedEventId:linkedEvent?.id}); break;
                     }
                     // Najpierw zawsze alarmujemy jednostkę i odliczamy czas przygotowania.
                     // Dopiero po jego zakończeniu AI losuje wyjazd albo odmowę.
@@ -5176,6 +5176,35 @@ function allDispatchedUnitsArrived(ev) {
     return assigned.length > 0 && assigned.every(v => v.phase === 'ONSITE');
 }
 
+const pendingRoadRetries = new WeakMap();
+function ensureMovingRoad(ev,v,returning){
+    const field=returning?'returnGeometry':'travelGeometry';
+    if(v[field]?.length>1)return true;
+    if(!window.swdEngine)return false;
+    const now=Date.now();
+    if((pendingRoadRetries.get(v)||0)>now)return false;
+    const base=unitExactLocations[v.unitName];
+    const point=x=>Array.isArray(x)?x:[x?.lat,x?.lng];
+    const target=point(v.recalledReturnTarget||base);
+    const incident=[ev.lat,ev.lng];
+    const from=v[field]?.[0]|| (returning?point(v.returnOrigin||incident):point(v.travelOrigin||v.recalledReturnTarget||base));
+    const to=returning?target:incident;
+    if(![...from,...to].every(n=>n!=null&&Number.isFinite(Number(n))))return false;
+    if(haversineKm(...from,...to)<0.015){v[field]=[from,from];return true;}
+    pendingRoadRetries.set(v,Infinity);
+    const phase=v.phase;
+    getRoadRouting(...from,...to,true).then(route=>{
+        if(v.phase!==phase||v[field]?.length>1)return;
+        if(route.coordinates?.length>1){
+            v[field]=route.coordinates;
+            const sec=Math.max(1,Math.round(route.durationSec));
+            if(returning)v.returnTime=v.returnRouteSeconds=sec;
+            else {v.travelTime=v.baseRouteSeconds=sec;delete v.railStops;}
+            saveSimulationState();
+        }
+    }).catch(console.warn).finally(()=>pendingRoadRetries.set(v,Date.now()+20000));
+    return false;
+}
 function runSimulationTick() {
     advanceSimulationClock();
     processWeatherGame();
@@ -5203,6 +5232,7 @@ function runSimulationTick() {
             const departedThisTick=[];
             ev.vehicles.forEach(v => {
                 if (v.detachedReturn === true && v.phase === 'RETURN') {
+                    if(!ensureMovingRoad(ev,v,true))return;
                     if (v.returnTime > 0) { v.returnTime--; needsRender = true; }
                     else {
                         v.phase = 'DONE';
@@ -5266,6 +5296,7 @@ function runSimulationTick() {
                     }
                 }
                 else if (v.phase === 'TRAVEL') {
+                    if(!ensureMovingRoad(ev,v,false))return;
                     // Awarie wyłączone na życzenie gracza.
                     if (v.travelTime > 0) { if(!handleDelay(ev,v)) v.travelTime--; needsRender = true; }
                     else {
@@ -5318,6 +5349,7 @@ function runSimulationTick() {
             if(ev.serviceLog?.some(r=>!r.end))updateServices(ev);
             ev.vehicles.forEach(v => {
                 if (v.phase === 'RETURN') {
+                    if(!ensureMovingRoad(ev,v,true))return;
                     if (v.returnTime > 0) { v.returnTime--; needsRender = true; }
                     else {
                         v.phase = 'DONE';
@@ -5604,7 +5636,10 @@ function saveEvent(alarmMode = null) {
                 }
 
                 let from = eventCoords ? { lat: Number(eventCoords.lat), lng: Number(eventCoords.lng) } : null;
-                if (oldVehicle.phase === 'TRAVEL' && Array.isArray(oldVehicle.travelGeometry) && oldVehicle.travelGeometry.length) {
+                if (oldVehicle.phase === 'TRAVEL' && !oldVehicle.travelGeometry?.length) {
+                    const start=oldVehicle.travelOrigin||oldVehicle.recalledReturnTarget||unitLoc;
+                    if(start) from=Array.isArray(start)?{lat:start[0],lng:start[1]}:start;
+                } else if (oldVehicle.phase === 'TRAVEL' && Array.isArray(oldVehicle.travelGeometry) && oldVehicle.travelGeometry.length) {
                     const total = Math.max(1, Number(oldVehicle.baseRouteSeconds) || Number(oldVehicle.travelTime) || 1);
                     const progress = Math.max(0, Math.min(1, 1 - (Number(oldVehicle.travelTime) / total)));
                     const pointIndex = Math.min(oldVehicle.travelGeometry.length - 1, Math.floor(progress * (oldVehicle.travelGeometry.length - 1)));
@@ -5796,13 +5831,13 @@ function turnBack(v,pzr){
     const progress=Math.max(0,Math.min(1,1-v.travelTime/Math.max(1,v.baseRouteSeconds)));
     const index=Math.floor(progress*(path.length-1));
     const stop=v.delayPlan?.rail&&v.delayPlan.sent&&!v.delayPlan.cleared?v.delayPlan.point:null;
-    const origin=stop||path[index];
+    const origin=stop||path[index]||v.travelOrigin||[ (v.recalledReturnTarget||unitExactLocations[v.unitName])?.lat, (v.recalledReturnTarget||unitExactLocations[v.unitName])?.lng ];
     delete v.delayPlan;
     v.returnOrigin=origin;
     v.returnGeometry=path.slice(0,index+1).reverse();
     if(stop)v.returnGeometry.unshift(stop);
     v.returnRouteSeconds=Math.max(1,Math.round(v.baseRouteSeconds*progress));
-    if(!origin||!v.reassignedFromRoute)return;
+    if(!origin||!origin.every(Number.isFinite)||(!v.reassignedFromRoute&&path.length>1))return;
     const target=pzr||unitExactLocations[v.unitName];
     if(!target)return;
     v.returnGeometry=[origin];
@@ -5990,7 +6025,7 @@ async function createPlannedOuting(exercise){
  const coords=urban?await resolveExactCoordinates(venue.street,venue.city):loc;
  if(!coords||coords.approximate||county!==currentCountyId||v.status!=='green'||isVehicleInCombatAction(v.id))return;
  const route=urban?await getRoadRouting(loc.lat,loc.lng,coords.lat,coords.lng,true):{durationSec:2,coordinates:[[loc.lat,loc.lng],[coords.lat,coords.lng]]};
- if(county!==currentCountyId||v.status!=='green'||isVehicleInCombatAction(v.id))return;
+ if(!route.coordinates?.length||county!==currentCountyId||v.status!=='green'||isVehicleInCombatAction(v.id))return;
  const duration=exercise?15+Math.floor(Math.random()*11):20+Math.floor(Math.random()*26);
  const depart=simClockSeconds+(exercise?12:15*60), ticks=Math.max(2,Math.round(route.durationSec||2));
  const plan={id:'plan-'+simClockSeconds+'-'+v.id,kind:exercise?'ćwiczenia':'zabezpieczenie imprezy',city:venue.city,street:venue.street,venue:venue.name,unit:u.name,vehicleId:v.id,lat:coords.lat,lng:coords.lng,departGame:depart,arriveGame:depart+ticks*12,endGame:depart+ticks*12+duration*60,routeTicks:ticks,geometry:route.coordinates||[],state:'scheduled'};
