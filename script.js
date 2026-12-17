@@ -2735,56 +2735,58 @@ function updateMapMarkers() {
         const evLat = hasSavedCoordinates ? Number(ev.lat) : fallback[0];
         const evLng = hasSavedCoordinates ? Number(ev.lng) : fallback[1];
 
-        ev.vehicles.forEach(v => {
-            if ((v.phase === 'TRAVEL' || v.phase === 'RETURN') && v.baseRouteSeconds > 0) {
+        ev.vehicles.forEach((v, vehicleIndex) => {
+            if ((v.phase === 'TRAVEL' || v.phase === 'RETURN') ) {
                 const unitLoc = unitExactLocations[v.unitName];
                 if (!unitLoc) return;
 
+                const point = x => Array.isArray(x) ? x : [x?.lat,x?.lng];
+                const valid = x => x && x.length >= 2 && x.every(n => n != null && Number.isFinite(Number(n)));
+                const base = point(unitLoc), destination = [evLat,evLng];
+                const target = point(v.recalledReturnTarget || unitLoc);
+                const origin = point(v.travelOrigin || v.recalledReturnTarget || unitLoc);
+                const lerp = (a,b,t) => a.map((n,i)=>Number(n)+(Number(b[i])-Number(n))*t);
+                const position = (path,from,to,t) => {
+                    const pts = Array.isArray(path) ? path.filter(valid) : [];
+                    if(pts.length < 2) return lerp(valid(pts[0])?pts[0]:from,to,t);
+                    const n=t*(pts.length-1), i=Math.floor(n);
+                    return lerp(pts[i],pts[Math.min(i+1,pts.length-1)],n-i);
+                };
+                if(!valid(base)||!valid(destination))return;
                 let progress = 0;
                 let currLat = evLat, currLng = evLng;
 
                 if (v.phase === 'TRAVEL') {
-                    progress = Math.max(0, Math.min(1, 1 - (v.travelTime / v.baseRouteSeconds)));
-                    
-                    if (v.travelGeometry && v.travelGeometry.length > 0) {
-                        const idx = Math.min(v.travelGeometry.length - 1, Math.floor(progress * (v.travelGeometry.length - 1)));
-                        currLat = v.travelGeometry[idx][0];
-                        currLng = v.travelGeometry[idx][1];
-                        if(v.delayPlan?.rail&&v.delayPlan.sent&&!v.delayPlan.cleared)[currLat,currLng]=v.delayPlan.point;
-                    } else {
-                        return;
-                    }
+                    progress = Math.max(0, Math.min(1, 1 - (Number(v.travelTime)||0) / Math.max(1,Number(v.baseRouteSeconds)||Number(v.travelTime)||1)));
+                    [currLat,currLng]=position(v.travelGeometry,valid(origin)?origin:base,destination,progress);
+                    if(v.delayPlan?.rail&&v.delayPlan.sent&&!v.delayPlan.cleared&&valid(v.delayPlan.point))[currLat,currLng]=v.delayPlan.point;
 
                     const movingMarker = L.marker([currLat, currLng], {
+                        zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:#e74c3c; color:#ffffff; border:2px solid #78281f; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Dojazd)</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:#e74c3c; color:#ffffff; border:2px solid #78281f; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Dojazd${v.travelGeometry?.length>1?'':' – szac.'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
                     movingMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Dojazd drogą do ${ev.city}</div>`);
-                    put('travel:'+ev.id+':'+v.unitName+':'+v.id,movingMarker);
+                    put('travel:'+ev.id+':'+v.unitName+':'+v.id+':'+vehicleIndex,movingMarker);
 
                 } else if (v.phase === 'RETURN') {
-                    progress = Math.max(0, Math.min(1, 1 - (v.returnTime / (v.returnRouteSeconds || v.baseRouteSeconds))));
-
-                    if (v.returnGeometry && v.returnGeometry.length > 0) {
-                        const idx = Math.min(v.returnGeometry.length - 1, Math.floor(progress * (v.returnGeometry.length - 1)));
-                        currLat = v.returnGeometry[idx][0];
-                        currLng = v.returnGeometry[idx][1];
-                    } else {
-                        return;
-                    }
+                    progress = Math.max(0, Math.min(1, 1 - (Number(v.returnTime)||0) / Math.max(1,Number(v.returnRouteSeconds)||Number(v.baseRouteSeconds)||Number(v.returnTime)||1)));
+                    const from=point(v.returnOrigin);
+                    [currLat,currLng]=position(v.returnGeometry,valid(from)?from:destination,valid(target)?target:base,progress);
 
                     const returnMarker = L.marker([currLat, currLng], {
+                        zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:#3498db; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Powrót)</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:#3498db; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Powrót${v.returnGeometry?.length>1?'':' – szac.'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
                     returnMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Powrót do ${v.returnDestinationLabel || 'miejsca, z którego został zawrócony'}</div>`);
-                    put('return:'+ev.id+':'+v.unitName+':'+v.id,returnMarker);
+                    put('return:'+ev.id+':'+v.unitName+':'+v.id+':'+vehicleIndex,returnMarker);
                 }
             }
         });
@@ -5030,7 +5032,7 @@ async function confirmDispatch(selection = null) {
 
                         newSelection.push({
                             ...v, unitName: u.name, phase: 'TRAVEL', prepTime: 0,
-                            reassignedFromRoute: true, reassignedFromEventId: retState.event.id,
+                            travelOrigin: curCoords, reassignedFromRoute: true, reassignedFromEventId: retState.event.id,
                             pzrEventId: pzrEv ? pzrEv.id : null,
                             recalledReturnTarget: (() => {
                                 const oldGeom = retState.vehicleEntry.returnGeometry;
@@ -5621,6 +5623,7 @@ function saveEvent(alarmMode = null) {
                 oldVehicle.returnTime = Math.max(5, Math.round(returnRoute.durationSec || 5));
                 oldVehicle.returnRouteSeconds = oldVehicle.returnTime;
                 oldVehicle.baseRouteSeconds = oldVehicle.returnTime;
+                oldVehicle.returnOrigin = [from.lat,from.lng];
                 oldVehicle.returnGeometry = returnRoute.coordinates || [];
                 oldVehicle.travelTime = 0;
                 detachedReturnVehicles.push(oldVehicle);
