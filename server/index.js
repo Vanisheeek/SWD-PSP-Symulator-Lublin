@@ -95,6 +95,13 @@ function frame(r, force = false) {
   const patch = {};
   r.last ||= new Map();
   for (const [k, v] of Object.entries(r.game.state())) {
+    if(k==='events'){
+      const previous=r.eventFrames||new Map(), next=new Map(), changed=[];
+      for(const e of v){const json=JSON.stringify(e);next.set(e.id,json);if(previous.get(e.id)!==json)changed.push(e);}
+      if(force||!r.eventFrames)patch.events=v;
+      else {const removed=[...previous.keys()].filter(id=>!next.has(id));if(changed.length||removed.length)patch.eventDelta={changed,removed,order:v.map(e=>e.id)};}
+      r.eventFrames=next;continue;
+    }
     const json = JSON.stringify(v);
     if (force || r.last.get(k) !== json) {
       patch[k] = v;

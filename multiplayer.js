@@ -53,9 +53,11 @@ function pzrAssignments(list) {
   return JSON.stringify(list.filter(e=>e.type==='PZR'&&e.status==='ACTIVE')
     .map(e=>[e.id,e.city,e.vehicles.map(v=>v.id)]));
 }
+function swdGearSignature(list){return JSON.stringify(list.flatMap(e=>(e.vehicles||[]).filter(v=>v.gear&&v.phase!=='DONE').map(v=>[v.gear.id,v.phase])));}
 function swdFrame(json) {
-  const old = swdState(),
-    data = { ...old, ...JSON.parse(json) },
+  const old = swdState(), incoming=JSON.parse(json);
+  if(incoming.eventDelta){const d=incoming.eventDelta, byId=new Map(old.events.map(e=>[e.id,e]));for(const id of d.removed)byId.delete(id);for(const e of d.changed)byId.set(e.id,e);incoming.events=d.order.map(id=>byId.get(id)).filter(Boolean);delete incoming.eventDelta;}
+  const data = { ...old, ...incoming },
     get = (id) => document.getElementById(id);
   const changed = (k) => old[k] !== data[k];
   swdRestore(data);
@@ -66,7 +68,7 @@ function swdFrame(json) {
     changed("unitsPSP") ||
     changed("unitsOSP") ||
     changed("unitExactLocations") ||
-    (changed("events") && pzrAssignments(old.events)!==pzrAssignments(events))
+    (changed("events") && (pzrAssignments(old.events)!==pzrAssignments(events)||swdGearSignature(old.events)!==swdGearSignature(events)))
   ) {
     renderUnits();
     if (get("modal-sis")?.style.display === "flex") renderSiSManagerList();
@@ -83,7 +85,7 @@ function swdFrame(json) {
     selectEvent(events.at(-1).id);
   else {
     renderEvents();
-    renderSelectedEventDetails();
+    if(old.events.find(e=>e.id===selectedEvIdForRadio)!==events.find(e=>e.id===selectedEvIdForRadio))renderSelectedEventDetails();
   }
   }
   if (

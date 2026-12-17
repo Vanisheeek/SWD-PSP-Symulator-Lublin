@@ -2679,10 +2679,20 @@ function initLeafletMap() {
     });
 }
 
+let swdMarkerCache=new Map();
 function updateMapMarkers() {
     if (!leafletMap || !mapMarkersLayer || !window.L) return;
     if(document.getElementById('view-map-container')?.style.display==='none')return;
-    mapMarkersLayer.clearLayers();
+    const seen=new Set();
+    function put(key,marker){
+        seen.add(key); const old=swdMarkerCache.get(key);
+        if(old && mapMarkersLayer.hasLayer(old)){
+            if(!old.getLatLng().equals(marker.getLatLng()))old.setLatLng(marker.getLatLng());
+            if(old.options.icon.options.html!==marker.options.icon.options.html)old.setIcon(marker.options.icon);
+            const content=marker.getPopup()?.getContent();
+            if(content!==undefined&&old.getPopup()?.getContent()!==content)old.setPopupContent(content);
+        }else{mapMarkersLayer.addLayer(marker);swdMarkerCache.set(key,marker);}
+    }
     if(!stationLayer)stationLayer=L.layerGroup().addTo(leafletMap);
     if(!stationStamp||stationStamp[0]!==unitsPSP||stationStamp[1]!==unitsOSP||stationStamp[2]!==unitExactLocations){
     stationStamp=[unitsPSP,unitsOSP,unitExactLocations];
@@ -2753,7 +2763,7 @@ function updateMapMarkers() {
                         })
                     });
                     movingMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Dojazd drogą do ${ev.city}</div>`);
-                    mapMarkersLayer.addLayer(movingMarker);
+                    put('travel:'+ev.id+':'+v.unitName+':'+v.id,movingMarker);
 
                 } else if (v.phase === 'RETURN') {
                     progress = Math.max(0, Math.min(1, 1 - (v.returnTime / (v.returnRouteSeconds || v.baseRouteSeconds))));
@@ -2774,7 +2784,7 @@ function updateMapMarkers() {
                         })
                     });
                     returnMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Powrót do ${v.returnDestinationLabel || 'miejsca, z którego został zawrócony'}</div>`);
-                    mapMarkersLayer.addLayer(returnMarker);
+                    put('return:'+ev.id+':'+v.unitName+':'+v.id,returnMarker);
                 }
             }
         });
@@ -2818,7 +2828,7 @@ function updateMapMarkers() {
                 </div>
             </div>
         `);
-        mapMarkersLayer.addLayer(marker);
+        put('event:'+ev.id,marker);
         }
     });
 
@@ -2829,8 +2839,9 @@ function updateMapMarkers() {
             icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%, -50%); background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 CPR – oczekuje na przyjęcie</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
         });
         cprMarker.bindPopup(`<b>NOWA FORMATKA CPR</b><br>${currentCPRData.city || ''}, ${currentCPRData.street || ''}<br>${currentCPRData.desc || ''}`);
-        mapMarkersLayer.addLayer(cprMarker);
+        put('cpr',cprMarker);
     }
+    for(const [key,marker] of swdMarkerCache)if(!seen.has(key)){mapMarkersLayer.removeLayer(marker);swdMarkerCache.delete(key);}
 }
 
 function switchMainView(viewType) {
@@ -3105,7 +3116,7 @@ function renderSiSManagerList() {
 
 function setVehicleStatusManual(vehId, newStatus) {
     [...unitsPSP, ...unitsOSP].forEach(u => {
-        const v = u.vehicles.find(x => x.id === vehId);
+        const v = u.vehicles.find(x => x.id === vehId&&!withdrawn(x));
         if (v && !withdrawn(v)) v.status = newStatus;
     });
     renderUnits(); renderSiSManagerList(); updateMapMarkers(); saveSimulationState();
@@ -4447,18 +4458,21 @@ function renderUnits() {
     if (window.swdEngine) return;
     const pspGrid = document.getElementById('grid-psp');
     const ospGrid = document.getElementById('grid-osp');
-    if (pspGrid) pspGrid.innerHTML = unitsPSP.map(u => createUnitHTML(u)).join('');
-    if (ospGrid) ospGrid.innerHTML = unitsOSP.map(u => createUnitHTML(u)).join('');
+    const pzr=new Map(), carriers=new Map();
+    for(const e of events)for(const v of e.vehicles||[]){if(e.status==='ACTIVE'&&e.type==='PZR')pzr.set(v.id,e);if(v.gear&&v.phase!=='DONE'&&!carriers.has(v.gear.id))carriers.set(v.gear.id,v);}
+    for(const [grid,units] of [[pspGrid,unitsPSP],[ospGrid,unitsOSP]])if(grid){const html=units.map(u=>createUnitHTML(u,pzr,carriers)).join('');if(grid._swdHtml!==html){grid.innerHTML=html;grid._swdHtml=html;}}
+
 }
 
-function createUnitHTML(unit) {
+function createUnitHTML(unit,pzr,carriers) {
     const exactAddr = unitExactLocations[unit.name]?.address || "";
-    const unitHasPzr = unit.vehicles.some(v => v.status === 'yellow' || getActivePzrForVehicle(v.id) !== null);
+    const lookup=id=>pzr?pzr.get(id)||null:getActivePzrForVehicle(id);
+    const unitHasPzr = unit.vehicles.some(v => v.status === 'yellow' || lookup(v.id) !== null);
 
     let vehiclesHTML = unit.vehicles.length === 0 ? `<div style="padding: 4px; color: #888; font-style: italic;">Brak pojazdów</div>` :
         unit.vehicles.map(v => {
-            const pzrEv = getActivePzrForVehicle(v.id);
-            const carrier=gearKind(v)?events.flatMap(e=>e.vehicles||[]).find(x=>x.gear?.id===v.id&&x.phase!=='DONE'):null;
+            const pzrEv = lookup(v.id);
+            const carrier=gearKind(v)?(carriers?carriers.get(v.id):events.flatMap(e=>e.vehicles||[]).find(x=>x.gear?.id===v.id&&x.phase!=='DONE')):null;
             const gearStatus=withdrawn(v)?'red':carrier?(carrier.phase==='ONSITE'?'red':'orange'):v.status;
             const isYellowRow = v.status === 'yellow' || pzrEv !== null;
             const pzrBadge = pzrEv ? ` <span style="background:#f1c40f; color:#000; padding:0 4px; border-radius:2px; font-weight:bold; font-size:9px;">PZR (${pzrEv.city})</span>` : '';
@@ -4903,11 +4917,11 @@ async function openDispatchModal() {
 
 function gearKind(v){const n=String(v?.name||'');return /^kontener\b/i.test(n)?'container':/^przyczep/i.test(n)?'trailer':/^(łód|lod|ponton)/i.test(n)||/\]Ł/i.test(v?.id||'')?'boat':'';}
 function withdrawn(v){return /wycofan/i.test(v?.name||'');}
-function gearProfile(id,unit){return [...unitsPSP,...unitsOSP].find(u=>u.name===unit)?.vehicles.find(v=>v.id===id);}
+function gearProfile(id,unit){return [...unitsPSP,...unitsOSP].find(u=>u.name===unit)?.vehicles.find(v=>v.id===id&&!withdrawn(v));}
 function gearCarrier(v,g){return !gearKind(v)&&(g==='container'?/^SCK/i.test(v.name):/^(G(?:C|L)?BA|S(?:LR|R|LKw|LBus|CK|CR))/i.test(v.name));}
 function gearBusy(id){return events.some(e=>e.vehicles?.some(v=>v.phase!=='DONE'&&v.gear?.id===id));}
 function gearChoices(boxes){
- const all=Array.from(boxes); if(all.some(c=>withdrawn(gearProfile(c.value,c.dataset.unit))))throw Error('Pojazd wycofany nie może zostać zadysponowany.'); const cars=all.filter(c=>!gearKind(gearProfile(c.value,c.dataset.unit))), gear=all.filter(c=>gearKind(gearProfile(c.value,c.dataset.unit))), links=new Map();
+ const all=Array.from(boxes); if(all.some(c=>c.disabled||!gearProfile(c.value,c.dataset.unit)))throw Error('Pojazd wycofany nie może zostać zadysponowany.'); const cars=all.filter(c=>!gearKind(gearProfile(c.value,c.dataset.unit))), gear=all.filter(c=>gearKind(gearProfile(c.value,c.dataset.unit))), links=new Map();
  for(const c of cars){const old=selectedVehicles.find(v=>v.id===c.value&&v.unitName===c.dataset.unit)||getReturningVehicleState(c.value)?.vehicleEntry;if(old?.gear)links.set(c.value,old.gear);}
  for(const c of gear){const g=gearProfile(c.value,c.dataset.unit);if([...links.values()].some(x=>x.id===g.id))continue;
  const carrier=cars.find(x=>x.dataset.unit===c.dataset.unit&&!links.has(x.value)&&gearCarrier(gearProfile(x.value,x.dataset.unit),gearKind(g))&&!isVehicleInCombatAction(x.value)&&!getReturningVehicleState(x.value)&&!getActivePzrForVehicle(x.value));
@@ -4964,7 +4978,7 @@ async function confirmDispatch(selection = null) {
         } else {
             for (const u of [...unitsPSP, ...unitsOSP]) {
                 if(u.name!==cb.dataset.unit) continue;
-                const v = u.vehicles.find(veh => veh.id === vehId);
+                const v = u.vehicles.find(veh => veh.id === vehId&&!withdrawn(veh));
                 const linkedEvent = events.find(e=>e.plannedOuting&&e.status==='ACTIVE'&&e.vehicles.some(x=>x.id===vehId&&['TRAVEL','ONSITE'].includes(x.phase)));
                 if (v && !withdrawn(v) && (!isVehicleInCombatAction(v.id)||linkedEvent)) {
                     const plan = plannedOutings.find(p=>p.vehicleId===v.id && ['departed','returning','linked'].includes(p.state));
@@ -5176,7 +5190,7 @@ function runSimulationTick() {
                         stampEremiza(ev,v,'returnTime');
                         const activePzr = getActivePzrForVehicle(v.id);
                         [...unitsPSP, ...unitsOSP].forEach(u => {
-                            const veh = u.vehicles.find(vObj => vObj.id === v.id);
+                            const veh = u.vehicles.find(vObj => vObj.id === v.id&&!withdrawn(vObj));
                             if (veh) veh.status = activePzr ? 'yellow' : 'green';
                         });
                         logToMainRadio(
@@ -5212,7 +5226,7 @@ function runSimulationTick() {
                             v.phase = 'DONE';
                             v.refusalReason = refusalReason; finishEremiza(ev,v,false);
                             [...unitsPSP, ...unitsOSP].forEach(u => {
-                                const unitVehicle = u.vehicles.find(unitVehicle => unitVehicle.id === v.id);
+                                const unitVehicle = u.vehicles.find(unitVehicle => unitVehicle.id === v.id&&!withdrawn(unitVehicle));
                                 if (unitVehicle) unitVehicle.status = 'green';
                             });
                             const crewCount = Number.isFinite(Number(v.obsada)) ? Number(v.obsada) : null;
@@ -5240,7 +5254,7 @@ function runSimulationTick() {
                         stampEremiza(ev,v,'arrival');
                         updateIncidentCommand(ev, v);
                         [...unitsPSP, ...unitsOSP].forEach(u => {
-                            const veh = u.vehicles.find(vObj => vObj.id === v.id);
+                            const veh = u.vehicles.find(vObj => vObj.id === v.id&&!withdrawn(vObj));
                             if (veh) {
                                 if (ev.type === 'PZR') {
                                     if (!isVehicleInCombatAction(v.id)) veh.status = 'yellow';
@@ -5292,7 +5306,7 @@ function runSimulationTick() {
                         const activePzr = (ev.type !== 'PZR') ? getActivePzrForVehicle(v.id) : null;
 
                         [...unitsPSP, ...unitsOSP].forEach(u => {
-                            const veh = u.vehicles.find(vObj => vObj.id === v.id);
+                            const veh = u.vehicles.find(vObj => vObj.id === v.id&&!withdrawn(vObj));
                             if (veh) veh.status = activePzr ? 'yellow' : 'green';
                         });
 
@@ -5545,7 +5559,7 @@ function saveEvent(alarmMode = null) {
                     oldVehicle.returnTime = 0;
                     oldVehicle.detachedReturn = false;
                     [...unitsPSP, ...unitsOSP].forEach(unit => {
-                        const unitVehicle = unit.vehicles.find(item => item.id === oldVehicle.id);
+                        const unitVehicle = unit.vehicles.find(item => item.id === oldVehicle.id&&!withdrawn(item));
                         if (unitVehicle) {
                             const activePzr = getActivePzrForVehicle(oldVehicle.id);
                             unitVehicle.status = activePzr ? 'yellow' : 'green';
@@ -5726,7 +5740,7 @@ ev.type = typeVal;
 
         selectedVehicles.forEach(sv => {
             [...unitsPSP, ...unitsOSP].forEach(u => {
-                const v = u.vehicles.find(veh => veh.id === sv.id);
+                const v = u.vehicles.find(veh => veh.id === sv.id&&!withdrawn(veh));
                 if (v) {
                     if (typeVal === 'PZR') v.status = 'yellow';
                     else if (v.status === 'green' || v.status === 'yellow') v.status = 'orange';
@@ -5818,7 +5832,7 @@ function triggerEventFinishAndReturn(ev) {
         
 
             [...unitsPSP, ...unitsOSP].forEach(u => {
-                const veh = u.vehicles.find(vObj => vObj.id === sv.id);
+                const veh = u.vehicles.find(vObj => vObj.id === sv.id&&!withdrawn(vObj));
                 if (veh) veh.status = 'orange';
             });
 
@@ -5826,7 +5840,7 @@ function triggerEventFinishAndReturn(ev) {
             sv.phase = 'DONE';
             sv.returnTime = 0;
             [...unitsPSP, ...unitsOSP].forEach(u => {
-                const veh = u.vehicles.find(vObj => vObj.id === sv.id);
+                const veh = u.vehicles.find(vObj => vObj.id === sv.id&&!withdrawn(vObj));
                 if (veh) veh.status = activePzr ? 'yellow' : 'green';
             });
             logToMainRadio(
@@ -7100,13 +7114,13 @@ function swdPhoneTick(){
 function swdPhoneAnswer(c,question,e,v){
  const q=normalizeRadioText(question),p=e.people;
  const pick=a=>a[Math.floor(Math.random()*a.length)];
- const f=e.phoneFacts||=( {owner:pick(['Marek Kowalski','Piotr Nowak','Anna Wiśniewska','Ewa Zielińska']),patient:pick(['Jan Nowak','Adam Kowalski','Maria Wójcik','Anna Mazur']),age:18+Math.floor(Math.random()*65),loss:e.falseAlarmDetected?0:e.type==='P'?5+Math.floor(Math.random()*96):Math.floor(Math.random()*16),saved:e.type==='P'?100+Math.floor(Math.random()*301):0,injury:p?.critical?'stan ciężki, uraz wielonarządowy':'stan stabilny, przytomna osoba, obrażenia wymagające oceny medycznej'} );
+ const f=e.phoneFacts||=( {owner:pick(['Marek Kowalski','Piotr Nowak','Anna Wiśniewska','Ewa Zielińska']),patient:pick(['Jan Nowak','Adam Kowalski','Maria Wójcik','Anna Mazur']),age:18+Math.floor(Math.random()*65),loss:e.falseAlarmDetected?0:e.type==='P'?5+Math.floor(Math.random()*96):/poszuk|otwarcie|pomoc|zabezpieczenie/.test(normalizeRadioText(e.desc))?0:1+Math.floor(Math.random()*15),saved:e.type==='P'?100+Math.floor(Math.random()*301):0,injury:p?.critical?'stan ciężki, uraz wielonarządowy':'stan stabilny, przytomna osoba, obrażenia wymagające oceny medycznej'} );
  const report=ewidValues(e);
- if(/wlascici/.test(q)){c.topic='owner';return 'Właściciel: '+(report.owner||f.owner)+'.';}
- if(/strat|szkod|kwot|oszac|szacowan/.test(q))return 'Straty szacujemy na '+(report.loss!==''?report.loss:f.loss)+' tys. zł.';
- if(/uratowan|mieni/.test(q))return 'Uratowane mienie: '+(report.saved!==''?report.saved:f.saved)+' tys. zł.';
+ if(/wlascici/.test(q)){c.topic='owner';return 'Właściciel: '+(typeof report.owner==='string' && report.owner.trim() && report.owner.trim()!=='0' ? report.owner : f.owner)+'.';}
+ if(/strat|szkod|kwot|oszac|szacowan/.test(q))return 'Straty szacujemy na '+(Number(report.loss)>0?report.loss:f.loss)+' tys. zł.';
+ if(/uratowan|mieni/.test(q))return 'Uratowane mienie: '+(Number(report.saved)>0?report.saved:f.saved)+' tys. zł.';
  if(/szpital|transport|przekazan|zrm/.test(q))return p?.injured?'Osobę poszkodowaną przekazano ZRM do dalszej oceny.':'Nie było osób wymagających transportu medycznego.';
- if(/dane|nazwisko|imie|wiek|ile lat/.test(q)&&!/meldunk|ewid/.test(q)){if(c.topic==='owner')return 'Właściciel: '+(report.owner||f.owner)+'.';return p?.injured||p?.dead?'Dane osoby: '+f.patient+', wiek '+f.age+' lat.':'Nie odnotowano osób poszkodowanych.';}
+ if(/dane|nazwisko|imie|wiek|ile lat|ile.*miala|ile.*mial/.test(q)&&!/meldunk|ewid/.test(q)){if(c.topic==='owner')return 'Właściciel: '+(typeof report.owner==='string' && report.owner.trim() && report.owner.trim()!=='0' ? report.owner : f.owner)+'.';return p?.injured||p?.dead?'Dane osoby: '+f.patient+', wiek '+f.age+' lat.':'Nie odnotowano osób poszkodowanych.';}
  if(/stan|obrazen|uraz|przytomn/.test(q)&&p?.injured)return 'Stan poszkodowanego: '+f.injury+'.';
  if(e.status==='FINISHED'&&/przyczyn|powod/.test(q))return report.cause!==ewidCauses[0]?'Przypuszczalna przyczyna: '+report.cause+'.':'Przyczyna nie została jednoznacznie ustalona.';
  if(e.status==='FINISHED'&&/dzialan|zrobiliscie|sprzet/.test(q))return report.actions||e.developmentReport||e.reconReport||'Działania zakończono, miejsce zdarzenia zabezpieczono.';
