@@ -218,7 +218,7 @@ async function engineCommand(q) {
       }));
       await confirmDispatch(choices);
       checkCommand(
-        selectedVehicles.length === choices.length,
+        selectedVehicles.length === choices.filter(c=>!gearKind(gearProfile(c.value,c.dataset.unit))).length,
         "Zastęp już zajęty. Sprawdź dysponowanie.",
       );
       await saveEvent();
@@ -233,6 +233,7 @@ function paUnit(no){
   return unitsPSP.find(u=>u.vehicles.some(v=>v.id.startsWith('30'+no+'[L]')));
 }
 function paAvailable(v){
+  if(gearKind(v))return false;
   return v && v.status==='green' && !isVehicleInCombatAction(v.id) &&
     !getReturningVehicleState(v.id) && !getActivePzrForVehicle(v.id);
 }

@@ -196,12 +196,8 @@ if (!window.swdEngine) {
     const selected = [
       ...document.querySelectorAll("#dispatch-list input:checked"),
     ];
-    selectedVehicles = selected.map(
-      (c) =>
-        selectedVehicles.find(
-          (v) => v.id === c.value && v.unitName === c.dataset.unit,
-        ) || { id: c.value, unitName: c.dataset.unit },
-    );
+    let plan;try{plan=gearChoices(selected);}catch(e){alert(e.message);return;}
+    selectedVehicles = plan.cars.map(c=>({... (selectedVehicles.find(v=>v.id===c.value&&v.unitName===c.dataset.unit)||{id:c.value,unitName:c.dataset.unit}),gear:plan.links.get(c.value)}));
     document.getElementById("lbl-selected-count").textContent =
       "Wybrano pojazdów: " + selectedVehicles.length;
     closeModal("modal-dispatch");
@@ -277,7 +273,7 @@ if (!window.swdEngine) {
       manual: eventJrgManualOverride,
       road: pendingExpresswayEventLocation,
       type: document.querySelector('[name="ev-type"]:checked')?.value,
-      vehicles: selectedVehicles.map((v) => [v.id, v.unitName]),
+      vehicles: [...new Map(selectedVehicles.flatMap(gearBoxes).map(c=>[c.value,[c.value,c.dataset.unit]])).values()],
     };
     for (const k of ["city", "street", "time", "desc", "jrg", "subtype","lead","area", ...locationFields])
       q[k] = document.getElementById("inp-ev-" + k)?.value || "";
