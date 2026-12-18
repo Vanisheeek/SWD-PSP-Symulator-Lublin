@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.10.2 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.10.4 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -608,49 +608,40 @@ function calculateActionDurationSeconds(desc, subtype, type) {
     return Math.floor(Math.random() * 121) + 150;
 }
 
-function autoSelectJRGByCity(cityName, streetName = '', targetLat = null, targetLng = null) {
-    const profile = COUNTY_PROFILES[currentCountyId];
-    if (!profile || !Array.isArray(profile.jrgList) || profile.jrgList.length === 0) return '';
-
-    const townKey = resolveTownKey(cityName) || String(cityName || '').trim();
-    let targetLatNum = NaN;
-    let targetLngNum = NaN;
-    // Number(null) zwraca 0 — dlatego najpierw sprawdzamy, czy współrzędne
-    // rzeczywiście przekazano. To był błąd powodujący błędne przypisania.
-    const hasTargetCoords = targetLat !== null && targetLat !== undefined && targetLng !== null && targetLng !== undefined &&
-        targetLat !== '' && targetLng !== '' && Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLng));
-    if (hasTargetCoords) {
-        targetLatNum = Number(targetLat);
-        targetLngNum = Number(targetLng);
-    } else {
-        const townCoords = profile.gpsCoords?.[townKey] || gpsCoords[townKey];
-        if (townCoords && Number.isFinite(Number(townCoords[0])) && Number.isFinite(Number(townCoords[1]))) {
-            targetLatNum = Number(townCoords[0]);
-            targetLngNum = Number(townCoords[1]);
+// Odczyt rejonu z indeksu publicznej warstwy WMS AbakusOSM.
+function getJRGForCoordinates(lat,lng){
+    if(lat===null||lat===undefined||lat===''||lng===null||lng===undefined||lng==='')return '';
+    const x=Number(lng),y=Number(lat);
+    if(!Number.isFinite(x)||!Number.isFinite(y)||currentCountyId!=='lubelski'||typeof SWD_ABAKUS_RASTER==='undefined')return '';
+    // Najdokładniejszy dostępny obraz najpierw. Nie zgadujemy w pasie niepewności.
+    for(let i=SWD_ABAKUS_RASTER.length-1;i>=0;i--){
+        const r=SWD_ABAKUS_RASTER[i],[west,south,east,north]=r.bounds;
+        if(x<west||x>=east||y<=south||y>north)continue;
+        const col=Math.floor((x-west)/(east-west)*r.size),row=Math.floor((north-y)/(north-south)*r.size);
+        const spans=r.rows[row]||[];
+        for(let j=0;j<spans.length;j+=3){
+            if(col<spans[j])break;
+            if(col<spans[j+1])return COUNTY_PROFILES.lubelski.jrgList[spans[j+2]-1]||'';
         }
+        return ''; // granica, napis lub sąsiedni powiat: nie podstawiamy najbliższej JRG
     }
-
-    const municipality=locationsDatabase[townKey]?.split(',')[0];
-    const municipalJrg=JRG_MUNICIPALITY[municipality];
-    if(municipalJrg && profile.jrgList.includes(municipalJrg))return municipalJrg;
-    let selected = '';
-    let bestDistance = Infinity;
-    if (Number.isFinite(targetLatNum) && Number.isFinite(targetLngNum)) {
-        for (const jrgName of profile.jrgList) {
-            if (!/^JRG\b/i.test(jrgName) || (townKey==='Lublin'&&!/^JRG [1-4] Lublin$/.test(jrgName))) continue;
-            const station = profile.unitExactLocations?.[jrgName] || unitExactLocations[jrgName];
-            if (!station) continue;
-            const stationLat = Number(station.lat), stationLng = Number(station.lng);
-            if (!Number.isFinite(stationLat) || !Number.isFinite(stationLng)) continue;
-            const distance = haversineKm(targetLatNum, targetLngNum, stationLat, stationLng);
-            if (Number.isFinite(distance) && distance < bestDistance) {
-                bestDistance = distance;
-                selected = jrgName;
-            }
-        }
-    }
-
-    return selected;
+    return '';
+}
+function autoSelectJRGByCity(cityName,streetName='',targetLat=null,targetLng=null){
+    const profile=COUNTY_PROFILES[currentCountyId];
+    if(!profile?.jrgList?.length)return '';
+    const townKey=resolveTownKey(cityName)||String(cityName||'').trim();
+    // Potwierdzone współrzędne są nadrzędne: żadnego doboru na podstawie odległości
+    // ani podstawiania centrum miejscowości dla punktu poza granicami.
+    if(targetLat!==null&&targetLat!==undefined&&targetLat!==''&&targetLng!==null&&targetLng!==undefined&&targetLng!==''&&Number.isFinite(Number(targetLat))&&Number.isFinite(Number(targetLng)))
+        return getJRGForCoordinates(targetLat,targetLng);
+    const local=streetName?prgExact(townKey,streetName):null;
+    if(local)return getJRGForCoordinates(local.lat,local.lng);
+    // Wstępny podgląd po wpisaniu miejscowości. Ostateczne przypisanie po
+    // ustaleniu dokładnego adresu. W Lublinie czekamy na adres (kilka rejonów).
+    if(townKey==='Lublin')return '';
+    const townCoords=profile.gpsCoords?.[townKey]||gpsCoords[townKey];
+    return townCoords?getJRGForCoordinates(townCoords[0],townCoords[1]):'';
 }
 
 async function refreshEventJrgForAddress() {
@@ -2997,11 +2988,10 @@ window.addEventListener('DOMContentLoaded', () => {
         else if (txt.includes('podział bojowy') || txt.includes('widok')) item.onclick = () => switchMainView('table');
         else if (txt.includes('zestawienia') || txt.includes('raporty') || txt.includes('rejestr')) item.onclick = () => openReportsModal();
         else if (txt.includes('komunikator')) item.onclick = () => openCommunicator();
-        else if (txt.includes('urządzenia')) item.onclick = () => openDspPanel();
+        else if (txt.includes('urządzenia')) item.onclick = null;
     });
 
-    const dspTab=document.getElementById('btn-tab-dsp');if(dspTab)dspTab.onclick=openDspPanel;
-    const devices=document.getElementById('menu-devices');if(devices)devices.onclick=openDspPanel;
+    initDevicesMenu();
     const tabsBar = document.querySelector('.workspace .tabs-bar');
     if (tabsBar && !document.getElementById('btn-tab-map')) {
         const mapTabBtn = document.createElement('button');
@@ -4087,11 +4077,7 @@ async function createIncomingCPR() {
     const houseNum = 1; // placeholder only; final address always comes from PRG
     let verifiedStreetAddress = baseStreet ? `${baseStreet} ${houseNum}` : `${houseNum}`;
 
-    // --- 3. WYBÓR REJONU JRG DLA MIEJSCOWOŚCI ---
-    let nearestJrg = autoSelectJRGByCity(randomTown, baseStreet);
-    if (expresswayLocation) {
-        nearestJrg = autoSelectJRGByCity(randomTown, '', expresswayLocation.lat, expresswayLocation.lng) || nearestJrg;
-    }
+    // Rejon zostanie wyznaczony po ustaleniu współrzędnych zdarzenia.
 
     safeSetElementText('cpr-id', newCprId);
     safeSetElementText('cpr-city', randomTown);
@@ -4257,7 +4243,6 @@ async function createIncomingCPR() {
             const localNumber = Math.floor(Math.random() * 80) + 1;
             verifiedStreetAddress = `${baseStreet} ${localNumber}`;
         }
-        nearestJrg = autoSelectJRGByCity(randomTown, baseStreet) || nearestJrg;
     }
 
     // Weryfikacja końcowa niezależna od źródła scenariusza.
@@ -4291,7 +4276,6 @@ async function createIncomingCPR() {
         if(main.length){
             baseStreet=main[Math.floor(Math.random()*main.length)];
             verifiedStreetAddress=baseStreet+' '+houseNum;
-            nearestJrg=autoSelectJRGByCity(randomTown,baseStreet)||nearestJrg;
         }
     }
     let mapped=terrain;
@@ -4310,7 +4294,15 @@ async function createIncomingCPR() {
         verifiedStreetAddress=mapped.street;
         roadNo=mapped.ref||'';
         if(!terrain)rememberPoint(randomTown,verifiedStreetAddress,mapped);
-        nearestJrg=autoSelectJRGByCity(randomTown,verifiedStreetAddress,mapped.lat,mapped.lng)||nearestJrg;
+    }
+    // Nie przyjmuj błędnego punktu spoza obszaru mapy jako zdarzenia powiatowego.
+    const finalLocation=mapped||expresswayLocation;
+    const regionJrg=finalLocation?getJRGForCoordinates(finalLocation.lat,finalLocation.lng):'';
+    if(!regionJrg){
+        stopCprFormatkaAlarm();
+        if(incomingModal)incomingModal.style.display='none';
+        logToMainRadio('CPR','Nie ustalono jednoznacznego rejonu JRG z warstwy Abakus. Zgłoszenie pominięto.','#ffbf57',false,true);
+        return;
     }
     const roadName=roadNo?'drodze nr '+roadNo:!baseStreet?'drodze publicznej':/^(ul[.]|al[.]|alej)/i.test(baseStreet)?baseStreet:'ul. '+baseStreet;
     const streetForm=roadName.replace(/^(?:ul[.] )?Alej[ae] /i,'al. ').replace(/(sk|ck|zk)a$/i,'$1iej').replace(/(ow|n)a$/i,'$1ej');
@@ -4321,7 +4313,7 @@ async function createIncomingCPR() {
 
     const finalCaller = /Policja prosi/.test(generatedDesc)?'Dyżurny Policji':Math.random()<0.05 ? (Math.random()<0.5 ? "Dyżurny Policji" : "Dyspozytor medyczny") : generateRandomPolishCaller();
 
-    // Zapisujemy dane wraz z poprawnie wyliczonym najbliższym JRG
+    // Zapisujemy JRG rejonu zawierającego punkt zdarzenia.
     currentCPRData = { 
         id: newCprId,
         scenario: !!chosenTemplate.group,
@@ -4332,7 +4324,7 @@ async function createIncomingCPR() {
         subtype: incidentClassification.subtype, 
         desc: generatedDesc, 
         caller: finalCaller,
-        jrg: nearestJrg,
+        jrg: regionJrg,
         isExpressway: !!expresswayLocation,
         road: expresswayLocation ? expresswayLocation.road : null,
         area: expresswayLocation ? expresswayLocation.area : null,
@@ -4407,7 +4399,7 @@ function acceptCPRToEvent() {
         currentCPRData.lng
     );
     if(landing(currentCPRData.desc)){servicesState.lpr=true;servicesState.prm=true;serviceCount()}
-    if (inpJrg && acceptedJrg) updateEventJrgRegionDisplay(acceptedJrg);
+    if (inpJrg) updateEventJrgRegionDisplay(acceptedJrg);
 
     const incidentClassification = currentCPRData.isExpressway || currentCPRData.scenario
         ? { type: currentCPRData.type, subtype: currentCPRData.subtype }
@@ -4873,13 +4865,13 @@ async function openDispatchModal() {
     const assignedJrg = targetCity
         ? (eventJrgManualOverride && document.getElementById('inp-ev-jrg')?.value
             ? document.getElementById('inp-ev-jrg').value
-            : autoSelectJRGByCity(targetCity, targetStreet, targetLat, targetLng))
+            : ((incidentCoords||exactCoords)&&!(incidentCoords||exactCoords).approximate?autoSelectJRGByCity(targetCity,targetStreet,targetLat,targetLng):autoSelectJRGByCity(targetCity,targetStreet)))
         : '';
     updateEventJrgRegionDisplay(assignedJrg);
 
     if(infoBar) {
         infoBar.innerHTML = targetCity
-            ? `📍 Najbliższe zastępy PSP i OSP dla: <span style="color:#b30000;">${targetCity}${targetStreet ? ', ' + targetStreet : ''}</span>${assignedJrg ? `<br>🏢 Rejon zdarzenia: <b>${assignedJrg}</b>` : '<br>⚠️ Nie ustalono rejonu JRG — sprawdź adres.'}`
+            ? `📍 Najbliższe zastępy PSP i OSP dla: <span style="color:#b30000;">${targetCity}${targetStreet ? ', ' + targetStreet : ''}</span>${assignedJrg ? `<br>🏢 Rejon zdarzenia: <b>${assignedJrg}</b>` : '<br>⚠️ Nie ustalono rejonu z granic mapy — sprawdź adres.'}`
             : `⚠️ Wpisz miejscowość zdarzenia, aby ustalić najbliższe zastępy PSP i OSP.`;
     }
 
@@ -5601,8 +5593,13 @@ function saveEvent(alarmMode = null) {
         const finalAssignedJrg = (eventJrgManualOverride && selectedJrgNow)
             ? selectedJrgNow
             : (eventCoords
-                ? (autoSelectJRGByCity(city, streetVal, eventCoords.lat, eventCoords.lng) || assignedJrg)
+                ? autoSelectJRGByCity(city, streetVal, eventCoords.lat, eventCoords.lng)
                 : assignedJrg);
+        if(typeVal!=='PZR'&&!finalAssignedJrg){
+            const reason='Nie ustalono jednoznacznego rejonu JRG z mapy Abakus (granica lub poza obszarem). Sprawdź lokalizację lub wskaż rejon ręcznie.';
+            if(window.swdEngine)throw Error(reason);
+            alert(reason);return;
+        }
         updateEventJrgRegionDisplay(finalAssignedJrg);
 
         for (const sv of selectedVehicles) {
@@ -5963,7 +5960,7 @@ function processVehicleRepairs(){
     for(const u of [...unitsPSP,...unitsOSP])for(const v of u.vehicles)if(v.failureUntil&&Date.now()>=v.failureUntil){delete v.failureUntil;v.status='green';logToMainRadio(`${v.id} ➔ ${currentCountyCallsign}`,'Usterka usunięta, odzyskaliśmy gotowość bojową.','#00ff7f');renderUnits();}
 }
 function generateRelatedCPR(id){
-    const candidates=events.filter(e=>e.status==='ACTIVE'&&e.type!=='PZR'&&!e.approximate&&Number.isFinite(e.lat)&&Number.isFinite(e.lng)&&!e.highway&&!e.isExpressway&&!e.falseAlarmDetected&&e.street&&(!e.additionalCPR||e.additionalCPR.length<2));
+    const candidates=events.filter(e=>e.status==='ACTIVE'&&e.type!=='PZR'&&!e.approximate&&Number.isFinite(e.lat)&&Number.isFinite(e.lng)&&!e.highway&&!e.isExpressway&&!e.falseAlarmDetected&&e.street&&getJRGForCoordinates(e.lat,e.lng)&&(!e.additionalCPR||e.additionalCPR.length<2));
     if(!candidates.length||Math.random()>.15)return false;
     const e=candidates[Math.floor(Math.random()*candidates.length)];
     const original=String(e.desc||'');
@@ -5971,7 +5968,7 @@ function generateRelatedCPR(id){
     const variants=e.monitoringAlarm?['Pracownik obiektu informuje o słyszalnym alarmie pożarowym. Prosi o sprawdzenie.']:/traw|sciern|pole|las/.test(normalized)?['Osoba przejeżdżająca zauważyła dym unoszący się nad terenem zielonym. Widać miejscami płomienie.','Zgłaszający widzi zadymienie od strony pobliskich pól, nie potrafi określić powierzchni pożaru.']:/koliz|wypad|zderz/.test(normalized)?['Kierowca informuje o utrudnieniach w ruchu i pojazdach stojących na jezdni. Nie zna liczby poszkodowanych.'] : e.type==='P'?['Zgłaszający zauważył dym w okolicy. Nie potrafi dokładnie określić źródła.']:/drzew|konar/.test(normalized)?['Mieszkaniec informuje o przeszkodzie na drodze, prawdopodobnie uszkodzonym drzewie.']:['Zgłaszający zauważył zagrożenie w okolicy: '+original.replace(/^(zgłaszający|zgłaszająca)\s*/i,'').split('\n')[0]];
     const desc=variants[Math.floor(Math.random()*variants.length)];
     const street=e.street;
-    currentCPRData={id,city:e.city,street,type:e.type,subtype:e.subtype,desc,caller:generateRandomPolishCaller(),jrg:e.jrg,lat:e.lat,lng:e.lng,approximate:!!e.approximate};
+    currentCPRData={id,city:e.city,street,type:e.type,subtype:e.subtype,desc,caller:generateRandomPolishCaller(),jrg:getJRGForCoordinates(e.lat,e.lng),lat:e.lat,lng:e.lng,approximate:!!e.approximate};
     for(const [k,val] of Object.entries({id,city:e.city,street,caller:currentCPRData.caller,desc}))safeSetElementText('cpr-'+k,val);
     updateMapMarkers();return true;
 }
@@ -7206,13 +7203,6 @@ function openSwdPhone(){
 
 
 const EVENT_FLAGS=["Do wiadomości KG", "Do wiadomości KW", "Doskonalenie kierowców", "Działania międzynarodowe", "Epizootie", "Ewakuacja osób", "GIOŚ / WIOŚ", "HNS", "IZRM", "Koronawirus", "Koronawirus-szczepienia-dowóz", "Koronawirus-szczepienia-informowanie", "Koronawirus-szczepienia-pomoc", "Kwarantanna", "LPR_169.000", "LPR_KSWL", "Nieprzejezdność DK/A", "Obiekt gospodarczy", "Obiekt mieszkalny", "Obiekty sakralne / Zabytki", "Ofiara śmiertelna", "Osoba ranna", "Osunięcie gruntu", "Placówka dyplomatyczna", "Plama oleju", "Pomoc innym służbom", "Pomoc Policji", "Pomoc PRM", "Pompowanie wody", "Pożar lasu", "Pożar pól", "Pożar trawy", "Pożar wysypisk śmieci", "Przybory wód", "Silne wiatry", "Substancja biologiczna", "Substancja chemiczna", "Substancja radiologiczna (materiał promieniotwórczy)", "Tlenek węgla", "Udział dronów", "Udział psów ratowniczych", "Udział śmigłowców / samolotów", "Umacnianie wałów", "Usuwanie owadów", "Usuwanie sopli, nawisów śnieżnych", "Uszkodzony dach", "VIP/SOP", "Wiatrołomy", "Wycięcie drzewa lub krzewu", "Wyjazd poza granice kraju", "Wyjazd poza powiat", "Wyjazd poza województwo", "Wypadek pojazdu OSP", "Wypadek pojazdu PSP", "Wypadek ratownika", "Zabezpieczenie imprezy masowej", "Zabezpieczenie lądowania", "Zdarzenie charakterystyczne", "Zdarzenia długotrwałe", "ZDR / ZZR", "Zerwany dach", "Pomoc - Ukraina", "Działania ODRA", "Szczepimy Się z OSP", "Rozpoznanie obiektu", "Lodowisko", "Wspólne patrole", "Wypoczynek", "IE2023", "KSWSiA", "MARSZ ŻYWYCH"];
-const JRG_MUNICIPALITY=Object.freeze({
- 'gm. Garbów':'JRG 1 Lublin','gm. Jastków':'JRG 1 Lublin',
- 'gm. Głusk':'JRG 2 Lublin','gm. Konopnica':'JRG 2 Lublin',
- 'gm. Wólka':'JRG 3 Lublin','gm. Niemce':'JRG 4 Lublin',
- 'gm. Bełżyce':'JRG Bełżyce','gm. Borzechów':'JRG Bełżyce','gm. Niedrzwica Duża':'JRG Bełżyce','gm. Wojciechów':'JRG Bełżyce',
- 'gm. Bychawa':'JRG Bychawa','gm. Jabłonna':'JRG Bychawa','gm. Strzyżewice':'JRG Bychawa','gm. Krzczonów':'JRG Bychawa','gm. Wysokie':'JRG Bychawa','gm. Zakrzew':'JRG Bychawa'
-});
 function validatedEventFlags(flags){return EVENT_FLAGS.filter(f=>Array.isArray(flags)&&flags.includes(f));}
 function setEventFlags(flags){
  const root=document.getElementById('event-flags');if(!root)return;
@@ -7221,32 +7211,27 @@ function setEventFlags(flags){
 }
 function readEventFlags(){return validatedEventFlags([...document.querySelectorAll('#event-flags input:checked')].map(b=>b.value));}
 function setupJrgMapLayer(){
- if(currentCountyId!=='lubelski'||typeof SWD_JRG_REGIONS==='undefined')return;
- const colors=['#d94835','#1769c2','#bd7b12','#8d50bd','#248448','#008b91'], layer=L.layerGroup();
+ if(currentCountyId!=='lubelski')return;
  const names=COUNTY_PROFILES.lubelski.jrgList;
- const renderer=L.canvas({padding:0.5});
- const shapes=L.geoJSON(SWD_JRG_REGIONS,{renderer,interactive:false,style:f=>{
-   const color=colors[names.indexOf(f.properties.name)]||'#555';
-   return {color,weight:2,opacity:.9,fillColor:color,fillOpacity:.18,smoothFactor:1};
- }}).addTo(layer);
- const labels=SWD_JRG_REGIONS.features.map(f=>{
-   const {name,label,cityLabel}=f.properties, color=colors[names.indexOf(name)];
-   const short=name.replace(' Lublin','');
-   const icon=L.divIcon({className:'jrg-map-label',html:'<span style="color:'+color+'">'+short+'</span>',iconSize:[0,0],iconAnchor:[0,0]});
-   return {marker:L.marker([label[1],label[0]],{icon,interactive:false,keyboard:false,zIndexOffset:-1500}).addTo(layer),label,cityLabel};
+ const colors=['#27f48d','#28d6e0','#a3d666','#a314e0','#28d6e0','#a3d666'];
+ const layer=L.tileLayer.wms('https://mapa.abakus.net.pl/geoserver/wms',{
+   layers:'PSP:Rejony_operacyjne_active',format:'image/png',transparent:true,version:'1.1.1',
+   opacity:1, maxZoom:19, attribution:'<a href="https://abakus.net.pl/oferta/serwer-abakusosm" target="_blank" rel="noopener">AbakusOSM</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>'
  });
- const setLabels=()=>{for(const {marker,label,cityLabel} of labels){const p=leafletMap.getZoom()>=12&&cityLabel?cityLabel:label;marker.setLatLng([p[1],p[0]]);}};
- leafletMap.on('zoomend',setLabels);setLabels();
- const legend=L.control({position:'bottomright'});
- legend.onAdd=()=>{const el=L.DomUtil.create('div','jrg-map-legend');L.DomEvent.disableClickPropagation(el);const title=document.createElement('b');title.textContent='Rejony JRG – symulator';el.append(title);
- for(const [i,name] of names.entries()){const row=document.createElement('div'),square=document.createElement('span');square.style.cssText='display:inline-block;width:11px;height:11px;margin-right:5px;background:'+colors[i];row.append(square,name);el.append(row);}
- const source=document.createElement('small');source.textContent='Granice gmin: GUGiK / PRG. Podział miasta orientacyjny.';el.append(source);
- const fit=document.createElement('button');fit.type='button';fit.textContent='Pokaż cały powiat';fit.onclick=()=>leafletMap.fitBounds(shapes.getBounds(),{padding:[15,15]});el.append(fit);
+ const legend=L.control({position:'bottomleft'});
+ let status;
+ legend.onAdd=()=>{const el=L.DomUtil.create('div','jrg-map-legend');L.DomEvent.disableClickPropagation(el);const title=document.createElement('b');title.textContent='Rejony JRG – AbakusOSM';el.append(title);
+ for(const [i,name] of names.entries()){const row=document.createElement('div'),square=document.createElement('span');square.style.cssText='display:inline-block;width:11px;height:11px;margin-right:5px;background:'+colors[i]+';border:1px solid #777';row.append(square,name);el.append(row);}
+ const source=document.createElement('small');source.textContent='Oryginalna warstwa WMS. Punkty graniczne wymagają sprawdzenia.';el.append(source);
+ status=document.createElement('small');status.setAttribute('role','status');el.append(status);
+ const fit=document.createElement('button');fit.type='button';fit.textContent='Pokaż cały powiat';fit.onclick=()=>leafletMap.fitBounds([[50.75,21.95],[51.48,23.05]],{padding:[15,15]});el.append(fit);
  return el;};
- L.control.layers({}, {'Rejony JRG':layer},{collapsed:false}).addTo(leafletMap);
+ L.control.layers({}, {'Rejony JRG':layer},{collapsed:false,position:'topleft'}).addTo(leafletMap);
+ layer.on('tileerror',()=>{if(status)status.textContent='Nie udało się pobrać części mapy AbakusOSM.';});
+ layer.on('loading',()=>{if(status)status.textContent='';});
  leafletMap.on('overlayadd',e=>{if(e.layer===layer)legend.addTo(leafletMap);});
  leafletMap.on('overlayremove',e=>{if(e.layer===layer)legend.remove();});
- layer.addTo(leafletMap);legend.addTo(leafletMap);
+ legend.addTo(leafletMap);layer.addTo(leafletMap);
 }
 function recallVehicle(ev,v,channel=null,order=null){
  if(!ev||!v||!['PREP','TRAVEL','ONSITE'].includes(v.phase)||v.detachedReturn)return false;
@@ -7288,21 +7273,64 @@ async function requestRecall(eventId,vehicleId){
  if(!confirm('Odwołać zastęp '+vehicleId+'?'))return;
  try{await swdRequest({op:'recall',id:eventId,vehicle:vehicleId});}catch(e){alert(e.message);}
 }
+function initDevicesMenu(){
+ const root=document.getElementById('menu-devices'),toggle=document.getElementById('menu-devices-toggle'),menu=document.getElementById('devices-popup'),dsp=document.getElementById('menu-dsp');
+ if(!root||!toggle||!menu||!dsp)return;
+ root.onclick=null;
+ const close=()=>{menu.hidden=true;toggle.setAttribute('aria-expanded','false');};
+ toggle.onclick=e=>{e.stopPropagation();menu.hidden=!menu.hidden;toggle.setAttribute('aria-expanded',String(!menu.hidden));};
+ dsp.onclick=e=>{e.stopPropagation();close();openDspPanel();};
+ document.addEventListener('click',e=>{if(!root.contains(e.target))close();});
+ root.addEventListener('keydown',e=>{if(e.key==='Escape'){close();toggle.focus();}});
+}
 function openDspPanel(){
  if(document.getElementById('dsp-panel'))return;
- const d=extraDialog('DSP – test selektywnego alarmowania (symulator)',650);d.id='dsp-panel';
- const info=document.createElement('div');info.textContent='Test odtwarza dźwięk lokalnie. Nie alarmuje zastępów i nie zmienia statusów.';d.append(info);
- const input=document.createElement('input');input.placeholder='Szukaj jednostki OSP…';input.style.cssText='width:95%;margin:8px 0';d.append(input);
- const list=document.createElement('div');list.style.cssText='max-height:58vh;overflow:auto';d.append(list);
- let testAudio=null; const stop=()=>{if(testAudio){testAudio.pause();testAudio.currentTime=0;testAudio=null;}};
- d.addEventListener('cancel',stop);
- const render=()=>{list.replaceChildren();for(const u of sortedOspUnits(unitsOSP)){
- if(!normalizeRadioText(u.name).includes(normalizeRadioText(input.value)))continue;
- const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:4px;border-bottom:1px solid #ccc';
- const name=document.createElement('span');name.style.flex='1';name.textContent=u.name;
- const custom=OSP_CUSTOM_SELECT_UNITS.has(normalizeOspSelectUnitName(u.name)), label=custom?'Selekty wybrane':/KSRG/i.test(u.name)?'KSRG':'Poza KSRG', audio=custom?audioSelektWybrane:/KSRG/i.test(u.name)?audioSelektKSRG:audioSelekt;
- row.append(name,document.createTextNode(label));extraButton(row,'Test',()=>{stop();testAudio=new Audio(audio.src);testAudio.play().catch(()=>alert('Nie udało się odtworzyć dźwięku.'));});list.append(row);
- }};input.oninput=render;render();extraButton(d,'Stop testu',stop);extraButton(d,'Zamknij',()=>{stop();d.remove();});
+ const d=extraDialog('DSP – test alarmowania OSP',650);d.id='dsp-panel';
+ const info=document.createElement('div');info.textContent='Wybierz jednostki do testu. Każdy selekt jest odtwarzany lokalnie, bez alarmowania jednostek.';d.append(info);
+ const input=document.createElement('input');input.placeholder='Szukaj jednostki OSP…';input.className='dsp-search';d.append(input);
+ const units=sortedOspUnits(unitsOSP),selected=new Set();
+ const controls=document.createElement('div');controls.className='dsp-controls';d.append(controls);
+ const list=document.createElement('div');list.className='dsp-list';
+ const count=document.createElement('span');count.className='dsp-count';
+ const status=document.createElement('div');status.className='dsp-status';status.setAttribute('role','status');
+ let testAudio=null,runId=0;
+ const stop=()=>{runId++;if(testAudio){testAudio.onended=null;testAudio.onerror=null;testAudio.pause();testAudio.currentTime=0;testAudio=null;}status.textContent='Test zatrzymany.';};
+ d.stopTest=stop;d.addEventListener('cancel',stop);d.addEventListener('close',stop);
+ const sync=()=>{count.textContent='Zaznaczono: '+selected.size+' / '+units.length;play.disabled=!selected.size;};
+ const render=()=>{
+  list.replaceChildren();
+  for(const u of units){
+   if(!normalizeRadioText(u.name).includes(normalizeRadioText(input.value)))continue;
+   const label=document.createElement('label');label.className='dsp-unit';
+   const cb=document.createElement('input');cb.type='checkbox';cb.checked=selected.has(u.name);cb.value=u.name;
+   cb.onchange=()=>{if(cb.checked)selected.add(u.name);else selected.delete(u.name);sync();};
+   label.append(cb,document.createTextNode(u.name));list.append(label);
+  }
+  sync();
+ };
+ extraButton(controls,'Zaznacz wszystkie',()=>{for(const u of units)selected.add(u.name);render();});
+ extraButton(controls,'Odznacz wszystkie',()=>{selected.clear();render();});controls.append(count);
+ d.append(list,status);
+ const actions=document.createElement('div');actions.className='dsp-controls';d.append(actions);
+ const play=extraButton(actions,'Uruchom test',()=>{
+  stop();
+  const queue=units.filter(u=>selected.has(u.name)),id=runId;
+  let index=0;
+  const next=()=>{
+   if(id!==runId||!d.isConnected)return;
+   if(index===queue.length){testAudio=null;status.textContent='Zakończono test: '+queue.length+' jednostek.';return;}
+   const u=queue[index++],audio=OSP_CUSTOM_SELECT_UNITS.has(normalizeOspSelectUnitName(u.name))?audioSelektWybrane:/KSRG/i.test(u.name)?audioSelektKSRG:audioSelekt;
+   status.textContent='Odtwarzanie '+index+' / '+queue.length+': '+u.name;
+   const clip=new Audio(audio.src);testAudio=clip;
+   clip.onended=()=>{if(id===runId&&testAudio===clip)next();};
+   const failed=()=>{if(id===runId){stop();status.textContent='Nie udało się odtworzyć dźwięku: '+u.name;}};
+   clip.onerror=failed;
+   clip.play().catch(failed);
+  };
+  next();
+ });
+ extraButton(actions,'Stop',stop);extraButton(actions,'Zamknij',()=>{stop();d.remove();});
+ input.oninput=render;render();
 }
 let communicatorLogs=[], communicatorPanel=null;
 function communicatorAdd(sender,recipient,text){

@@ -177,7 +177,7 @@ function swdSound(src) {
 }
 const contacts=new Map();
 function swdReset() {
-  document.querySelectorAll(".swd-extra").forEach(d=>d.remove());
+  document.querySelectorAll(".swd-extra").forEach(d=>{d.stopTest?.();d.remove();});
   contacts.clear();
   document.querySelectorAll("#local-order,#regional-order").forEach(d=>d.remove());
   stopCprFormatkaAlarm();
@@ -283,6 +283,9 @@ if (!window.swdEngine) {
     };
     for (const k of ["city", "street", "time", "desc", "jrg", "subtype","lead","area", ...locationFields])
       q[k] = document.getElementById("inp-ev-" + k)?.value || "";
+    // Automatyczne pola muszą być wyliczone z ostatecznego rejonu na serwerze,
+    // a nie zapisane jako ręczna blokada ze wstępnego podglądu miejscowości.
+    for(const k of ["lead","area"])if(!document.getElementById("inp-ev-"+k)?.dataset.pinned)q[k]="";
     try {
       await swdRequest(q);
       closeModal("modal-event");

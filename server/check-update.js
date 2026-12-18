@@ -3,21 +3,25 @@ process.env.SWD_OFFLINE='1';
 const engine=require('./engine');
 (async()=>{const g=await engine(null,()=>{}),w=g.window;
 try{
-// Test obydwu wejść do DSP i dźwięku przypisanego do każdej jednostki.
+// Menu urządzeń i kolejność testowania wielu OSP bez alarmowania.
 const stateBefore=JSON.stringify(g.state().unitsOSP);
-for(const id of ['menu-devices','btn-tab-dsp']){
- w.document.getElementById(id).click();
- const d=w.document.getElementById('dsp-panel');assert(d,'Nie otwarto DSP: '+id);
- assert.equal(Array.from(d.querySelectorAll('button')).filter(b=>b.textContent==='Test').length,g.state().unitsOSP.length);
- const search=d.querySelector('input');search.value='Moszenki';search.dispatchEvent(new w.Event('input'));
- assert.equal(Array.from(d.querySelectorAll('button')).filter(b=>b.textContent==='Test').length,1);
- Array.from(d.querySelectorAll('button')).find(b=>b.textContent==='Test').click();
- Array.from(d.querySelectorAll('button')).find(b=>b.textContent==='Zamknij').click();
- assert(!w.document.getElementById('dsp-panel'));
-}
+const toggle=w.document.getElementById('menu-devices-toggle'),menu=w.document.getElementById('devices-popup');
+assert(menu.hidden);toggle.click();assert(!menu.hidden);w.document.getElementById('menu-dsp').click();assert(menu.hidden);
+const d=w.document.getElementById('dsp-panel');assert(d);
+assert.equal(d.querySelectorAll('.dsp-unit input').length,g.state().unitsOSP.length);
+const button=t=>Array.from(d.querySelectorAll('button')).find(b=>b.textContent===t);
+button('Zaznacz wszystkie').click();assert.equal(d.querySelectorAll('.dsp-unit input:checked').length,g.state().unitsOSP.length);
+button('Odznacz wszystkie').click();assert.equal(d.querySelectorAll('.dsp-unit input:checked').length,0);
+const search=d.querySelector('.dsp-search');search.value='Moszenki';search.dispatchEvent(new w.Event('input'));
+assert.equal(d.querySelectorAll('.dsp-unit input').length,1);d.querySelector('.dsp-unit input').click();
+search.value='Babin';search.dispatchEvent(new w.Event('input'));d.querySelector('.dsp-unit input').click();
+const clips=[];const Audio=w.Audio;
+w.Audio=class extends Audio{constructor(src){super(src);clips.push(this)}};
+button('Uruchom test').click();assert.equal(clips.length,1);assert(clips[0].src.includes('selektksrg.wav'));
+clips[0].onended();assert.equal(clips.length,2);assert(clips[1].src.includes('selektospwybrane.wav'));
+clips[1].onended();assert(d.querySelector('.dsp-status').textContent.includes('Zakończono test: 2'));
+button('Zamknij').click();assert(!w.document.getElementById('dsp-panel'));w.Audio=Audio;
 assert.equal(JSON.stringify(g.state().unitsOSP),stateBefore);
-const fc=require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','jrg-regions.js'),'utf8')+';SWD_JRG_REGIONS');
-assert.equal(fc.features.length,6);assert(fc.features.every(f=>['Polygon','MultiPolygon'].includes(f.geometry.type)));
 const osp=g.state().unitsOSP, original=osp.map(u=>u.name), sorted=Array.from(w.sortedOspUnits(osp),u=>u.name);
 const k=n=>/^\s*\.?\s*OSP\s+KSRG(?:\s|$)/i.test(n), name=n=>n.replace(/^\s*\.?\s*OSP\s+(?:KSRG\s+)?/i,'').trim();
 const collator=new Intl.Collator('pl-PL',{sensitivity:'base',numeric:true});
@@ -53,5 +57,5 @@ const call=g.state().swdPhoneCalls.find(c=>c.source==='service');assert(call&&ca
 await g.command({op:'phoneMessage',key:call.key,text:'Proszę o przyjazd'});assert.equal(e.services.police,true);
 assert.equal(w.startOverhaul({...e,vehicles:[{...assigned,phase:'ONSITE'}],falseAlarmDetected:true}),false);
 const copy=await engine(JSON.parse(JSON.stringify(g.state())),()=>{});assert.equal(copy.state().communicatorLogs.length,4);assert.equal(copy.state().events[0].flags.length,2);copy.close();
-console.log('OK • DSP (oba wejścia), sześć poligonów PRG, 71 flag, komunikator, radiowy rozkaz zawrócenia, zapis multiplayer');
+console.log('OK • DSP (menu i kolejka selektów), mapa Abakus, 71 flag, komunikator, radiowy rozkaz zawrócenia, zapis multiplayer');
 }finally{g.close()}})().catch(e=>{console.error(e);process.exitCode=1;});

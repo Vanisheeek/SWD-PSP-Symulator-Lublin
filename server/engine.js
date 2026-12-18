@@ -6,7 +6,7 @@ const read = (file) =>
   fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
 const html = read("index.html").replace(/<script[\s\S]*?<\/script>/g, "");
 const program = new vm.Script(
-  ["profiles.js", "script.js", "multiplayer.js", "server/commands.js"]
+  ["profiles.js", "jrg-abakus-index.js", "script.js", "multiplayer.js", "server/commands.js"]
     .map(read)
     .join("\n;\n"),
   { filename: "simulation.js" },
