@@ -2481,6 +2481,7 @@ var RAW_PROFILES = [
                 [
                     ["301[L]21", "GBARt 2,5/16 Renault Trucks D16/MotoTruck", 5],
                     ["301[L]22", "GBARt 3,5/16 Renault Range D16/MotoTruck [Wycofany]", 5],
+                    ["301[L]23", "GBARt 3/29 Renault Range D14/MotoTruck [Wycofany]", 5],
                     ["301[L]25", "GCBA 5/32 MAN TGM 18.320/MotoTruck", 5],
                     ["301[L]26", "GCBA 8,2/50 Scania P410/WISS", 3],
                     ["301[L]43", "Renault Midlum 300DXi/ISS Wawrzaszek SRt", 2],
@@ -2507,7 +2508,6 @@ var RAW_PROFILES = [
                     ["302[L]51", "SD 37 Iveco Magirus 160E30/Magirus", 2],
                     ["302[L]43", "SCRt Scania G420CB/ISS Wawrzaszek", 2],
                     ["302[L]53", "SH-25 MAN TGL 12.250", 2],
-                    ["302[L]55", "SLBus Ford Transit/Frank-Cars", 1],
                     ["302[L]56", "SLBus Toyota Proace", 2],
                     ["302[L]71", "SRWys Mercedes Benz Atego 1327 4x4/Bocar", 3],
                     ["302[L]72", "SLRWys Volkswagen Crafter", 3],
@@ -2567,12 +2567,12 @@ var RAW_PROFILES = [
                 true,
                 [
                     ["305[L]21", "GBARt 3,5/16 Renault Range D16/MotoTruck", 5],
-                    ["305[L]25", "GCBA 5/38 Scania P410/WISS", 3],
+                    ["305[L]25", "GCBA 5/38 Scania P410/WISS", 2],
                     ["305[L]53", "SH 25 MAN TGL 12.240/Bumar-Koszalin", 1],
                     ["305[L]81", "SLKw Ford Transit/Frank-Cars", 2],
                     ["305[L]82", "SCKn Iveco Trakker 500/ZAMET", 2],
                     ["305[L]90", "SLOp Kia Sportage", 1],
-                    ["305[L]K3", "Kontener - Cysterna", 0],
+                    ["305[L]K3", "Kontener - Cysterna", 0]
                 ]
             ],
             [
@@ -2903,7 +2903,7 @@ var RAW_PROFILES = [
                 true,
                 [
                     ["339[L]96", "GBA 4,2/16 Volvo FL280/Bocar", 6],
-                    ["339[L]97", "SLOp Volkswagen Passat", 6]
+                    ["339[L]97", "SLOp Volkswagen Passat", 5]
                 ]
             ],
             [
@@ -2915,7 +2915,7 @@ var RAW_PROFILES = [
                 true,
                 [
                     ["339[L]73", "GBA 2,5/16 MAN TGM 13.290/Stolarczyk", 6],
-                    ["339[L]74", "GCBA 6/32 Jelcz 004/JZS", 6]
+                    ["339[L]74", "GCBA 6/32 Jelcz 004/JZS", 4]
                 ]
             ],
             [
@@ -3309,8 +3309,8 @@ var RAW_PROFILES = [
             [
                 "OSP Radawczyk",
                 "Radawczyk",
-                "Radawczyk Drugi 33, 21-030 Radawczyk Drugi",
-                51.183154542690566, 22.41088903298169,
+                "Radawczyk, 24-220",
+                51.16205468010587, 22.38003485594373,
                 true,
                 [
                     ["338[L]46", "GCBA 9,5/50 Scania G440/Wawrzaszek", 3],
