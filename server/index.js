@@ -1,5 +1,5 @@
 "use strict";
-const { initializeApp } = require("firebase-admin/app"),
+const { initializeApp, cert } = require("firebase-admin/app"),
   { getAuth } = require("firebase-admin/auth"),
   { getDatabase } = require("firebase-admin/database");
 const { Server } = require("socket.io"),
@@ -18,6 +18,7 @@ if (
 )
   throw Error("Nieprawidłowy tryb emulatorów");
 initializeApp({
+  ...(!demo && process.env.FIREBASE_SERVICE_ACCOUNT ? { credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) } : {}),
   projectId: demo ? "demo-swd" : "swd-psp-lublin",
   databaseURL: demo
     ? "https://demo-swd-default-rtdb.firebaseio.com"

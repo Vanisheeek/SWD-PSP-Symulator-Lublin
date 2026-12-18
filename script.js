@@ -2,8 +2,8 @@
 const APP_VERSION = "SWDST 8.10.6 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
-const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
-const audioSelektKSRG = new Audio('selektksrg.wav'); // OSP KSRG
+const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
+const audioSelektKSRG = new Audio('selekty/selektksrg.wav'); // OSP KSRG
 const audioCpr = new Audio('nowe zdarzenie odbierz.mp3');
 audioCpr.loop = true;
 const audioEremiza = new Audio('eremiza-alarm.mp3');
@@ -29,33 +29,37 @@ function playSound(type) {
 
 // Indywidualne selekty dostarczone dla konkretnych OSP.
 const OSP_SELECT_FILES = Object.freeze({
-  "OSP KSRG Chmiel": "selekt-osp-chmiel.wav",
-  "OSP Lublin - Głusk": "selekt-osp-lublin-glusk.wav",
-  "OSP KSRG Niemce": "selekt-osp-niemce.wav",
-  "OSP KSRG Bełżyce": "selekt-osp-belzyce.wav",
-  "OSP Dys": "selekt-osp-dys.wav",
-  "OSP KSRG Garbów": "selekt-osp-garbow.wav",
-  "OSP KSRG Kozubszczyzna": "selekt-osp-kozubszczyzna.wav",
-  "OSP KSRG Moszenki": "selekt-osp-moszenki.wav",
-  "OSP KSRG Piotrków": "selekt-osp-piotrkow.wav",
-  "OSP KSRG Płouszowice": "selekt-osp-plouszowice.wav",
-  "OSP KSRG Radawiec Duży": "selekt-osp-radawiec-duzy.wav",
-  "OSP KSRG Strzeszkowice Duże": "selekt-osp-strzeszkowice-duze.wav",
-  "OSP KSRG Tarnawka": "selekt-osp-tarnawka.wav",
-  "OSP KSRG Turka": "selekt-osp-turka.wav",
-  "OSP KSRG Wilczopole": "selekt-osp-wilczopole.wav",
-  "OSP KSRG Wola Przybysławska": "selekt-osp-wola-przybyslawska.wav",
-  "OSP Zagórze": "selekt-osp-zagorze.wav",
-  "OSP KSRG Świdnik Duży": "selekt-osp-swidnik-duzy.wav"
+  "OSP KSRG Nasutów": "selekty/selekt-osp-nasutow.wav",
+  "OSP Jastków": "selekty/selekt-osp-jastkow.wav",
+  "OSP KSRG Borzechów": "selekty/selekt-osp-borzechow.wav",
+  "OSP KSRG Pawlin": "selekty/selekt-osp-pawlin.wav",
+  "OSP KSRG Chmiel": "selekty/selekt-osp-chmiel.wav",
+  "OSP Lublin - Głusk": "selekty/selekt-osp-lublin-glusk.wav",
+  "OSP KSRG Niemce": "selekty/selekt-osp-niemce.wav",
+  "OSP KSRG Bełżyce": "selekty/selekt-osp-belzyce.wav",
+  "OSP Dys": "selekty/selekt-osp-dys.wav",
+  "OSP KSRG Garbów": "selekty/selekt-osp-garbow.wav",
+  "OSP KSRG Kozubszczyzna": "selekty/selekt-osp-kozubszczyzna.wav",
+  "OSP KSRG Moszenki": "selekty/selekt-osp-moszenki.wav",
+  "OSP KSRG Piotrków": "selekty/selekt-osp-piotrkow.wav",
+  "OSP KSRG Płouszowice": "selekty/selekt-osp-plouszowice.wav",
+  "OSP KSRG Radawiec Duży": "selekty/selekt-osp-radawiec-duzy.wav",
+  "OSP KSRG Strzeszkowice Duże": "selekty/selekt-osp-strzeszkowice-duze.wav",
+  "OSP KSRG Tarnawka": "selekty/selekt-osp-tarnawka.wav",
+  "OSP KSRG Turka": "selekty/selekt-osp-turka.wav",
+  "OSP KSRG Wilczopole": "selekty/selekt-osp-wilczopole.wav",
+  "OSP KSRG Wola Przybysławska": "selekty/selekt-osp-wola-przybyslawska.wav",
+  "OSP Zagórze": "selekty/selekt-osp-zagorze.wav",
+  "OSP KSRG Świdnik Duży": "selekty/selekt-osp-swidnik-duzy.wav"
 });
 function normalizeOspSelectUnitName(name) {
     return normalizeRadioText(name).replace(/^osp\s+/, '').replace(/^ksrg\s+/, '');
 }
 const ospSelectByName = new Map(Object.entries(OSP_SELECT_FILES).map(([name,file])=>[normalizeOspSelectUnitName(name),file]));
-const validOspSelectFiles = new Set(['selekt.wav','selektksrg.wav',...Object.values(OSP_SELECT_FILES)]);
+const validOspSelectFiles = new Set(['selekty/selekt.wav','selekty/selektksrg.wav',...Object.values(OSP_SELECT_FILES)]);
 function ospSelectFile(unit){
     return ospSelectByName.get(normalizeOspSelectUnitName(unit?.name)) ||
-        (/\bKSRG\b/i.test(unit?.name||'')?'selektksrg.wav':'selekt.wav');
+        (/\bKSRG\b/i.test(unit?.name||'')?'selekty/selektksrg.wav':'selekty/selekt.wav');
 }
 // Kolejka odtwarzania na kliencie: pełny selekt, potem następny.
 const ospSoundQueue=[];
@@ -672,6 +676,7 @@ async function refreshEventJrgForAddress() {
         return manuallySelected;
     }
     const editingEvent = activeEditingId !== null ? events.find(ev => ev.id === activeEditingId) : null;
+    if(editingEvent?.jrg){updateEventJrgRegionDisplay(editingEvent.jrg);return editingEvent.jrg;}
     const expresswayCoords = editingEvent && editingEvent.highway &&
         Number.isFinite(Number(editingEvent.lat)) && Number.isFinite(Number(editingEvent.lng))
         ? { lat: Number(editingEvent.lat), lng: Number(editingEvent.lng) }
@@ -4877,11 +4882,11 @@ async function openDispatchModal() {
     const townCoords = townKey ? gpsCoords[townKey] : null;
     const targetLat = incidentCoords ? incidentCoords.lat : (exactCoords ? exactCoords.lat : (townCoords ? townCoords[0] : null));
     const targetLng = incidentCoords ? incidentCoords.lng : (exactCoords ? exactCoords.lng : (townCoords ? townCoords[1] : null));
-    const assignedJrg = targetCity
+    const assignedJrg = (activeEditingId !== null && !eventJrgManualOverride && events.find(e=>e.id===activeEditingId)?.jrg) || (targetCity
         ? (eventJrgManualOverride && document.getElementById('inp-ev-jrg')?.value
             ? document.getElementById('inp-ev-jrg').value
             : ((incidentCoords||exactCoords)&&!(incidentCoords||exactCoords).approximate?autoSelectJRGByCity(targetCity,targetStreet,targetLat,targetLng):autoSelectJRGByCity(targetCity,targetStreet)))
-        : '';
+        : '');
     updateEventJrgRegionDisplay(assignedJrg);
 
     if(infoBar) {
@@ -5606,7 +5611,7 @@ function saveEvent(alarmMode = null) {
             if(window.swdEngine)throw Error(reason);
             alert(reason);return;
         }
-        const finalAssignedJrg = (eventJrgManualOverride && selectedJrgNow)
+        const finalAssignedJrg = (editingEventForSave?.jrg && !eventJrgManualOverride) ? editingEventForSave.jrg : (eventJrgManualOverride && selectedJrgNow)
             ? selectedJrgNow
             : (eventCoords
                 ? autoSelectJRGByCity(city, streetVal, eventCoords.lat, eventCoords.lng)
@@ -7470,6 +7475,7 @@ function returningCrewReport(ev,v){
 
 // SiS na karcie, bez odwołanych pojazdów i sprzętu przewożonego przez zastęp.
 function radioFacts(q,e,v){
+ const details=extendedRadioFacts(q,e,v);if(details)return details;
  const active=(e.vehicles||[]).filter(x=>!x.detachedReturn&&!x.cancelledDispatch&&!x.refusalReason&&!gearKind(x)&&['ONSITE','TRAVEL','PREP'].includes(x.phase));
  const onsite=active.filter(x=>x.phase==='ONSITE'), travel=active.filter(x=>x.phase==='TRAVEL'), prep=active.filter(x=>x.phase==='PREP');
  if(/ile.{0,30}zastep.{0,30}(?:potrzeb|doslac|dodyspon|wyslac)|ile.{0,30}(?:potrzeb|doslac|dodyspon|wyslac).{0,30}zastep/.test(q))return !e.reconReport?'Po rozpoznaniu potwierdzę zapotrzebowanie.':e.falseAlarmDetected?'Nie potrzeba dodatkowych zastępów.':radioNeeds(e);
@@ -7517,4 +7523,31 @@ function recalledRoute(state,pos,lat,lng){
  const points=[pos,...v.returnGeometry.slice(0,index+1).reverse(),...v.recallOutboundTail];
  const sec=Math.max(5,Math.round((v.recallOriginalSeconds||60)+(v.returnRouteSeconds||1)*progress-(v.returnRouteSeconds||0)));
  return {coordinates:points,durationSec:sec,homeGeometry:[...(v.recallFullRoute||[])].reverse()};
+}
+
+// Dodatkowe odpowiedzi oparte na stałych danych scenariusza i aktualnym stanie karty.
+function extendedRadioFacts(q,e,v){
+ if(!e||!v)return '';
+ const dim=/wymiar|jak (?:duzy|wielki) (?:jest )?(?:budynek|obiekt)|dlugosc.*budyn|szerokosc.*budyn/.test(q), floors=/kondygnac|ile pieter|ilu pieter|ile.*pietr|wysokosc.*budyn/.test(q), area=/powierzchni|ile.*(?:metrow kwadrat|arow|hektar)|jak duzy.*pozar/.test(q), construction=/konstrukcj|z czego.*budyn|murowan|drewnian/.test(q), spread=/rozprzestrzen|zagrozon.*(?:budyn|obiekt)|czy.*przenosi/.test(q);
+ if(!(dim||floors||area||construction||spread))return '';
+ if(v.phase!=='ONSITE')return 'Szczegóły podam po dojeździe na miejsce.';
+ if(e.falseAlarmDetected)return 'Po rozpoznaniu nie potwierdziliśmy zagrożenia.';
+ if(!e.reconReport)return 'Trwa rozpoznanie, szczegóły podam po sprawdzeniu obiektu.';
+ const desc=String(e.desc||'')+' '+String(e.subtype||'')+' '+String(e.site||'');
+ const norm=normalizeRadioText(desc),building=/budyn|mieszka|domu|dom |hala|hali|magazyn|stod ol|stodol|gospodarcz|kamienic|bloku|poddasz|dach|komin/.test(norm);
+ const explicit=desc.match(/(\d+)\s*(?:m\s*)?[x×]\s*(\d+)\s*m/i);
+ const floor=desc.match(/(\d+)\.\s*piętr/i);
+ // Stały, deterministyczny profil fikcyjnego obiektu, bez ponownego losowania.
+ const seed=Array.from(String(e.id)+'|'+String(e.city)+'|'+String(e.street)).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,7);
+ const large=/hala|hali|magazyn/.test(norm),block=/bloku|kamienic|wielorodz/.test(norm);
+ const length=explicit?Number(explicit[1]):large?30+5*(seed%9):block?20+5*(seed%5):10+5*(seed%3);
+ const width=explicit?Number(explicit[2]):large?15+5*(seed%5):10+5*(seed%2);
+ const levels=Math.max(floor?Number(floor[1])+1:1,large?1:block?4+seed%5:1+seed%2);
+ const replies=[];
+ if(dim)replies.push(building?'Budynek około '+length+' na '+width+' metrów.':'Zdarzenie nie dotyczy budynku, nie podaję jego wymiarów.');
+ if(floors)replies.push(building?'Około '+levels+' kondygnacji nadziemnych.':'Brak budynku w miejscu działań.');
+ if(construction)replies.push(building?(/drewnian/.test(norm)?'Konstrukcja drewniana.':/murowan/.test(norm)?'Konstrukcja murowana.':'Rodzaj konstrukcji jeszcze sprawdzamy.'):'Nie dotyczy obiektu budowlanego.');
+ if(area){const m=String(e.desc||'').match(/\d+\s*(?:m²|m2|arów|ha|hektarów)/i);replies.push(e.type!=='P'?'Nie prowadzimy działań gaśniczych.':m?'Według zgłoszenia powierzchnia około '+m[0]+'.':'Dokładną powierzchnię pożaru jeszcze ustalamy.');}
+ if(spread)replies.push(e.type!=='P'?'Nie potwierdzamy pożaru.':e.overhaul?'Pożar zlokalizowany, trwa dogaszanie.':'Kontrolujemy możliwość rozprzestrzenienia, dalsze ustalenia zamelduję.');
+ return replies.join(' ');
 }

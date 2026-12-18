@@ -163,6 +163,7 @@ function swdFrame(json) {
   document.documentElement.style.visibility = "visible";
 }
 function swdSound(src) {
+  if(typeof src==='string' && /^selekt(?:ksrg|-osp-[a-z-]+)?\.wav$/.test(src))src='selekty/'+src;
   if (src === "eremiza-alarm.mp3") return playEremizaAlarm();
   if(validOspSelectFiles.has(src))return enqueueOspSound(src);
   if(src==="motorola.ogg"){
