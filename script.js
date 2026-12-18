@@ -2083,6 +2083,15 @@ function ospVehicleKind(v) {
 function ospVehicleBrand(v) { return String(v.name||'').match(/Mercedes(?:-Benz)?|Renault|Scania|Iveco|MAN|Volvo|Ford|Star|Jelcz|Volkswagen|Toyota|Fiat|Daf/i)?.[0]||''; }
 const radioLastSender = new Map();
 let previousRadioAck = '';
+function answerEventPrompt(id){
+ const ev=events.find(e=>e.id===id),ask=ev?.enRouteQuestion;
+ if(!ask||Date.now()-ask.askedAt>=180000||!ev.vehicles.some(v=>v.id===ask.vehicleId&&['TRAVEL','ONSITE'].includes(v.phase)))return sendRadioReplyDynamic(id,quickRadioAck());
+ const d=extraDialog('Odpowiedź dla '+ask.vehicleId,390);
+ const line=document.createElement('p');line.textContent=ask.question;d.append(line);
+ const choices=ask.question.includes('osobach')?['Brak informacji o osobach zagrożonych.','Zgłaszający potwierdził osoby zagrożone.']:['Nic nowego nie wpłynęło od CPR.','Sprawdzam, chwilę proszę.'];
+ for(const msg of choices)extraButton(d,msg,()=>{d.remove();sendRadioReplyDynamic(id,ask.vehicleId+' '+msg)});
+ extraButton(d,'Wpiszę odpowiedź ręcznie',()=>d.remove());
+}
 function quickRadioAck() {
     // W multiplayerze losuje serwer wspólnie dla wszystkich dyspozytorów zmiany.
     if (window.swdOnline) return '__SWD_ACK__';
@@ -2800,15 +2809,16 @@ function updateMapMarkers() {
                     const from=point(v.returnOrigin);
                     [currLat,currLng]=position(v.returnGeometry,valid(from)?from:destination,valid(target)?target:base,progress);
 
+                    if(valid(v.roadStop?.point))[currLat,currLng]=v.roadStop.point;
                     const returnMarker = L.marker([currLat, currLng], {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:#3498db; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Powrót${v.returnGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:${v.roadStop?'#aa4500':'#3498db'}; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.roadStop?'Postój – zgłoszenie':'Powrót'}${v.returnGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
-                    returnMarker.bindPopup(`<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Powrót do ${v.returnDestinationLabel || 'miejsca, z którego został zawrócony'}</div>`);
+                    returnMarker.bindPopup(v.roadStop?`<b>${v.id} • Postój</b><br>${v.roadStop.place}<br>${v.roadStop.detail}<br>${v.roadStop.traffic}<br>Radio główne • „${v.id} wracajcie” wznawia powrót.`: `<div style="color:#000;"><b>Zastęp:</b> ${v.id}<br><b>Jednostka:</b> ${v.unitName}<br><b>Kierunek:</b> Powrót do ${v.returnDestinationLabel || 'miejsca, z którego został zawrócony'}</div>`);
                     put('return:'+ev.id+':'+v.unitName+':'+v.id+':'+vehicleIndex,returnMarker);
                 }
             }
@@ -2836,6 +2846,7 @@ function updateMapMarkers() {
             if (v.phase === 'PREP') return `${v.id} (Wyjazd z bazy za: ${v.prepTime}s)`;
             if (v.phase === 'TRAVEL') return `${v.id} (Dojazd: ${driveETA(v)})`;
             if (v.phase === 'ONSITE') return `${v.id} (${isPZR ? 'Zabezpieczenie rejonu' : 'Na miejscu akcji'})`;
+            if(v.phase==='RETURN'&&v.roadStop)return v.id+' (Postój – zgłoszenie)';
             if (v.phase === 'RETURN') return `${v.id} (Powrót: ${formatMMSS(v.returnTime)})`;
             return `${v.id}`;
         }).join('<br>');
@@ -3452,7 +3463,7 @@ function createRadioWindow(evId) {
 
                 <div id="radio-chat-${evId}" style="background: #000000; color: #ffcc00; font-family: 'Courier New', monospace; font-weight: bold; font-size: 12px; height: 195px; padding: 6px; overflow-y: auto; border: 2px solid #808080; box-sizing: border-box; line-height: 1.3;"></div>
                 <div style="display: flex; gap: 4px; margin-top: 6px; justify-content: space-between;">
-                    <button style="flex: 1; padding: 4px 2px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold; color: #000;" onclick="sendRadioReplyDynamic(${ev.id}, quickRadioAck())"><span style="color: green;">✔</span> Przyjąłem</button>
+                    <button style="flex: 1; padding: 4px 2px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold; color: #000;" onclick="answerEventPrompt(${ev.id})"><span style="color: green;">✔</span> Przyjąłem</button>
                     <button style="flex: 1; padding: 4px 2px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold; color: #000;" onclick="sendRadioReplyDynamic(${ev.id}, currentCountyCallsign + ', czy na miejscu wymagany jest zespół ZRM?')"><span style="color: red;">🚑</span> Wymagany ZRM?</button>
                     <button style="flex: 1; padding: 4px 2px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold; color: #000;" onclick="sendRadioReplyDynamic(${ev.id}, currentCountyCallsign + ', czy potrzebny jest patrol Policji?')"><span style="color: blue;">🚔</span> Potrzebna Policja?</button>
                     <button style="flex: 1; padding: 4px 2px; font-size: 11px; background: #e1e1e1; border: 2px solid #fff; border-right-color: #404040; border-bottom-color: #404040; cursor: pointer; font-weight: bold; color: #000;" onclick="sendRadioReplyDynamic(${ev.id}, currentCountyCallsign + ', czy potrzebne są dodatkowe siły i środki?')"><span style="color: darkred;">🚒</span> Dodatkowe SiS?</button>
@@ -4481,7 +4492,35 @@ function staffShift(){return ((Math.floor((simClockSeconds-28800)/86400)%3)+3)%3
 function staffCrew(v){return gearKind(v)?0:Math.max(1,Number(v.obsada)||6);}
 function staffBusy(unit){const m=new Map();for(const e of events)for(const v of e.vehicles||[])if(v.unitName===unit&&['PREP','TRAVEL','ONSITE','RETURN'].includes(v.phase))m.set(v.id,Math.max(m.get(v.id)||0,staffCrew(v)));for(const p of plannedOutings)if(p.unit===unit&&['departed','returning'].includes(p.state)){const v=unitsPSP.find(u=>u.name===unit)?.vehicles.find(v=>v.id===p.vehicleId);if(v)m.set(v.id,Math.max(m.get(v.id)||0,staffCrew(v)));}return m;}
 function staffFree(unit){return staffLimit(unit)-[...staffBusy(unit).values()].reduce((a,b)=>a+b,0);}
-function staffValidate(list){const totals=new Map();for(const v of list){if(!staffLimit(v.unitName))continue;const busy=staffBusy(v.unitName);if(busy.has(v.id))continue;const n=(totals.get(v.unitName)||0)+staffCrew(v);totals.set(v.unitName,n);if(n>staffFree(v.unitName))throw Error(v.unitName+': brak dostępnej obsady (wolni: '+staffFree(v.unitName)+').');}}
+function staffValidate(list){
+ const groups=new Map();
+ for(const v of list){
+   if(!staffLimit(v.unitName)||gearKind(v)||staffBusy(v.unitName).has(v.id))continue;
+   if(!groups.has(v.unitName))groups.set(v.unitName,[]);
+   groups.get(v.unitName).push(v);
+ }
+ for(const [unit,cars] of groups){
+   const free=staffFree(unit),sum=cars.reduce((n,v)=>n+staffCrew(v),0);
+   if(sum<=free)continue;
+   if(staffLimit(unit)===8&&cars.length===3){
+     const first=cars.find(v=>v.id.endsWith(']21')),heavy=cars.find(v=>v.id.endsWith(']25'));
+     const donor=[first,heavy].find(v=>v&&staffCrew(v)>3);
+     const third=cars.filter(v=>v!==first&&v!==heavy).at(-1);
+     if(donor&&third&&sum-free===staffCrew(third)){
+       donor.obsada=staffCrew(donor)-1;
+       third.obsada=1;
+       third.crewFrom=donor.id;
+       continue;
+     }
+     if(donor&&third&&sum-free===1){
+       donor.obsada=staffCrew(donor)-1;
+       third.crewFrom=donor.id;
+       continue;
+     }
+   }
+   throw Error(unit+': brak dostępnej obsady (wolni: '+free+').');
+ }
+}
 const staffFirst=['Michał','Paweł','Tomasz','Mateusz','Marcin','Łukasz','Piotr','Adam','Krzysztof','Rafał','Grzegorz','Daniel','Kamil','Bartosz','Robert','Artur','Damian','Marek','Adrian','Jakub','Karol','Wojciech','Jan','Maciej'];
 const staffLast=['Wójcik','Mazurek','Król','Baran','Dąbrowski','Wrona','Nowicki','Krawczyk','Zając','Dudek','Lis','Kowalczyk','Wróbel','Szymański','Wilk','Maj','Nowak','Bąk','Sikora','Kaczmarek','Pawlak','Michalski','Olszewski'];
 function staffCommander(code,shift=staffShift()){const m=String(code||'').match(/^(?:30)?([1-6])-(1[1-6])$/);if(!m)return '';const i=(+m[1]-1)*6+(+m[2]-13)+shift*36+72;return (+m[2]===13?'mł. kpt.':+m[2]===14?'asp. sztab.':'st. asp.')+' '+staffFirst[i%staffFirst.length]+' '+staffLast[(i+Math.floor(i/24)*7)%staffLast.length];}
@@ -4524,7 +4563,7 @@ function createUnitHTML(unit,pzr,carriers) {
             return `
                 <div class="vehicle-row ${isYellowRow ? 'pzr-active' : ''}">
                     <span class="status-dot ${gearStatus}" style="${noCrew?'background:#999':''}"></span>
-                    <span style="color:${withdrawn(v)?'#c00000':'#000000'};"><b>${v.id}</b> - ${v.name}${v.failureUntil>Date.now()?" [AWARIA]":""}${pzrBadge}${noCrew?' [Brak obsady]':''}</span>${staffLimit(unit)&&!gearKind(v)&&!withdrawn(v)?` <button class="btn-win" style="font-size:10px" data-unit="${unit.name}" data-index="${idx}" onclick="staffEditClick(this)">${staffCrew(v)} os.</button>`:''}
+                    <span style="color:${withdrawn(v)?'#c00000':'#000000'};"><b>${v.id}</b> - ${v.name}${v.failureUntil>Date.now()?" [AWARIA]":""}${pzrBadge}${noCrew?' [Brak obsady]':''}</span>${staffLimit(unit)&&!gearKind(v)&&!withdrawn(v)?` <button class="btn-win" style="font-size:10px" data-unit="${unit.name}" data-index="${idx}" onclick="staffEditClick(this)">${busy.get(v.id)??staffCrew(v)} os.</button>`:''}
                 </div>
             `;
         }).join('');
@@ -4563,7 +4602,7 @@ function renderSelectedEventDetails() {
         } else if (v.phase === 'RETURN') {
             const pzrEv = getActivePzrForVehicle(v.id);
             const destLabel = (pzrEv && ev.type !== 'PZR') ? `Powrót na PZR ${pzrEv.city}` : `Powrót do bazy`;
-            statusText = `<span style="color: #004080; font-weight: bold;">${destLabel} (${formatMMSS(v.returnTime)})</span>`;
+            statusText = v.roadStop?'Postój – '+v.roadStop.place:`<span style="color: #004080; font-weight: bold;">${destLabel} (${formatMMSS(v.returnTime)})</span>`;
         } else {
             const pzrEv = getActivePzrForVehicle(v.id);
             statusText = pzrEv
@@ -4944,7 +4983,7 @@ async function openDispatchModal() {
                 } else if (outing || linkedEvent) {
                     statusBadge = `<span style="margin-left:auto;background:#7656a0;color:white;padding:2px 5px">${outing?.kind || linkedEvent.plannedOuting} – dostępny do podpięcia / przedysponowania</span>`;
                 } else if (retState) {
-                    statusBadge = `<span style="margin-left:auto; background:#2980b9; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🔄 W POWROCIE (Dostępny z trasy)</span>`;
+                    statusBadge = `<span style="margin-left:auto; background:#2980b9; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">${retState.vehicleEntry.roadStop?'POSTÓJ – zgłoszenie':'🔄 W POWROCIE (Dostępny z trasy)'}</span>`;
                 } else if (pzrEv) {
                     statusBadge = `<span style="margin-left:auto; background:#f1c40f; color:#000; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🛡️ PZNR (${pzrEv.city}) · Wyjazd: 4–10s</span>`;
                 }
@@ -5062,7 +5101,7 @@ async function confirmDispatch(selection = null) {
                             ? await getRoadRouting(destLat, destLng, returnTarget.lat, returnTarget.lng, true) : null;
 
                         newSelection.push({
-                            ...v, unitName: u.name, phase: 'TRAVEL', prepTime: 0,
+                            ...v, obsada:retState.vehicleEntry.obsada??v.obsada, unitName: u.name, phase: 'TRAVEL', prepTime: 0,
                             travelOrigin: curCoords, reassignedFromRoute: true, reassignedFromEventId: retState.event.id,
                             pzrEventId: pzrEv ? pzrEv.id : null,
                             recalledReturnTarget: (() => {
@@ -5268,6 +5307,7 @@ function runSimulationTick() {
                 if (v.detachedReturn === true && v.phase === 'RETURN') {
                     if(!ensureMovingRoad(ev,v,true))return;
                     returningCrewReport(ev,v);
+                    if(v.roadStop)return;
                     if (v.returnTime > 0) { v.returnTime--; needsRender = true; }
                     else {
                         v.phase = 'DONE';
@@ -5388,6 +5428,7 @@ function runSimulationTick() {
                 if (v.phase === 'RETURN') {
                     if(!ensureMovingRoad(ev,v,true))return;
                     returningCrewReport(ev,v);
+                    if(v.roadStop)return;
                     if (v.returnTime > 0) { v.returnTime--; needsRender = true; }
                     else {
                         v.phase = 'DONE';
@@ -5451,9 +5492,9 @@ function renderEvents() {
         let timeDisplay = "";
         if (ev.status === 'FINISHED') {
             const anyReturning = ev.vehicles.some(v => v.phase === 'RETURN' && v.returnTime > 0);
-            timeDisplay = anyReturning ? "Powrót SiS..." : "0:00 min (Zakończono)";
+            timeDisplay = ev.vehicles.some(v=>v.phase==='RETURN'&&v.roadStop)?'Postój – zgłoszenie':anyReturning ? "Powrót SiS..." : "0:00 min (Zakończono)";
         } else if (!ev.vehicles.some(v=>!v.detachedReturn && !['DONE','RETURN'].includes(v.phase))) {
-            timeDisplay = 'Oczekiwanie na dysponowanie SiS...';
+            timeDisplay = 'Nie zadysponowano SiŚ';
         } else if (ev.type === 'PZR') {
             timeDisplay = !ev.firstArrived ? "Dojazd na PZR..." : "Zabezpieczenie rejonu (Aktywne)";
         } else if (ev.recognitionPending) {
@@ -5466,7 +5507,7 @@ function renderEvents() {
 
         const fullPlace = formatEventListPlace(ev);
 
-        const rowData=JSON.stringify([ev.time,ev.jrg,fullPlace,ev.vehicles.length,ev.type,ev.desc,ev.falseAlarmDetected,ev.ewid?.data?.partial]);
+        const rowData=JSON.stringify([timeDisplay==='Nie zadysponowano SiŚ',ev.time,ev.jrg,fullPlace,ev.vehicles.length,ev.type,ev.desc,ev.falseAlarmDetected,ev.ewid?.data?.partial]);
         if(tr._swdRow===rowData){
             const timer=tr.cells[9].firstElementChild;
             if(timer.textContent!==timeDisplay)timer.textContent=timeDisplay;
@@ -5483,7 +5524,7 @@ function renderEvents() {
             <td>${ev.vehicles.length}</td>
             <td>${ev.type}</td>
             <td>${ev.desc || (ev.type === 'PZR' ? 'Przekazanie na zabezpieczenie rejonu' : '')}${ev.falseAlarmDetected ? ' <span style="color:#b00000;font-weight:bold;">[ALARM FAŁSZYWY]</span>' : ''}</td>
-            <td><b>${timeDisplay}</b></td>
+            <td><b style="${timeDisplay==='Nie zadysponowano SiŚ'?'color:#e33838':''}">${timeDisplay}</b></td>
         `;
     });
     for(const row of rows.values())row.remove();
@@ -5770,7 +5811,7 @@ ev.type = typeVal;
             );
             if (previousVehicle) {
                 previousVehicle.phase = 'DONE';
-                previousVehicle.returnTime = 0;
+                previousVehicle.returnTime = 0;delete previousVehicle.roadStop;
                 previousVehicle.detachedReturn = false;
             }
             delete sv.reassignedFromRoute;
@@ -6681,6 +6722,8 @@ function renderRegionalNotice(){
     if(n)groupDialog(n.kind,{op:'regional',key:n.key},n);
 }
 function groupDialog(kind,cmd,n){
+    const previous=document.getElementById(n?'regional-order':'local-order');
+    if(previous){previous.restoreOrder?.();return;}
     const spec=localGroups[kind],box=document.createElement('dialog');
     box.id=n?'regional-order':'local-order';
     box.dataset.key=cmd.key||'';
@@ -6695,7 +6738,7 @@ function groupDialog(kind,cmd,n){
         const id='30'+spec.jrg+'[L]'+code;
         const v=unitsPSP.flatMap(u=>u.vehicles).find(v=>v.id===id);
         const row=line(id+' '+(v?.name||'')+(v?.status==='green'?'':' – niedostępny'),'label');
-        row.style.cssText='display:block;margin:6px 0';
+        row.style.cssText='margin:6px 0';line('','br');
         const c=document.createElement('input');
         c.type='checkbox';c.value=code;c.disabled=v?.status!=='green';c.checked=!c.disabled;row.prepend(c);
     }
@@ -6723,6 +6766,35 @@ function groupDialog(kind,cmd,n){
         const b=line(yes?(n?'Przyjmij':'Dysponuj'):(n?'Odrzuć':'Anuluj'),'button');
         b.className='btn-win';b.onclick=()=>send(yes);
     }
+    const minimize=line('Minimalizuj','button');minimize.className='btn-win';
+    const normal=box.style.cssText;
+    const modal=document.getElementById('modal-event');
+    let hiddenCard=false;
+    const closeBox=()=>box.close?box.close():box.removeAttribute('open');
+    box.restoreOrder=()=>{
+      if(!box.dataset.mini)return;
+      delete box.dataset.mini;closeBox();box.style.cssText=normal;
+      for(const child of box.children)child.hidden=false;
+      minimize.textContent='Minimalizuj';
+      if(hiddenCard&&activeEditingId===cmd.id)modal.style.display='flex';
+      for(const c of box.querySelectorAll('input')){
+        const v=unitsPSP.flatMap(u=>u.vehicles).find(v=>v.id==='30'+spec.jrg+'[L]'+c.value);
+        c.disabled=v?.status!=='green';if(c.disabled)c.checked=false;
+        c.parentNode.lastChild.textContent=v?v.id+' '+v.name+' • '+staffCrew(v)+' os.'+(c.disabled?' – niedostępny':''):'Niedostępny';
+      }
+      if(box.showModal)box.showModal();else box.setAttribute('open','');
+    };
+    minimize.onclick=()=>{
+      if(box.dataset.pending)return;
+      if(box.dataset.mini)return box.restoreOrder();
+      hiddenCard=!n&&modal.style.display==='flex';
+      if(hiddenCard)modal.style.display='none';
+      closeBox();box.dataset.mini='1';
+      for(const child of box.children)child.hidden=child!==minimize;
+      minimize.textContent='Przywróć • '+spec.name;
+      box.style.cssText=normal+';position:fixed;inset:auto 12px '+(n?70:12)+'px auto;width:auto;margin:0;z-index:999999;padding:5px';
+      if(box.show)box.show();else box.setAttribute('open','');
+    };
     box.oncancel=e=>{if(n)e.preventDefault();else box.remove()};
     document.body.append(box);if(box.showModal)box.showModal();else box.setAttribute("open","");
 }
@@ -7460,18 +7532,42 @@ function servicePhoneReply(text,e,k){
 }
 let lastCrewOwnReport=0;
 function returningCrewReport(ev,v){
- if(v.ownReportChecked||v.returnTime<10||v.returnTime>v.returnRouteSeconds*.65||ev.plannedOuting||ev.regionalTrip)return;
+ if(v.roadStop||gearKind(v)||v.ownReportChecked||v.returnTime<10||v.returnTime>v.returnRouteSeconds*.65||ev.plannedOuting||ev.regionalTrip)return;
  v.ownReportChecked=true;if(Math.random()>.015||Date.now()-lastCrewOwnReport<15*60000||v.returnGeometry?.length<2)return;
- const path=v.returnGeometry, progress=1-v.returnTime/Math.max(1,v.returnRouteSeconds),p=path[Math.max(0,Math.min(path.length-1,Math.floor(progress*(path.length-1))))];
+ const p=getVehicleCurrentCoords(v.id,v.unitName);
+ if(!p)return;
  const near=Object.keys(gpsCoords).map(city=>({city,d:haversineKm(...p,...gpsCoords[city])})).sort((a,b)=>a.d-b.d).slice(0,5);
  if(!near.some(x=>x.city==='Lublin')&&haversineKm(...p,51.2465,22.5684)<12)near.push({city:'Lublin'});
  let closest=null;for(const {city} of near)for(const row of PRG_ADDRESS_DATA[city]||[]){const d=haversineKm(...p,row[2],row[3]);if(d<.12&&(!closest||d<closest.d))closest={city,row,d};}
  if(!closest)return;
  lastCrewOwnReport=Date.now();
  const place={city:closest.city,street:prgAddress(closest.row)};
- logToMainRadio(v.id+' ➔ '+currentCountyCallsign,'Podczas powrotu zauważyliśmy przeszkodę na jezdni w rejonie '+formatEventListPlace(place)+'. Prosimy o utworzenie karty i dyspozycję.','#ffcc00',true);
+ const cases=[
+   ['Złamany konar leży w poprzek prawego pasa.','Ruch odbywa się wahadłowo.','Potrzebujemy piły.'],
+   ['Na jezdni leżą deski, prawdopodobnie spadły z przyczepy.','Jeden pas jest zajęty.','Poradzimy sobie własnymi siłami.'],
+   ['Drzewo przewróciło się na drogę.','Oba pasy są zablokowane.','Prosimy o drugi zastęp z piłami i Policję do organizacji ruchu.'],
+   ['Na zakręcie rozsypał się żwir.','Samochody zwalniają, przejazd jest utrudniony.','Prosimy o powiadomienie zarządcy drogi.']
+ ];
+ const [detail,traffic,need]=cases[Math.floor(Math.random()*cases.length)];
+ v.roadStop={point:p,place:formatEventListPlace(place),detail,traffic,need};
+ logToMainRadio(v.id+' ➔ '+currentCountyCallsign,'Przerwaliśmy powrót w rejonie '+v.roadStop.place+'. '+detail+' Zabezpieczamy miejsce. Prosimy o kartę i dyspozycję.','#ffcc00',true,true);
 }
-
+function roadStopAnswer(v,q,question){
+ const r=v.roadStop;
+ if(!r)return;
+ if(!question&&!/\b(nie|czy|mozna|mozemy|jak|kiedy|gdzie)\b/.test(q)&&/\b(wracajcie|wracaj|wroccie|wroc|powrot do (?:bazy|koszar|jednostki|remizy)|kontynuujcie powrot|jedzcie dalej|mozecie wracac|wznowcie powrot)\b/.test(q)){
+   delete v.roadStop;
+   return 'Przyjąłem, wznawiamy powrót.';
+ }
+ if(isCrewRadioQuestion(q))return crewRadioReply(v);
+ if(/gdzie|adres|lokaliz|pozycj/.test(q))return 'Stoimy w rejonie '+r.place+'. '+r.detail;
+ if(/poszkod|rann|ucierp|osob/.test(q))return 'Nie widzimy osób poszkodowanych ani uszkodzonych pojazdów.';
+ if(/potrzeb|pomoc|wspar|doslac|sily|wystarcz/.test(q))return r.need;
+ if(/przejezd|przejazd|ruch|zablok/.test(q))return r.traffic;
+ if(/czekaj|pozostan|zostancie|zabezpiecz|zostaj|zaczekaj/.test(q))return 'Przyjąłem, pozostajemy na miejscu i zabezpieczamy drogę.';
+ if(/kart|dyspon/.test(q))return 'Stoimy przy przeszkodzie. Czekamy na przypisanie do karty.';
+ return r.detail+' '+r.traffic+' Nie widzimy poszkodowanych. '+r.need;
+}
 
 // SiS na karcie, bez odwołanych pojazdów i sprzętu przewożonego przez zastęp.
 function radioFacts(q,e,v){
