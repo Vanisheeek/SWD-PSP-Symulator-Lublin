@@ -254,10 +254,19 @@ function swdConnect(user) {
     }
   });
   swdSocket.on("kick", swdLogout);
+  let removedFromShift = false;
+  swdSocket.on("shiftKicked", (message) => {
+    removedFromShift = true;
+    sessionStorage.removeItem("swd-room");
+    sessionStorage.setItem("swd-error", message);
+    swdSocket.disconnect();
+    location.replace("login.html");
+  });
   swdSocket.on("connect_error", (e) =>
     swdMessage("Błąd połączenia z serwerem. " + e.message),
   );
   swdSocket.on("disconnect", (why) => {
+    if (removedFromShift) return;
     swdJoining = false;
     swdMessage("Połączenie przerwane. Ponawiam…");
     if (why === "io server disconnect")

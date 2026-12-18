@@ -51,7 +51,8 @@ function swdAdmin(u) {
         blocked: "zablokowane",
         rejected: "odrzucone",
       }[v.status] +
-      (v.admin ? " • administrator" : "");
+      (v.admin ? " • administrator" : "") +
+      (v.shift ? " • Zmiana " + shiftName(v.shift) : "");
     dates.textContent =
       "Rejestracja " +
       new Date(v.registered).toLocaleString("pl-PL") +
@@ -62,6 +63,8 @@ function swdAdmin(u) {
     if (v.nick === u.nick || v.nick === "Admin998") continue;
     const act = (action, label) =>
       button(row, label, { op: "admin", uid: v.uid, action });
+    if (v.shift && v.canKickShift)
+      button(row, "Wyrzuć ze zmiany " + shiftName(v.shift), { op: "admin", uid: v.uid, action: "kickShift", id: v.shift });
     if (v.status === "pending") {
       act("approve", "Zatwierdź");
       act("reject", "Odrzuć");

@@ -88,6 +88,8 @@ function notice() {
             ...v,
             uid,
             online: ids.includes(uid),
+            shift: rooms.find(r => [...r.players].some(p => p.uid === uid))?.id || null,
+            canKickShift: s.uid === ADMIN_UID,
           }))
         : undefined,
     });
@@ -150,6 +152,18 @@ async function change(s, q) {
   const { uid, action } = q,
     u = users.get(uid);
   requireOk(u && uid !== ADMIN_UID && uid !== s.uid);
+  if (action === "kickShift") {
+    requireOk(s.uid === ADMIN_UID);
+    const r = roomFor(q.id);
+    return enqueue(r, async () => {
+      requireOk(isAdmin(s) && s.uid === ADMIN_UID);
+      const target = [...r.players].find(p => p.uid === uid);
+      requireOk(target, "Gracz nie jest już na tej zmianie.");
+      target.emit("shiftKicked", "Administrator usunął Cię ze zmiany.");
+      leave(target);
+      target.disconnect(true);
+    });
+  }
   if (action === "password") {
     const password = crypto.randomBytes(15).toString("base64url") + "9aA!";
     await auth.updateUser(uid, { password });
