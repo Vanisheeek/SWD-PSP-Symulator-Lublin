@@ -1,10 +1,9 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.10.5 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.10.6 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
 const audioSelektKSRG = new Audio('selektksrg.wav'); // OSP KSRG
-const audioSelektWybrane = new Audio('selektospwybrane.wav'); // wybrane jednostki OSP
 const audioCpr = new Audio('nowe zdarzenie odbierz.mp3');
 audioCpr.loop = true;
 const audioEremiza = new Audio('eremiza-alarm.mp3');
@@ -28,27 +27,54 @@ function playSound(type) {
     else if (type === 'motorola') { audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {}); }
 }
 
-// Wybrane jednostki OSP korzystają z osobnego, wspólnego selektu.
-const OSP_CUSTOM_SELECT_UNITS = new Set([
-    'moszenki',
-    'swidnik duzy',
-    'konopnica',
-    'niemce',
-    'garbow',
-    'dys',
-    'lublin glusk',
-    'bystrzyca',
-    'zemborzyce',
-    'zagorze',
-    'stasin',
-    'jablonna',
-    'kreznica jara',
-    'piotrowice wielkie'
-]);
-
+// Indywidualne selekty dostarczone dla konkretnych OSP.
+const OSP_SELECT_FILES = Object.freeze({
+  "OSP KSRG Chmiel": "selekt-osp-chmiel.wav",
+  "OSP Lublin - Głusk": "selekt-osp-lublin-glusk.wav",
+  "OSP KSRG Niemce": "selekt-osp-niemce.wav",
+  "OSP KSRG Bełżyce": "selekt-osp-belzyce.wav",
+  "OSP Dys": "selekt-osp-dys.wav",
+  "OSP KSRG Garbów": "selekt-osp-garbow.wav",
+  "OSP KSRG Kozubszczyzna": "selekt-osp-kozubszczyzna.wav",
+  "OSP KSRG Moszenki": "selekt-osp-moszenki.wav",
+  "OSP KSRG Piotrków": "selekt-osp-piotrkow.wav",
+  "OSP KSRG Płouszowice": "selekt-osp-plouszowice.wav",
+  "OSP KSRG Radawiec Duży": "selekt-osp-radawiec-duzy.wav",
+  "OSP KSRG Strzeszkowice Duże": "selekt-osp-strzeszkowice-duze.wav",
+  "OSP KSRG Tarnawka": "selekt-osp-tarnawka.wav",
+  "OSP KSRG Turka": "selekt-osp-turka.wav",
+  "OSP KSRG Wilczopole": "selekt-osp-wilczopole.wav",
+  "OSP KSRG Wola Przybysławska": "selekt-osp-wola-przybyslawska.wav",
+  "OSP Zagórze": "selekt-osp-zagorze.wav",
+  "OSP KSRG Świdnik Duży": "selekt-osp-swidnik-duzy.wav"
+});
 function normalizeOspSelectUnitName(name) {
-    // Starsze zapisy służby mają prefiks .OSP, nowe profile używają OSP.
     return normalizeRadioText(name).replace(/^osp\s+/, '').replace(/^ksrg\s+/, '');
+}
+const ospSelectByName = new Map(Object.entries(OSP_SELECT_FILES).map(([name,file])=>[normalizeOspSelectUnitName(name),file]));
+const validOspSelectFiles = new Set(['selekt.wav','selektksrg.wav',...Object.values(OSP_SELECT_FILES)]);
+function ospSelectFile(unit){
+    return ospSelectByName.get(normalizeOspSelectUnitName(unit?.name)) ||
+        (/\bKSRG\b/i.test(unit?.name||'')?'selektksrg.wav':'selekt.wav');
+}
+// Kolejka odtwarzania na kliencie: pełny selekt, potem następny.
+const ospSoundQueue=[];
+let currentOspSound=null;
+function resetOspSounds(){
+    ospSoundQueue.length=0;
+    if(currentOspSound){currentOspSound.onended=null;currentOspSound.onerror=null;currentOspSound.pause();currentOspSound=null;}
+}
+function enqueueOspSound(src){
+    if(!validOspSelectFiles.has(src))return;
+    ospSoundQueue.push(src);
+    const next=()=>{
+        if(currentOspSound||!ospSoundQueue.length)return;
+        const clip=new Audio(ospSoundQueue.shift());
+        currentOspSound=clip;
+        const done=()=>{if(currentOspSound!==clip)return;clip.onended=null;clip.onerror=null;currentOspSound=null;next();};
+        clip.onended=done;clip.onerror=done;clip.play().catch(done);
+    };
+    next();
 }
 
 function playOspAlarmRepeated(ospVehicles) {
@@ -69,23 +95,12 @@ function playOspAlarmRepeated(ospVehicles) {
         if (!uniqueUnits.has(key)) uniqueUnits.set(key, unit);
     });
 
-    const alarmSounds = [...uniqueUnits.values()].map(unit => {
-        if (OSP_CUSTOM_SELECT_UNITS.has(normalizeOspSelectUnitName(unit.name))) {
-            return audioSelektWybrane;
-        }
-        return /KSRG/i.test(String(unit.name || '')) ? audioSelektKSRG : audioSelekt;
-    });
-
-    let played = 0;
-    function playNext() {
-        if (played >= alarmSounds.length) return;
-        const sound = alarmSounds[played++];
-        sound.pause();
-        sound.currentTime = 0;
-        sound.play().catch(() => {});
-        if (played < alarmSounds.length) setTimeout(playNext, 3000);
+    for(const unit of uniqueUnits.values()){
+        const src=ospSelectFile(unit);
+        // Serwer rozsyła zdarzenia audio; każdy klient odtwarza kolejkę samodzielnie.
+        if(window.swdEngine)new Audio(src).play().catch(()=>{});
+        else enqueueOspSound(src);
     }
-    playNext();
 }
 
 // --- SILNIK AI (bez kluczy API zapisanych w publicznym kodzie strony) ---
@@ -7323,9 +7338,9 @@ function openDspPanel(){
   const next=()=>{
    if(id!==runId||!d.isConnected)return;
    if(index===queue.length){testAudio=null;status.textContent='Zakończono test: '+queue.length+' jednostek.';return;}
-   const u=queue[index++],audio=OSP_CUSTOM_SELECT_UNITS.has(normalizeOspSelectUnitName(u.name))?audioSelektWybrane:/KSRG/i.test(u.name)?audioSelektKSRG:audioSelekt;
+   const u=queue[index++],src=ospSelectFile(u);
    status.textContent='Odtwarzanie '+index+' / '+queue.length+': '+u.name;
-   const clip=new Audio(audio.src);testAudio=clip;
+   const clip=new Audio(src);testAudio=clip;
    clip.onended=()=>{if(id===runId&&testAudio===clip)next();};
    const failed=()=>{if(id===runId){stop();status.textContent='Nie udało się odtworzyć dźwięku: '+u.name;}};
    clip.onerror=failed;

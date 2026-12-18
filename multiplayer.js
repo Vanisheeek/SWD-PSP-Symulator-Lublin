@@ -164,19 +164,15 @@ function swdFrame(json) {
 }
 function swdSound(src) {
   if (src === "eremiza-alarm.mp3") return playEremizaAlarm();
-  const audio = [
-    audioSelekt,
-    audioSelektKSRG,
-    audioSelektWybrane,
-    audioMotorola,
-  ].find((x) => x.src.endsWith(src));
-  if (audio) {
-    audio.currentTime = 0;
-    audio.play().catch(() => {});
+  if(validOspSelectFiles.has(src))return enqueueOspSound(src);
+  if(src==="motorola.ogg"){
+    audioMotorola.currentTime=0;
+    audioMotorola.play().catch(()=>{});
   }
 }
 const contacts=new Map();
 function swdReset() {
+  resetOspSounds();
   document.querySelectorAll(".swd-extra").forEach(d=>{d.stopTest?.();d.remove();});
   contacts.clear();
   document.querySelectorAll("#local-order,#regional-order").forEach(d=>d.remove());

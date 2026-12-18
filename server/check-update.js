@@ -18,7 +18,7 @@ search.value='Babin';search.dispatchEvent(new w.Event('input'));d.querySelector(
 const clips=[];const Audio=w.Audio;
 w.Audio=class extends Audio{constructor(src){super(src);clips.push(this)}};
 button('Uruchom test').click();assert.equal(clips.length,1);assert(clips[0].src.includes('selektksrg.wav'));
-clips[0].onended();assert.equal(clips.length,2);assert(clips[1].src.includes('selektospwybrane.wav'));
+clips[0].onended();assert.equal(clips.length,2);assert(clips[1].src.includes('selekt-osp-moszenki.wav'));
 clips[1].onended();assert(d.querySelector('.dsp-status').textContent.includes('Zakończono test: 2'));
 button('Zamknij').click();assert(!w.document.getElementById('dsp-panel'));w.Audio=Audio;
 assert.equal(JSON.stringify(g.state().unitsOSP),stateBefore);
