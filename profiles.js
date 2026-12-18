@@ -2689,6 +2689,7 @@ var RAW_PROFILES = [
                 true,
                 [
                     ["339[L]32", "GBARt 2,5/24 Man TGM 13.290/Stolarczyk", 6],
+                    ["339[L]36 - GCBA 8/56 Scania P380/ISS Wawrzaszek", 6],
                     ["339[L]Q06", "Quad Polaris Sport", 2],
                     ["339[L]94", "GLBM 0,2/0,5 Peugeot Boxer/Iuvo Cars", 6]
                 ]
