@@ -24,8 +24,8 @@ function swdState() {
     regional,cprSourceQueue,swdPhoneCalls,communicatorLogs,
   };
 }
-function swdRestore(snapshot) {
-  const data = { ...swdState(), ...snapshot };
+function swdRestore(snapshot, base) {
+  const data = { ...(base || swdState()), ...snapshot };
   ({
     events,
     unitsPSP,
@@ -60,7 +60,7 @@ function swdFrame(json) {
   const data = { ...old, ...incoming },
     get = (id) => document.getElementById(id);
   const changed = (k) => old[k] !== data[k];
-  swdRestore(data);
+  swdRestore(data, old);
   if(changed("swdPhoneCalls"))swdPhoneRefresh();
   if(changed("communicatorLogs")&&communicatorPanel?.isConnected)communicatorPanel.refresh();
   if(changed("regional"))renderRegionalNotice();

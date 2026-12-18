@@ -173,9 +173,7 @@ function formatEventListPlace(ev) {
     if (/^\d/i.test(address)) return `${city} ${address}`;
     if (ev.highway || /^(?:[SAD]\d+|DK\s*\d+|DW\s*\d+|droga|las|pole|teren|łąka|nieużytek|kompleks leśny)\b/i.test(address)) return `${city}, ${address}`;
     const key = resolveTownKey(city) || city;
-    const rows = typeof PRG_ADDRESS_DATA !== 'undefined' ? PRG_ADDRESS_DATA[key] || [] : [];
-    const normalized = prgAddressNorm(address);
-    const row = rows.find(r => prgAddressNorm(prgAddress(r)) === normalized);
+    const row = prgLookupRow(key,address);
     if (row && !row[0]) return `${city} ${address}`;
     if (!row && !/\d/.test(address)) return `${city}, ${address}`;
     const prefix = /^(?:ul\.|ulica\b|al\.|alej[ae]\b|pl\.|plac\b|os\.|osiedle\b|rondo\b|skwer\b|bulwar\b)/i.test(address) ? '' : 'ul. ';
@@ -2411,20 +2409,29 @@ async function terrainLocation(city,kind){
 const prgRecent = new Map();
 function prgAddress(row){return [row[0],row[1]].filter(Boolean).join(' ');}
 function prgAddressNorm(value){return String(value||'').toLocaleLowerCase('pl-PL').normalize('NFC').trim().replace(/^(ul\.|ulica)\s+/i,'').replace(/\s+/g,' ');}
+// Cache exact lookups per town; preserve first-match semantics for duplicate addresses.
+const prgExactIndexes = new WeakMap();
+function prgLookupRow(key,address){
+    const rows=typeof PRG_ADDRESS_DATA !== 'undefined' ? PRG_ADDRESS_DATA[key] : null;
+    if(!Array.isArray(rows))return undefined;
+    let index=prgExactIndexes.get(rows);
+    if(!index){index=new Map();for(const row of rows){const k=prgAddressNorm(prgAddress(row));if(!index.has(k))index.set(k,row);}prgExactIndexes.set(rows,index);}
+    return index.get(prgAddressNorm(address));
+}
 function prgExact(city,address){
     const key=resolveTownKey(city)||city;
-    const rows=PRG_ADDRESS_DATA[key]||[];
-    const target=prgAddressNorm(address);
-    const row=rows.find(r=>prgAddressNorm(prgAddress(r))===target);
+    const row=prgLookupRow(key,address);
     return row?{lat:row[2],lng:row[3],approximate:false}:null;
 }
 async function verifiedLocation(city,street,road,wanted){
     const rows=PRG_ADDRESS_DATA[city]||[];
     if(!rows.length)return null;
-    const preferred=street?rows.filter(r=>streetNorm(r[0])===streetNorm(street)):[];
+    const normalizedStreet=street?streetNorm(street):null;
+    const preferred=street?rows.filter(r=>streetNorm(r[0])===normalizedStreet):[];
     const recent=prgRecent.get(city)||[];
-    let pool=preferred.filter(r=>!recent.includes(r));
-    if(!pool.length)pool=rows.filter(r=>!recent.includes(r));
+    const recentSet=new Set(recent);
+    let pool=preferred.filter(r=>!recentSet.has(r));
+    if(!pool.length)pool=rows.filter(r=>!recentSet.has(r));
     if(!pool.length)pool=rows;
     const row=pool[Math.floor(Math.random()*pool.length)];
     prgRecent.set(city,[...recent,row].slice(-Math.min(200,Math.max(1,rows.length-1))));
@@ -4496,6 +4503,8 @@ function renderUnits() {
 
 function createUnitHTML(unit,pzr,carriers) {
     const exactAddr = unitExactLocations[unit.name]?.address || "";
+    const limit=staffLimit(unit), busy=limit?staffBusy(unit.name):null;
+    const free=limit?limit-[...busy.values()].reduce((a,b)=>a+b,0):0;
     const lookup=id=>pzr?pzr.get(id)||null:getActivePzrForVehicle(id);
     const unitHasPzr = unit.vehicles.some(v => v.status === 'yellow' || lookup(v.id) !== null);
 
@@ -4504,7 +4513,7 @@ function createUnitHTML(unit,pzr,carriers) {
             const pzrEv = lookup(v.id);
             const carrier=gearKind(v)?(carriers?carriers.get(v.id):events.flatMap(e=>e.vehicles||[]).find(x=>x.gear?.id===v.id&&x.phase!=='DONE')):null;
             const gearStatus=withdrawn(v)?'red':carrier?(carrier.phase==='ONSITE'?'red':'orange'):v.status;
-            const noCrew=staffLimit(unit)&&!staffBusy(unit.name).has(v.id)&&staffCrew(v)>staffFree(unit.name)&&!withdrawn(v);
+            const noCrew=limit&&!busy.has(v.id)&&staffCrew(v)>free&&!withdrawn(v);
             const isYellowRow = v.status === 'yellow' || pzrEv !== null;
             const pzrBadge = pzrEv ? ` <span style="background:#f1c40f; color:#000; padding:0 4px; border-radius:2px; font-weight:bold; font-size:9px;">PZR (${pzrEv.city})</span>` : '';
             return `
@@ -7411,7 +7420,7 @@ async function createPspOuting(){
  const pool=unitsPSP.filter(u=>/^JRG [1-4] Lublin$/.test(u.name)&&staffFree(u.name)>=5&&unitExactLocations[u.name]).flatMap(u=>u.vehicles.filter(v=>!withdrawn(v)&&!gearKind(v)&&v.status==='green'&&/^G(?:C|L)?BA/i.test(v.name)&&staffCrew(v)<=staffFree(u.name)&&!isVehicleInCombatAction(v.id)&&!getReturningVehicleState(v.id)).map(v=>({u,v})));
  if(!pool.length)return;
  const {u,v}=pool[Math.floor(Math.random()*pool.length)], loc=unitExactLocations[u.name];
- const venue=(PRG_ADDRESS_DATA.Lublin||[]).filter(row=>haversineKm(loc.lat,loc.lng,row[2],row[3])>=1&&haversineKm(loc.lat,loc.lng,row[2],row[3])<3);
+ const venue=(PRG_ADDRESS_DATA.Lublin||[]).filter(row=>{const d=haversineKm(loc.lat,loc.lng,row[2],row[3]);return d>=1&&d<3;});
  if(!venue.length)return;
  const address=venue[Math.floor(Math.random()*venue.length)],route=await getRoadRouting(loc.lat,loc.lng,address[2],address[3],true);
  if(route.coordinates?.length<2||!route.coordinates?.length||v.status!=='green'||isVehicleInCombatAction(v.id)||staffCrew(v)>staffFree(u.name))return;
