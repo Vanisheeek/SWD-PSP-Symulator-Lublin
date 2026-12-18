@@ -11,5 +11,5 @@ window.SWD = {
     measurementId: "G-WLRKQ3Q8XH",
     projectId: "swd-psp-lublin",
   },
-  server: "https://swd-psp-lublin.bonto.page",
+  server: "https://7e36dba8s2.apps.bot-hosting.cloud",
 };
