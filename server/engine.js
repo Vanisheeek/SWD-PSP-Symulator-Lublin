@@ -11,6 +11,9 @@ const program = new vm.Script(
     .join("\n;\n"),
   { filename: "simulation.js" },
 );
+const profileHash = require("node:crypto").createHash("sha256")
+  .update(read("profiles.js")).digest("hex").slice(0, 12);
+console.log("[SiS] Synchronizacja listy aktywna | profiles.js:", profileHash);
 module.exports = async function engine(saved, sound) {
   const dom = new JSDOM(html, {
     runScripts: "outside-only",
@@ -56,36 +59,59 @@ module.exports = async function engine(saved, sound) {
     w.addEventListener("DOMContentLoaded", resolve, { once: true }),
   );
   if (saved) {
-    // Apply fleet changes to existing shifts without resetting incidents.
     const profile = w.swdState();
-    const busy = id => (saved.events || []).some(e =>
-      e.vehicles?.some(v => v.id === id && v.phase !== "DONE")) ||
-      (saved.plannedOutings || []).some(p => p.vehicleId === id &&
-        ["scheduled", "departed", "returning", "linked"].includes(p.state));
-    for (const key of ["unitsPSP", "unitsOSP"]) {
-      for (const unit of saved[key] || []) {
-        const current = profile[key].find(u => u.name === unit.name);
-        if (!current) continue;
-        const added = current.vehicles.find(v => v.id === "301[L]23");
-        if (added && !unit.vehicles.some(v => v.id === added.id))
-          unit.vehicles.splice(current.vehicles.indexOf(added), 0, {...added});
-        unit.vehicles = unit.vehicles.filter(v => {
-          if (v.id !== "302[L]55" || busy(v.id)) return true;
-          return current.vehicles.some(x => x.id === v.id);
-        });
-        for (const v of unit.vehicles) {
-          if (!["305[L]25","339[L]97","339[L]74"].includes(v.id) || busy(v.id)) continue;
-          const spec = current.vehicles.find(x => x.id === v.id);
-          if (!spec) continue;
-          if (v.staffCapacity != null) {
-            v.staffCapacity = spec.obsada;
-            v.obsada = Math.min(v.obsada, spec.obsada);
-          } else v.obsada = spec.obsada;
-        }
+    const active = new Set();
+    for (const e of saved.events || []) {
+      for (const v of e.vehicles || []) {
+        if (v.phase === "DONE") continue;
+        active.add(v.id);
+        if (v.gear) active.add(v.gear.id);
       }
     }
-    if (saved.unitExactLocations && profile.unitExactLocations["OSP Radawczyk"])
-      saved.unitExactLocations["OSP Radawczyk"] = profile.unitExactLocations["OSP Radawczyk"];
+    for (const p of saved.plannedOutings || []) {
+      if (["scheduled", "departed", "returning", "linked"].includes(p.state))
+        active.add(p.vehicleId);
+    }
+    let restored = 0;
+    for (const key of ["unitsPSP", "unitsOSP"]) {
+      const previous = new Map((saved[key] || []).map(u => [u.name, u]));
+      const merged = profile[key].map(unit => {
+        const old = previous.get(unit.name);
+        previous.delete(unit.name);
+        const remaining = new Set(old?.vehicles || []);
+        const vehicles = unit.vehicles.map(spec => {
+          // A withdrawn vehicle can share a callsign with its successor.
+          const matches = [...remaining].filter(v => v.id === spec.id &&
+            w.withdrawn(v) === w.withdrawn(spec));
+          const prior = matches.find(v => v.name === spec.name) || matches[0];
+          if (!prior) {
+            restored++;
+            return {...spec};
+          }
+          remaining.delete(prior);
+          const next = {...spec, ...prior, id: spec.id, name: spec.name};
+          if (!active.has(spec.id)) {
+            if (prior.staffCapacity != null) {
+              next.staffCapacity = spec.obsada;
+              next.obsada = Math.min(prior.obsada, spec.obsada);
+            } else if (key === "unitsPSP" || ["339[L]97","339[L]74"].includes(spec.id)) {
+              next.obsada = spec.obsada;
+            }
+          }
+          return next;
+        });
+        // Keep user-added vehicles and equipment still in use.
+        for (const v of remaining) {
+          if (unit.vehicles.some(x => x.id === v.id)) continue;
+          if (v.id === "302[L]55" && !active.has(v.id)) continue;
+          vehicles.push(v);
+        }
+        return {...old, ...unit, vehicles};
+      });
+      saved[key] = merged.concat([...previous.values()]);
+    }
+    saved.unitExactLocations = {...saved.unitExactLocations, ...profile.unitExactLocations};
+    console.log("[SiS] Uzupełnione pozycje:", restored);
     w.swdRestore(saved);
   }
   return {
