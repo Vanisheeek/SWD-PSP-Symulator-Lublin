@@ -1,0 +1,23 @@
+SWD-PSP Lublin • Uruchomienie na Bot-Hosting
+
+1. Wybierz „Archiwum” jako źródło wdrożenia i wgraj cały ZIP.
+   Jeśli zastępujesz pliki we wdrożeniu z GitHuba, wyłącz automatyczne
+   pobieranie przy restartach, żeby nie nadpisać poprawek. Zachowaj kopię.
+   W głównym katalogu muszą leżeć index.js, package.json i folder server.
+2. Wybierz Node.js 22. Plik startowy to index.js. Możesz też użyć npm start.
+   Serwer sam odczyta SERVER_PORT z panelu. Jeśli hosting nie zainstaluje
+   zależności, uruchom w katalogu głównym npm install --omit=dev.
+3. W „Środowisko” ustaw zmienne z działającego wdrożenia.
+   ORIGIN = adres strony gry z https, bez ścieżki i ukośnika na końcu.
+   Przykład dla GitHub Pages użytkownika Vanisheeek
+   https://vanisheeek.github.io
+   FIREBASE_SERVICE_ACCOUNT = pełny JSON konta usługi Firebase jako sekret.
+   ADMIN_UID = UID administratora, jeśli chcesz zastąpić istniejący domyślny UID.
+   Klucz prywatny umieść wyłącznie w panelu serwera. Nie dodawaj go do
+   repozytorium, firebase-config.js ani zrzutów ekranu.
+4. Uruchom ponownie. W konsoli szukaj SWD i numeru portu.
+   W „Domeny” aktywuj publiczny adres HTTPS dla serwera.
+5. Na stronie gry w pliku firebase-config.js zmień wartość server z adresu
+   Bonto na uzyskany adres HTTPS bez końcowego ukośnika. Opublikuj zmianę.
+   Frontend nadal działa osobno na GitHub Pages. Adres backendu wyświetla
+   SWD Lublin. Nie uruchamiaj dwóch aktywnych serwerów na tym samym stanie gry.

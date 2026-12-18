@@ -8,10 +8,15 @@ const { Server } = require("socket.io"),
 const {
   ADMIN_UID = "h5ervM40d5cMC4TQVPSBhe6RBB93",
   ORIGIN,
-  PORT = 8080,
 } = process.env;
-if (!ADMIN_UID || !ORIGIN) throw Error("Ustaw ADMIN_UID i ORIGIN");
+const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 8080);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535)
+  throw Error("Sprawdź numer portu w zakładce Sieć.");
+if (!ORIGIN) throw Error("Ustaw ORIGIN w zakładce Środowisko, np. https://vanisheeek.github.io");
+if (!ADMIN_UID) throw Error("Ustaw ADMIN_UID w zakładce Środowisko.");
 const demo = !!process.env.FIREBASE_AUTH_EMULATOR_HOST;
+if (process.env.SERVER_PORT && !demo && !process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.GOOGLE_APPLICATION_CREDENTIALS)
+  throw Error("Ustaw FIREBASE_SERVICE_ACCOUNT w zakładce Środowisko jako prywatną zmienną JSON.");
 if (
   demo !== !!process.env.FIREBASE_DATABASE_EMULATOR_HOST ||
   (demo && !ORIGIN.startsWith("http://127.0.0.1:"))
