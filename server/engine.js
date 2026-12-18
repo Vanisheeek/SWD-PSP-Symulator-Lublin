@@ -55,7 +55,39 @@ module.exports = async function engine(saved, sound) {
   await new Promise((resolve) =>
     w.addEventListener("DOMContentLoaded", resolve, { once: true }),
   );
-  if (saved) w.swdRestore(saved);
+  if (saved) {
+    // Apply fleet changes to existing shifts without resetting incidents.
+    const profile = w.swdState();
+    const busy = id => (saved.events || []).some(e =>
+      e.vehicles?.some(v => v.id === id && v.phase !== "DONE")) ||
+      (saved.plannedOutings || []).some(p => p.vehicleId === id &&
+        ["scheduled", "departed", "returning", "linked"].includes(p.state));
+    for (const key of ["unitsPSP", "unitsOSP"]) {
+      for (const unit of saved[key] || []) {
+        const current = profile[key].find(u => u.name === unit.name);
+        if (!current) continue;
+        const added = current.vehicles.find(v => v.id === "301[L]23");
+        if (added && !unit.vehicles.some(v => v.id === added.id))
+          unit.vehicles.splice(current.vehicles.indexOf(added), 0, {...added});
+        unit.vehicles = unit.vehicles.filter(v => {
+          if (v.id !== "302[L]55" || busy(v.id)) return true;
+          return current.vehicles.some(x => x.id === v.id);
+        });
+        for (const v of unit.vehicles) {
+          if (!["305[L]25","339[L]97","339[L]74"].includes(v.id) || busy(v.id)) continue;
+          const spec = current.vehicles.find(x => x.id === v.id);
+          if (!spec) continue;
+          if (v.staffCapacity != null) {
+            v.staffCapacity = spec.obsada;
+            v.obsada = Math.min(v.obsada, spec.obsada);
+          } else v.obsada = spec.obsada;
+        }
+      }
+    }
+    if (saved.unitExactLocations && profile.unitExactLocations["OSP Radawczyk"])
+      saved.unitExactLocations["OSP Radawczyk"] = profile.unitExactLocations["OSP Radawczyk"];
+    w.swdRestore(saved);
+  }
   return {
     state: w.swdState,
     command: w.engineCommand,

@@ -4974,7 +4974,9 @@ async function openDispatchModal() {
                 const linkedEvent = events.find(e=>e.plannedOuting&&e.status==='ACTIVE'&&e.vehicles.some(x=>x.id===v.id&&['TRAVEL','ONSITE'].includes(x.phase)));
                 const inCombat = (isVehicleInCombatAction(v.id)||gearBusy(v.id)) && !linkedEvent;
                 const retState = getReturningVehicleState(v.id);
-                const isAssignedToThisEvent = selectedVehicles.some(sv => sv.id === v.id || sv.gear?.id===v.id);
+                // Active and withdrawn vehicles can share a callsign (e.g. 306[L]21).
+                const isAssignedToThisEvent = !withdrawn(v) && selectedVehicles.some(sv =>
+                    sv.unitName === u.name && (sv.id === v.id || sv.gear?.id === v.id));
 
                 let isBlocked = false;
                 let statusBadge = '';
@@ -4993,7 +4995,7 @@ async function openDispatchModal() {
                 return `
                     <label class="dispatch-vehicle-item" style="cursor:${isBlocked ? 'not-allowed' : 'pointer'}; color:${withdrawn(v)?'#c00000':isBlocked ? '#888888' : '#000000'}; ${isBlocked ? 'background:#f2f2f2; opacity:0.75;' : (retState ? 'background:#ebf5fb;' : (pzrEv ? 'background:#fff8c4;' : ''))}">
                         <input type="checkbox" value="${v.id}" data-unit="${u.name}" ${isAssignedToThisEvent ? 'checked' : ''} ${isBlocked ? 'disabled' : ''}>
-                        <span class="status-dot ${v.status}"></span>
+                        <span class="status-dot ${withdrawn(v) ? 'red' : v.status}"></span>
                         <span><b>${v.id}</b> - ${v.name}${gearKind(v)?" (sprzęt – wymaga pojazdu)":""}</span>
                         ${statusBadge}
                     </label>
@@ -5011,7 +5013,16 @@ function gearProfile(id,unit){return [...unitsPSP,...unitsOSP].find(u=>u.name===
 function gearCarrier(v,g){return !gearKind(v)&&(g==='container'?/^SCK/i.test(v.name):/^(G(?:C|L)?BA|S(?:LR|R|LKw|LBus|CK|CR))/i.test(v.name));}
 function gearBusy(id){return events.some(e=>e.vehicles?.some(v=>v.phase!=='DONE'&&v.gear?.id===id));}
 function gearChoices(boxes){
- const all=Array.from(boxes); if(all.some(c=>c.disabled||!gearProfile(c.value,c.dataset.unit)))throw Error('Pojazd wycofany nie może zostać zadysponowany.'); const cars=all.filter(c=>!gearKind(gearProfile(c.value,c.dataset.unit))), gear=all.filter(c=>gearKind(gearProfile(c.value,c.dataset.unit))), links=new Map();
+ const all=Array.from(boxes);
+ for(const c of all){
+   const unit=c.dataset.unit, id=c.value;
+   if(!gearProfile(id,unit)){
+     const found=[...unitsPSP,...unitsOSP].find(u=>u.name===unit)?.vehicles.find(v=>v.id===id);
+     throw Error(found ? 'Pojazd '+id+' jest wycofany.' : 'Brak '+id+' w jednostce '+unit+'. Odśwież listę SiŚ.');
+   }
+   if(c.disabled)throw Error('Pozycja '+id+' jest niedostępna. Odśwież listę SiŚ.');
+ }
+ const cars=all.filter(c=>!gearKind(gearProfile(c.value,c.dataset.unit))), gear=all.filter(c=>gearKind(gearProfile(c.value,c.dataset.unit))), links=new Map();
  for(const c of cars){const old=selectedVehicles.find(v=>v.id===c.value&&v.unitName===c.dataset.unit)||getReturningVehicleState(c.value)?.vehicleEntry;if(old?.gear)links.set(c.value,old.gear);}
  for(const c of gear){const g=gearProfile(c.value,c.dataset.unit);if([...links.values()].some(x=>x.id===g.id))continue;
  const carrier=cars.find(x=>x.dataset.unit===c.dataset.unit&&!links.has(x.value)&&gearCarrier(gearProfile(x.value,x.dataset.unit),gearKind(g))&&!isVehicleInCombatAction(x.value)&&!getReturningVehicleState(x.value)&&!getActivePzrForVehicle(x.value));
