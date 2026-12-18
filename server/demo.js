@@ -23,6 +23,7 @@ const files = new Set([
   "admin.js",
   "script.js",
   "profiles.js",
+  "jrg-regions.js",
   "eremiza-alarm.mp3",
   "motorola.ogg",
   "nowe zdarzenie odbierz.mp3",

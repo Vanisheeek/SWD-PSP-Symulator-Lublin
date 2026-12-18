@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.10.1 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.10.2 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -3000,6 +3000,8 @@ window.addEventListener('DOMContentLoaded', () => {
         else if (txt.includes('urządzenia')) item.onclick = () => openDspPanel();
     });
 
+    const dspTab=document.getElementById('btn-tab-dsp');if(dspTab)dspTab.onclick=openDspPanel;
+    const devices=document.getElementById('menu-devices');if(devices)devices.onclick=openDspPanel;
     const tabsBar = document.querySelector('.workspace .tabs-bar');
     if (tabsBar && !document.getElementById('btn-tab-map')) {
         const mapTabBtn = document.createElement('button');
@@ -7221,20 +7223,32 @@ function readEventFlags(){return validatedEventFlags([...document.querySelectorA
 function setupJrgMapLayer(){
  if(currentCountyId!=='lubelski'||typeof SWD_JRG_REGIONS==='undefined')return;
  const colors=['#d94835','#1769c2','#bd7b12','#8d50bd','#248448','#008b91'], layer=L.layerGroup();
+ const names=COUNTY_PROFILES.lubelski.jrgList;
  const renderer=L.canvas({padding:0.5});
- for(const [i,name] of COUNTY_PROFILES.lubelski.jrgList.entries()){
-   const cells=SWD_JRG_REGIONS[name];if(!cells?.length)continue;
-   L.polygon(cells.map(([a,b,c,d])=>[[[a,b],[a,d],[c,d],[c,b]]]),{renderer,stroke:false,fillColor:colors[i],fillOpacity:.22,interactive:false}).addTo(layer);
- }
+ const shapes=L.geoJSON(SWD_JRG_REGIONS,{renderer,interactive:false,style:f=>{
+   const color=colors[names.indexOf(f.properties.name)]||'#555';
+   return {color,weight:2,opacity:.9,fillColor:color,fillOpacity:.18,smoothFactor:1};
+ }}).addTo(layer);
+ const labels=SWD_JRG_REGIONS.features.map(f=>{
+   const {name,label,cityLabel}=f.properties, color=colors[names.indexOf(name)];
+   const short=name.replace(' Lublin','');
+   const icon=L.divIcon({className:'jrg-map-label',html:'<span style="color:'+color+'">'+short+'</span>',iconSize:[0,0],iconAnchor:[0,0]});
+   return {marker:L.marker([label[1],label[0]],{icon,interactive:false,keyboard:false,zIndexOffset:-1500}).addTo(layer),label,cityLabel};
+ });
+ const setLabels=()=>{for(const {marker,label,cityLabel} of labels){const p=leafletMap.getZoom()>=12&&cityLabel?cityLabel:label;marker.setLatLng([p[1],p[0]]);}};
+ leafletMap.on('zoomend',setLabels);setLabels();
  const legend=L.control({position:'bottomright'});
- legend.onAdd=()=>{const el=L.DomUtil.create('div');el.style.cssText='background:white;padding:7px;border:1px solid #999;font:11px Tahoma';const title=document.createElement('b');title.textContent='Orientacyjne rejony JRG';el.append(title);
- for(const [i,name] of COUNTY_PROFILES.lubelski.jrgList.entries()){const row=document.createElement('div'),square=document.createElement('span');square.style.cssText='display:inline-block;width:11px;height:11px;margin-right:5px;background:'+colors[i];row.append(square,name);el.append(row);}return el;};
- L.control.layers({}, {'Orientacyjne rejony JRG':layer},{collapsed:false}).addTo(leafletMap);
+ legend.onAdd=()=>{const el=L.DomUtil.create('div','jrg-map-legend');L.DomEvent.disableClickPropagation(el);const title=document.createElement('b');title.textContent='Rejony JRG – symulator';el.append(title);
+ for(const [i,name] of names.entries()){const row=document.createElement('div'),square=document.createElement('span');square.style.cssText='display:inline-block;width:11px;height:11px;margin-right:5px;background:'+colors[i];row.append(square,name);el.append(row);}
+ const source=document.createElement('small');source.textContent='Granice gmin: GUGiK / PRG. Podział miasta orientacyjny.';el.append(source);
+ const fit=document.createElement('button');fit.type='button';fit.textContent='Pokaż cały powiat';fit.onclick=()=>leafletMap.fitBounds(shapes.getBounds(),{padding:[15,15]});el.append(fit);
+ return el;};
+ L.control.layers({}, {'Rejony JRG':layer},{collapsed:false}).addTo(leafletMap);
  leafletMap.on('overlayadd',e=>{if(e.layer===layer)legend.addTo(leafletMap);});
  leafletMap.on('overlayremove',e=>{if(e.layer===layer)legend.remove();});
  layer.addTo(leafletMap);legend.addTo(leafletMap);
 }
-function recallVehicle(ev,v){
+function recallVehicle(ev,v,channel=null,order=null){
  if(!ev||!v||!['PREP','TRAVEL','ONSITE'].includes(v.phase)||v.detachedReturn)return false;
  const base=[...unitsPSP,...unitsOSP].find(u=>u.name===v.unitName)?.vehicles.find(x=>x.id===v.id);
  const pzr=getActivePzrForVehicle(v.id), home=unitExactLocations[v.unitName];
@@ -7258,8 +7272,16 @@ function recallVehicle(ev,v){
    if(base&&!withdrawn(base))base.status='orange';stampEremiza(ev,v,'finish');
  }
  ev.revision=(ev.revision||0)+1;
- logToMainRadio(currentCountyCallsign+' ➔ '+v.id,v.phase==='RETURN'?'Odwołuję dyspozycję, zawracajcie do jednostki lub na PZR.':'Odwołuję alarm, pozostańcie w jednostce.','#00ffff',false);
- logToMainRadio(v.id+' ➔ '+currentCountyCallsign,v.phase==='RETURN'?'Przyjąłem, zawracamy.':'Przyjąłem, pozostajemy w jednostce.','#ffcc00',true);
+ const command=order||(v.phase==='RETURN'?'Odwołuję dyspozycję, zawracajcie do jednostki lub na PZR.':'Odwołuję alarm, pozostańcie w jednostce.');
+ const reply=v.phase==='RETURN'?'Przyjąłem, zawracamy.':'Przyjąłem, pozostajemy w jednostce.';
+ if(channel){
+   (channel.radioLogs ||= []).push('<div style="color:#00ffff">['+getSimulationTimeOnly()+'] '+currentCountyCallsign+' ➔ '+v.id+'<br>'+command.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</div>');
+   channel.radioLogs.push('<div style="color:#ffcc00">['+getSimulationTimeOnly()+'] '+v.id+' ➔ '+currentCountyCallsign+'<br>'+reply+'</div>');
+   audioMotorola.play().catch(()=>{});
+ }else{
+   logToMainRadio(currentCountyCallsign+' ➔ '+v.id,command,'#00ffff',false);
+   logToMainRadio(v.id+' ➔ '+currentCountyCallsign,reply,'#ffcc00',true);
+ }
  return true;
 }
 async function requestRecall(eventId,vehicleId){
@@ -7267,17 +7289,20 @@ async function requestRecall(eventId,vehicleId){
  try{await swdRequest({op:'recall',id:eventId,vehicle:vehicleId});}catch(e){alert(e.message);}
 }
 function openDspPanel(){
- const d=extraDialog('DSP – test selektywnego alarmowania (symulator)',650);
+ if(document.getElementById('dsp-panel'))return;
+ const d=extraDialog('DSP – test selektywnego alarmowania (symulator)',650);d.id='dsp-panel';
  const info=document.createElement('div');info.textContent='Test odtwarza dźwięk lokalnie. Nie alarmuje zastępów i nie zmienia statusów.';d.append(info);
  const input=document.createElement('input');input.placeholder='Szukaj jednostki OSP…';input.style.cssText='width:95%;margin:8px 0';d.append(input);
  const list=document.createElement('div');list.style.cssText='max-height:58vh;overflow:auto';d.append(list);
- const render=()=>{list.replaceChildren();for(const u of [...unitsOSP].sort((a,b)=>normalizeOspSelectUnitName(a.name).localeCompare(normalizeOspSelectUnitName(b.name),'pl'))){
+ let testAudio=null; const stop=()=>{if(testAudio){testAudio.pause();testAudio.currentTime=0;testAudio=null;}};
+ d.addEventListener('cancel',stop);
+ const render=()=>{list.replaceChildren();for(const u of sortedOspUnits(unitsOSP)){
  if(!normalizeRadioText(u.name).includes(normalizeRadioText(input.value)))continue;
  const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:4px;border-bottom:1px solid #ccc';
  const name=document.createElement('span');name.style.flex='1';name.textContent=u.name;
  const custom=OSP_CUSTOM_SELECT_UNITS.has(normalizeOspSelectUnitName(u.name)), label=custom?'Selekty wybrane':/KSRG/i.test(u.name)?'KSRG':'Poza KSRG', audio=custom?audioSelektWybrane:/KSRG/i.test(u.name)?audioSelektKSRG:audioSelekt;
- row.append(name,document.createTextNode(label));extraButton(row,'Test',()=>{for(const sound of [audioSelekt,audioSelektKSRG,audioSelektWybrane]){sound.pause();sound.currentTime=0;}audio.play().catch(()=>alert('Nie udało się odtworzyć dźwięku.'));});list.append(row);
- }};input.oninput=render;render();extraButton(d,'Zamknij',()=>d.remove());
+ row.append(name,document.createTextNode(label));extraButton(row,'Test',()=>{stop();testAudio=new Audio(audio.src);testAudio.play().catch(()=>alert('Nie udało się odtworzyć dźwięku.'));});list.append(row);
+ }};input.oninput=render;render();extraButton(d,'Stop testu',stop);extraButton(d,'Zamknij',()=>{stop();d.remove();});
 }
 let communicatorLogs=[], communicatorPanel=null;
 function communicatorAdd(sender,recipient,text){

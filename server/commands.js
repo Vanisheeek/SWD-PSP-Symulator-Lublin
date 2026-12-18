@@ -79,6 +79,8 @@ async function engineCommand(q) {
       const text=q.text==='__SWD_ACK__'?quickRadioAck():clean(q.text),call=paMatch(text,q.pa);
       if(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?1 10(?: |$)/.test(normalizeRadioText(text)))return null;
       if(swdPhoneRequest(text,q.id))return null;
+      const recalled=radioRecallOrder(q,text,ev);
+      if(recalled!==undefined)return recalled;
       if(call)return await paExchange(q,text,call);
       const personal=await staffRadioConversation(q,text,ev);
       if(personal!==undefined)return personal;
@@ -396,6 +398,35 @@ function dispatchLine(channel,from,to,body,sk){
  if(!channel)return logToMainRadio(label,safe,color,true,true);
  (channel.radioLogs ||= []).push('<div style="color:'+color+'">['+getSimulationTimeOnly()+'] '+label+'<br>'+safe+'</div>');
  audioMotorola.play().catch(()=>{});
+}
+// Rozkaz dyspozytora nie jest pytaniem o zgodę KDR.
+function radioRecallOrder(q,text,selected){
+ const n=normalizeRadioText(text), channel=q.op==='radio'?selected:null;
+ if(text.includes('?')||/\b(?:czy|moge|mozna|mozemy|powinnismy|nie|zawrocic|wrocic)\b/.test(n))return;
+ if(!/\b(?:zawroc|zawroccie|zawracaj|zawracajcie|wracaj|wracajcie|wroc|wroccie|odwoluje dyspozycje|powrot do (?:koszar|bazy|remizy|jednostki))\b/.test(n))return;
+ const pool=events.filter(e=>e.status==='ACTIVE'&&(!channel||channel===e))
+   .flatMap(e=>e.vehicles.filter(v=>!v.detachedReturn&&['PREP','TRAVEL','ONSITE'].includes(v.phase)).map(v=>({e,v})));
+ const candidates=pool.filter(({v})=>{
+   const parts=pspParts(v.id), alias=commanderForVehicle(v.id);
+   return [v.id,v.id.replace('[L]','-'),parts?parts[1]+'-'+parts[2]:null,alias,alias?'30'+alias:null].filter(Boolean).some(id=>radioHasId(text,id));
+ });
+ const explicitCode=/\b(?:30[1-6]|[1-6]) (?:l )?\d{2}\b|\b3[0-9]{2} (?:l )?[a-z]?\d{2}\b/.test(n);
+ const group=explicitGroupTargets(text);
+ let picks=candidates;
+ if(!picks.length&&!explicitCode&&group.length)picks=pool.filter(({v})=>group.some(t=>t.vehicle.id===v.id));
+ if(!picks.length&&!explicitCode&&!group.length){
+   // Kontekst ostatniego wywołania, oddzielnie dla każdego dyspozytora.
+   const ctx=q.pa?.until>Date.now()&&q.pa.until<=Date.now()+121000?q.pa:null;
+   if(ctx?.last)picks=pool.filter(({v})=>v.id===ctx.last);
+ }
+ if(picks.length!==1){
+   dispatchLine(channel,currentCountyCallsign,'Radio',text,true);
+   dispatchLine(channel,'Radio',currentCountyCallsign,picks.length?'Podaj jeden kryptonim zastępu.':'Nie znaleziono aktywnej dyspozycji dla wskazanego zastępu. Podaj jego kryptonim.',false);
+   return null;
+ }
+ const {e,v}=picks[0];
+ recallVehicle(e,v,channel,text);
+ return {last:v.id,event:e.id,until:Date.now()+120000};
 }
 async function dispatchConversation(q,text,selected){
  const channel=q.op==='radio'?selected:null,n=dispatchWords(text);
