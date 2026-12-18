@@ -32,7 +32,7 @@ const http = require("node:http").createServer((req, res) =>
 const io = new Server(http, {
   cors: { origin: ORIGIN },
   allowRequest: (req, done) => done(null, req.headers.origin === ORIGIN),
-  perMessageDeflate: { threshold: 1024 },
+  perMessageDeflate: { threshold: 256, serverNoContextTakeover: false, clientNoContextTakeover: false },
   maxHttpBufferSize: 4000000,
 });
 const rooms = [1, 2, 3].map((id) => ({
@@ -406,7 +406,7 @@ async function start() {
   for (const [id, u] of Object.entries(data)) users.set(id, u);
   setInterval(() => {
     for (const r of rooms) frame(r);
-  }, 400);
+  }, 1000);
   setInterval(() => {
     for (const r of rooms)
       if (r.players.size && !r.saving) {
@@ -415,7 +415,7 @@ async function start() {
           .catch(console.error)
           .finally(() => (r.saving = false));
       }
-  }, 15000);
+  }, 30000);
   http.listen(PORT, demo ? "127.0.0.1" : "0.0.0.0", () =>
     console.log("SWD", PORT),
   );
