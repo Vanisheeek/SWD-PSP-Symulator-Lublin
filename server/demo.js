@@ -24,6 +24,9 @@ const files = new Set([
   "script.js",
   "profiles.js",
   "jrg-abakus-index.js",
+  "jrg-map-county.png",
+  "jrg-map-county-cut.png",
+  "jrg-map-city.png",
   "eremiza-alarm.mp3",
   "motorola.ogg",
   "nowe zdarzenie odbierz.mp3",
@@ -38,6 +41,7 @@ const types = {
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".ogg": "audio/ogg",
+  ".png": "image/png",
 };
 initializeApp({ projectId: "demo-swd" });
 async function run() {

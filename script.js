@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.10.4 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.10.5 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekt.wav'); // OSP spoza KSRG
@@ -1736,7 +1736,7 @@ function getReturningVehicleState(vehId) {
     for (const ev of events) {
         if (!Array.isArray(ev.vehicles)) continue;
         const vehicleEntry = ev.vehicles.find(v =>
-            v.id === vehId && v.phase === 'RETURN' && v.returnTime > 0 &&
+            v.id === vehId && v.phase === 'RETURN' &&
             (ev.status === 'FINISHED' || v.detachedReturn === true)
         );
         if (vehicleEntry) return { event: ev, vehicleEntry };
@@ -1768,8 +1768,9 @@ function getVehicleCurrentCoords(vehId, unitName) {
     const progress = Math.max(0, Math.min(1, 1 - (Number(v.returnTime) / total)));
 
     if (Array.isArray(v.returnGeometry) && v.returnGeometry.length) {
-        const idx = Math.min(v.returnGeometry.length - 1, Math.floor(progress * (v.returnGeometry.length - 1)));
-        const point = v.returnGeometry[idx];
+        const at=progress*(v.returnGeometry.length-1), idx=Math.floor(at);
+        const a=v.returnGeometry[idx], b=v.returnGeometry[Math.min(idx+1,v.returnGeometry.length-1)];
+        const point=a?.map((x,i)=>Number(x)+(Number(b[i])-Number(x))*(at-idx));
         if (Array.isArray(point) && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1]))) {
             return [Number(point[0]), Number(point[1])];
         }
@@ -3344,6 +3345,7 @@ function evaluateTacticalForces(ev) {
 
 function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null) {
     const q = String(userQuestion || '').toLocaleLowerCase('pl-PL');
+    const facts=vehicle&&radioFacts(normalizeRadioText(userQuestion),ev,vehicle);if(facts)return facts;
     const desc = String(ev.desc || '').toLocaleLowerCase('pl-PL');
     const tactical = evaluateTacticalForces(ev);
     const isSmall = /śmietnik|kosz|szerszeni|konar|mały pożar trawy/.test(desc);
@@ -3388,18 +3390,7 @@ function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null)
     if (/sytuacj|rozpoznan|co się dzieje|co sie dzieje|jak wygląda|jak wyglada|status/.test(q)) return `${prefix}Prowadzimy rozpoznanie zdarzenia: ${ev.desc || 'zgłoszone zagrożenie'}. Potwierdzimy zakres zagrożenia i potrzebne siły po sprawdzeniu miejsca. Bez odbioru.`;
     if (/przyjąłem|przyjalem|zrozumiałem|zrozumialem|odbiór|odbior/.test(q)) return `${prefix}Przyjąłem. Działamy dalej. Bez odbioru.`;
     if (/zakończ|zakoncz|opanowan|ugaszon/.test(q)) return `${prefix}Działania są w toku. Nie zgłaszamy jeszcze zakończenia; przekażemy meldunek po opanowaniu zagrożenia. Bez odbioru.`;
-    const subtype = String(ev.subtype || '').toLocaleLowerCase('pl-PL');
-    let actionLine = 'Weryfikujemy zakres zagrożenia, zabezpieczamy bezpośredni rejon działań i będziemy meldować o istotnych zmianach.';
-    if (/kolizj/.test(subtype)) actionLine = 'Sprawdzamy uszkodzenia pojazdów, ewentualne wycieki płynów eksploatacyjnych i zabezpieczamy miejsce kolizji przed ruchem.';
-    else if (/wypadek/.test(subtype)) actionLine = 'Sprawdzamy dostęp do uczestników i zagrożenia wtórne; miejsce jest zabezpieczane.';
-    else if (/trawy|torfowiska|lasy|pola|stogi/.test(subtype)) actionLine = 'Ustalamy powierzchnię objętą pożarem, kierunek rozwoju ognia oraz odległość od pobliskich zabudowań i terenów leśnych.';
-    else if (/obiekty mieszkalne/.test(subtype)) actionLine = 'Sprawdzamy źródło pożaru, stopień zadymienia, zagrożone kondygnacje i dostępne pomieszczenia budynku.';
-    else if (/chemiczne/.test(subtype)) actionLine = 'Ograniczamy dostęp do miejsca, rozpoznajemy źródło i zasięg wycieku; składu substancji nie potwierdzamy bez identyfikacji.';
-    else if (/atmosferyczne/.test(subtype)) actionLine = 'Sprawdzamy uszkodzony element, stabilność pozostałych części i wyznaczamy strefę, do której nie powinny wchodzić osoby postronne.';
-    else if (/budowlane/.test(subtype)) actionLine = 'Oceniany jest stan uszkodzonego elementu konstrukcji oraz ryzyko dalszego uszkodzenia; osoby postronne pozostają poza strefą zagrożenia.';
-    else if (/kolejowe/.test(subtype)) actionLine = 'Zabezpieczamy rejon infrastruktury kolejowej i weryfikujemy zagrożenia związane z ruchem oraz urządzeniami kolejowymi.';
-    else if (/wodne|topienie/.test(subtype)) actionLine = 'Zabezpieczamy dostęp do akwenu i sprawdzamy wskazany obszar wody, nie wchodząc w strefę zagrożenia bez odpowiedniego zabezpieczenia.';
-    return `${prefix}${actionLine} O dalszym przebiegu i ewentualnych potrzebach zameldujemy po zakończeniu bieżącego sprawdzenia. Bez odbioru.`;
+    return prefix+'Powtórz pytanie, czego dokładnie potrzebujesz?';
 }
 
 function createRadioWindow(evId) {
@@ -3772,7 +3763,7 @@ async function sendRadioReplyDynamic(evId, text, forced=null) {
         if(acceptPendingRadio(`event:${evId}`,text))return;
     }
     const question = String(text).trim().replace(/^(?:Lublin\s+)?(?:998|98)[,.:]\s*/i, '');
-    const vehicles = Array.isArray(ev.vehicles) ? ev.vehicles : [];
+    const vehicles = Array.isArray(ev.vehicles) ? ev.vehicles.filter(v=>!v.detachedReturn) : [];
     let target=forced||resolveRadioTarget(question,vehicles,`event:${evId}`);
     const q = normalizeRadioText(question);
     const generic = ewidTopic(q)|| /bojem|rozpozn/.test(q)|| !!supportIntent(q) || /^(za ile|kto |co robicie|jak idzie|kiedy|grupa|potrzebna|co sie dzieje|postep|ile jeszcze)/.test(q) || /^(?:(?:lublin )?(?:998|98) )?(?:co zastal|co macie|meldunek|powtorz|sytuacja|czy|jak|ile|gdzie|kiedy|podaj|przyjalem|potrzeb|wymag|dodatkow|rozpoznanie)/.test(q);
@@ -3821,7 +3812,7 @@ Ostatnia korespondencja:
 ${history}
 Nie wprowadzaj informacji o pogodzie do treści zgłoszenia ani meldunków, chyba że dyspozytor wyraźnie o nią zapyta. W odpowiedzi wykorzystuj podrodzaj zdarzenia (${ev.subtype || 'nieustalony'}) jako istotną wskazówkę taktyczną: meldunek o kolizji ma dotyczyć zabezpieczenia i wycieków, o wypadku także dostępu do poszkodowanych, o pożarze traw powierzchni i kierunku rozwoju ognia, o pożarze budynku zadymienia i zagrożonych pomieszczeń, o zdarzeniu atmosferycznym uszkodzonego elementu i strefy niebezpiecznej, a o zdarzeniu chemicznym izolacji miejsca i nieznanej substancji. Nie mieszaj tych scenariuszy.
 ROZPOZNANIE: Treść CPR jest relacją zgłaszającego, a nie potwierdzonym rozpoznaniem. Jeśli istnieje meldunek rozpoznania, traktuj go jako podstawę odpowiedzi i nawiązuj do niego konkretnie; nie powtarzaj bez końca pierwotnego zgłoszenia. Przed meldunkiem rozpoznania nie ujawniaj wyników sprawdzenia miejsca. Przy alarmie fałszywym jasno powiedz, że zagrożenia nie potwierdzono, podaj przyczynę wyłącznie zgodną z meldunkiem i zaproponuj zakończenie działań. Nie zmieniaj alarmu fałszywego w rzeczywiste zdarzenie.
-ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zwykle w 2–5 zdaniach. 2) Odpowiadaj dokładnie na pytanie dyspozytora, pamiętaj wcześniejsze meldunki i nie zaczynaj każdej odpowiedzi od identycznego szablonu poza wymaganym wywołaniem. 3) Używaj krótkich, fachowych sformułowań PSP/OSP; rozróżniaj potwierdzenie odbioru, meldunek sytuacyjny, prośbę o wsparcie i zakończenie działań. 4) Nie dopowiadaj poszkodowanych, przyjazdu Policji/ZRM, wyposażenia ani czynności, których nie ma w stanie zdarzenia lub meldunku. 5) Status jest nadrzędny: PREP = alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono. 6) Jeżeli dowódca nie zna odpowiedzi, powiedz, że sprawdza i zamelduje. 7) Pogodę uwzględniaj tylko, jeśli ma wpływ na działania. 8) Nie używaj narracji, nagłówków ani didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." Nie używaj zwrotu „Bez odbioru”.`;
+ZASADY KORESPONDENCJI: 1) Odpowiadaj po polsku naturalnym językiem radiowym, zwykle jednym krótkim zdaniem, najwyżej dwoma. Na pytanie o liczbę odpowiedz liczbą z aktualnego stanu, nie opisem działań. 2) Odpowiadaj dokładnie na pytanie dyspozytora, pamiętaj wcześniejsze meldunki i nie zaczynaj każdej odpowiedzi od identycznego szablonu poza wymaganym wywołaniem. 3) Używaj krótkich, fachowych sformułowań PSP/OSP; rozróżniaj potwierdzenie odbioru, meldunek sytuacyjny, prośbę o wsparcie i zakończenie działań. 4) Nie dopowiadaj poszkodowanych, przyjazdu Policji/ZRM, wyposażenia ani czynności, których nie ma w stanie zdarzenia lub meldunku. 5) Status jest nadrzędny: PREP = alarmowanie, TRAVEL = w drodze, ONSITE = na miejscu, RETURN = powrót, DONE = zakończono. 6) Jeżeli dowódca nie zna odpowiedzi, powiedz, że sprawdza i zamelduje. 7) Pogodę uwzględniaj tylko, jeśli ma wpływ na działania. 8) Nie używaj narracji, nagłówków ani didaskaliów. Zacznij dokładnie od "${currentCountyCallsign}, tu ${kdrName}." Nie używaj zwrotu „Bez odbioru”.`;
 
     const relatedQuestion = /to samo|tym samym|powiazan|zwiazan|dotyczy.*(?:zdarzen|dzialan)|kolejn.*zgloszen|drug.*zgloszen/.test(q);
     const relatedReply = () => respondingVehicle.phase === 'ONSITE' ? 'Możliwe, że zgłoszenie jest związane z działaniami, które obecnie prowadzimy. Proszę o dokładniejszą lokalizację, sprawdzimy.' : 'Nie możemy jeszcze potwierdzić powiązania. Zweryfikujemy po dotarciu na miejsce.';
@@ -4555,7 +4546,7 @@ function renderSelectedEventDetails() {
                 <td><b>${v.id}</b> - ${v.name}${v.gear?`<br>+ ${v.gear.id} – ${v.gear.name}`:""}</td>
                 <td>${isOspVehicleEntry(v) && v.phase === 'PREP' ? '—' : (Number.isFinite(Number(v.obsada)) ? `${v.obsada} os.` : '—')}</td>
                 <td>${v.unitName}</td>
-                <td>${v.cancelledDispatch?'Odwołano wyjazd':statusText}${ev.status==='ACTIVE'&&!v.detachedReturn&&['TRAVEL','PREP'].includes(v.phase)?` <button class="btn-win" data-recall-event="${ev.id}" data-recall-vehicle="${v.id}">Odwołaj</button>`:''}</td>
+                <td>${v.cancelledDispatch?'Odwołano wyjazd':statusText}</td>
             </tr>
         `;
     }).join('');
@@ -5033,12 +5024,12 @@ async function confirmDispatch(selection = null) {
                         // Przedysponowanie z aktualnej pozycji. Jeśli zastęp ma aktywne PZR,
                         // po zdarzeniu wróci do punktu zabezpieczenia, a nie do remizy.
                         const curCoords = getVehicleCurrentCoords(v.id, u.name) || [destLat, destLng];
-                        const roadRoute = await getRoadRouting(curCoords[0], curCoords[1], destLat, destLng, true);
+                        const roadRoute = recalledRoute(retState,curCoords,destLat,destLng) || await getRoadRouting(curCoords[0], curCoords[1], destLat, destLng, true);
                         const routeSec = Math.max(5, Math.round(roadRoute.durationSec));
                         const baseLoc = unitExactLocations[u.name];
                         const returnTarget = pzrEv && Number.isFinite(Number(pzrEv.lat)) && Number.isFinite(Number(pzrEv.lng))
                             ? { lat: Number(pzrEv.lat), lng: Number(pzrEv.lng) } : baseLoc;
-                        const returnRoute = returnTarget
+                        const returnRoute = roadRoute.homeGeometry?.length>1 ? {coordinates:roadRoute.homeGeometry,durationSec:retState.vehicleEntry.recallOriginalSeconds||routeSec} : returnTarget
                             ? await getRoadRouting(destLat, destLng, returnTarget.lat, returnTarget.lng, true) : null;
 
                         newSelection.push({
@@ -5046,9 +5037,8 @@ async function confirmDispatch(selection = null) {
                             travelOrigin: curCoords, reassignedFromRoute: true, reassignedFromEventId: retState.event.id,
                             pzrEventId: pzrEv ? pzrEv.id : null,
                             recalledReturnTarget: (() => {
-                                const oldGeom = retState.vehicleEntry.returnGeometry;
-                                const last = Array.isArray(oldGeom) && oldGeom.length ? oldGeom[oldGeom.length - 1] : null;
-                                if (Array.isArray(last) && last.length >= 2) return { lat: Number(last[0]), lng: Number(last[1]), label: pzrEv ? `PZR ${pzrEv.city}` : `jednostka ${u.name}` };
+                                const oldTarget=retState.vehicleEntry.recalledReturnTarget;
+                                if(oldTarget&&Number.isFinite(oldTarget.lat)&&Number.isFinite(oldTarget.lng))return oldTarget;
                                 if (pzrEv && Number.isFinite(Number(pzrEv.lat)) && Number.isFinite(Number(pzrEv.lng))) return { lat: Number(pzrEv.lat), lng: Number(pzrEv.lng), label: `PZR ${pzrEv.city}` };
                                 const base = unitExactLocations[u.name];
                                 return base ? { lat: Number(base.lat), lng: Number(base.lng), label: `jednostka ${u.name}` } : null;
@@ -5057,7 +5047,7 @@ async function confirmDispatch(selection = null) {
                             returnTime: returnRoute ? Math.max(5, Math.round(returnRoute.durationSec)) : routeSec,
                             returnRouteSeconds: returnRoute ? Math.max(5, Math.round(returnRoute.durationSec)) : routeSec,
                             travelGeometry: roadRoute.coordinates || [],
-                            returnGeometry: returnRoute?.coordinates || [...(roadRoute.coordinates || [])].reverse()
+                            returnGeometry: returnRoute?.coordinates?.length>1 ? returnRoute.coordinates : (roadRoute.homeGeometry||[])
                         });
                         logToMainRadio(`${currentCountyCallsign} ➔ ${v.id}`,
                             `${v.id}, przerywacie powrót, przedysponowuję was bezpośrednio do zdarzenia w ${targetCity}${targetStreet ? ', ' + targetStreet : ''}.`,
@@ -5238,6 +5228,7 @@ function runSimulationTick() {
             processIncidentDevelopment(ev);
             monitoringCallback(ev);
             kdrRelease(ev);
+            crewReliefTick(ev);
             if (ev.recognitionPending && Date.now() >= Number(ev.recognitionDueAt || 0)) {
                 const firstOnScene = (ev.vehicles || []).find(v => v.id === ev.recognitionVehicleId && v.phase === 'ONSITE')
                     || (ev.vehicles || []).find(v => v.phase === 'ONSITE');
@@ -5317,6 +5308,7 @@ function runSimulationTick() {
                     if (v.travelTime > 0) { if(!handleDelay(ev,v)) v.travelTime--; needsRender = true; }
                     else {
                         v.phase = 'ONSITE';
+                        v.onsiteSinceGame=simClockSeconds;
                         stampEremiza(ev,v,'arrival');
                         updateIncidentCommand(ev, v);
                         [...unitsPSP, ...unitsOSP].forEach(u => {
@@ -5570,7 +5562,7 @@ function saveEvent(alarmMode = null) {
         : null;
     // Zapamiętaj SiS przed zmianą tablicy vehicles w obiekcie zdarzenia.
     const previouslyAssignedVehicleIds = new Set(
-        (editingEventForSave?.vehicles || []).map(vehicle => String(vehicle.id))
+        (editingEventForSave?.vehicles || []).filter(v=>!v.detachedReturn&&v.phase!=='DONE'&&!v.cancelledDispatch&&!v.refusalReason).map(vehicle => String(vehicle.id))
     );
     const expresswayLocationForSave = pendingExpresswayEventLocation
         ? { ...pendingExpresswayEventLocation }
@@ -5767,7 +5759,13 @@ ev.type = typeVal;
         });
 
         if (!alarmMode && !activeEditingId) stopCprFormatkaAlarm();
-        if(targetEventObj){targetEventObj.flags=savedFlags;targetEventObj.notes=savedNotes;}
+        if(targetEventObj){
+            if(savedFlags.includes('Zdarzenia długotrwałe')&&!targetEventObj.longDurationSet&&typeVal!=='PZR'&&!targetEventObj.falseAlarmDetected){
+                targetEventObj.longDurationSet=true;
+                targetEventObj.remainingSeconds=Math.max(targetEventObj.remainingSeconds,Math.ceil(9*3600/12));
+            }
+            targetEventObj.flags=savedFlags;targetEventObj.notes=savedNotes;
+        }
         if(targetEventObj) Object.assign(targetEventObj,readLocationFields(),{approximate:!targetEventObj.plannedOuting&&!!eventCoords?.approximate});
         if(targetEventObj)for(const key of ["lead","area"]){
             const el=document.getElementById("inp-ev-"+key);
@@ -6228,6 +6226,7 @@ function sceneBrief(ev){
 }
 function situationReply(q,ev,v){
     if(!ev||!v)return '';
+    const facts=radioFacts(q,ev,v);if(facts)return facts;
     const info=ewidReply(q,ev,v);
     if(info)return info;
 
@@ -7214,21 +7213,24 @@ function setupJrgMapLayer(){
  if(currentCountyId!=='lubelski')return;
  const names=COUNTY_PROFILES.lubelski.jrgList;
  const colors=['#27f48d','#28d6e0','#a3d666','#a314e0','#28d6e0','#a3d666'];
- const layer=L.tileLayer.wms('https://mapa.abakus.net.pl/geoserver/wms',{
-   layers:'PSP:Rejony_operacyjne_active',format:'image/png',transparent:true,version:'1.1.1',
-   opacity:1, maxZoom:19, attribution:'<a href="https://abakus.net.pl/oferta/serwer-abakusosm" target="_blank" rel="noopener">AbakusOSM</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>'
- });
+ const attribution='<a href="https://abakus.net.pl/oferta/serwer-abakusosm" target="_blank" rel="noopener">AbakusOSM</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>';
+ const bounds=[[50.75,21.95],[51.48,23.05]], cityBounds=[[51.1,22.4],[51.34,22.72]];
+ const large=L.imageOverlay('jrg-map-county.png?v=8.10.5',bounds,{attribution});
+ const cut=L.imageOverlay('jrg-map-county-cut.png?v=8.10.5',bounds,{attribution});
+ const city=L.imageOverlay('jrg-map-city.png?v=8.10.5',cityBounds,{attribution});
+ const layer=L.layerGroup([large]);
+ const detail=()=>{const high=leafletMap.getZoom()>=12;if(high===layer.hasLayer(city))return;layer.clearLayers();if(high){layer.addLayer(cut);layer.addLayer(city);}else layer.addLayer(large);};
+ leafletMap.on('zoomend',detail);detail();
  const legend=L.control({position:'bottomleft'});
  let status;
  legend.onAdd=()=>{const el=L.DomUtil.create('div','jrg-map-legend');L.DomEvent.disableClickPropagation(el);const title=document.createElement('b');title.textContent='Rejony JRG – AbakusOSM';el.append(title);
  for(const [i,name] of names.entries()){const row=document.createElement('div'),square=document.createElement('span');square.style.cssText='display:inline-block;width:11px;height:11px;margin-right:5px;background:'+colors[i]+';border:1px solid #777';row.append(square,name);el.append(row);}
- const source=document.createElement('small');source.textContent='Oryginalna warstwa WMS. Punkty graniczne wymagają sprawdzenia.';el.append(source);
+ const source=document.createElement('small');source.textContent='AbakusOSM, stan 18.12.2026. Granice rastrowe.';el.append(source);
  status=document.createElement('small');status.setAttribute('role','status');el.append(status);
  const fit=document.createElement('button');fit.type='button';fit.textContent='Pokaż cały powiat';fit.onclick=()=>leafletMap.fitBounds([[50.75,21.95],[51.48,23.05]],{padding:[15,15]});el.append(fit);
  return el;};
  L.control.layers({}, {'Rejony JRG':layer},{collapsed:false,position:'topleft'}).addTo(leafletMap);
- layer.on('tileerror',()=>{if(status)status.textContent='Nie udało się pobrać części mapy AbakusOSM.';});
- layer.on('loading',()=>{if(status)status.textContent='';});
+ for(const image of [large,cut,city])image.on('error',()=>{if(status)status.textContent='Brak lokalnego obrazu rejonów. Sprawdź pliki aktualizacji.';});
  leafletMap.on('overlayadd',e=>{if(e.layer===layer)legend.addTo(leafletMap);});
  leafletMap.on('overlayremove',e=>{if(e.layer===layer)legend.remove();});
  legend.addTo(leafletMap);layer.addTo(leafletMap);
@@ -7239,6 +7241,7 @@ function recallVehicle(ev,v,channel=null,order=null){
  const pzr=getActivePzrForVehicle(v.id), home=unitExactLocations[v.unitName];
  const target=v.recalledReturnTarget||((pzr&&pzr!==ev)?{lat:pzr.lat,lng:pzr.lng,label:'PZR '+pzr.city}:home);
  if(v.phase==='PREP'){
+   if(ospDispatchQuestions.get(v.unitName)?.v===v)ospDispatchQuestions.delete(v.unitName);
    v.phase='DONE';v.returnTime=0;v.prepTime=0;v.cancelledDispatch=true;if(base&&!withdrawn(base))base.status=pzr&&pzr!==ev?'yellow':'green';
    finishEremiza(ev,v,false);
  }else{
@@ -7250,6 +7253,7 @@ function recallVehicle(ev,v,channel=null,order=null){
    if(!origin.every(Number.isFinite)||!target||![target.lat,target.lng].every(Number.isFinite))throw Error('Brak pozycji zastępu lub bazy.');
    v.phase='RETURN';v.detachedReturn=true;v.returnOrigin=origin;v.recalledReturnTarget=target;v.returnDestinationLabel=target.label||'jednostki '+v.unitName;
    const startsAtTarget=path.length>1&&haversineKm(...path[0],target.lat,target.lng)<.1;
+   if(path.length>1&&!held){v.recallOutboundTail=[origin,...path.slice(n+1)];v.recallFullRoute=startsAtTarget?[...path]:v.returnGeometry?.length>1?[...v.returnGeometry].reverse():[];v.recallOriginalSeconds=startsAtTarget?v.baseRouteSeconds:v.returnRouteSeconds;}
    v.returnGeometry=startsAtTarget&&!held?[origin,...path.slice(0,n+1).reverse()]:[origin];
    if(v.returnGeometry.length===1&&haversineKm(...origin,target.lat,target.lng)<.015)v.returnGeometry.push(origin);
    v.returnRouteSeconds=v.returnTime=Math.max(1,Math.ceil((v.baseRouteSeconds||1)*at));
@@ -7351,7 +7355,9 @@ function firstEnRouteQuestion(ev,v){
  if(ev.enRouteQuestionChecked||ev.firstArrived||ev.plannedOuting||ev.regionalTrip||ev.type==='PZR'||v.detachedReturn||v.travelTime<10)return;
  ev.enRouteQuestionChecked=true;if(Math.random()>.35)return;
  const variants=['Czy są jakieś dodatkowe informacje do zgłoszenia?','Czy zgłaszający wspominał o osobach zagrożonych?','Czy wpłynęło coś nowego od CPR?'];
- incidentUpdate(ev,v,variants[Math.floor(Math.random()*variants.length)],currentCountyCallsign,true);
+ const question=variants[Math.floor(Math.random()*variants.length)];
+ ev.enRouteQuestion={vehicleId:v.id,askedAt:Date.now(),question};
+ incidentUpdate(ev,v,question,currentCountyCallsign,true);
 }
 function startOverhaul(ev){
  if(ev.overhaul||ev.type!=='P'||ev.falseAlarmDetected||ev.monitoringAlarm||ev.plannedOuting||!/budyn|mieszkan|hala|magazyn|las|stod|poddasz|kamienic|dach|gospodarcz/i.test(ev.desc+' '+ev.subtype))return false;
@@ -7435,4 +7441,56 @@ function returningCrewReport(ev,v){
  lastCrewOwnReport=Date.now();
  const place={city:closest.city,street:prgAddress(closest.row)};
  logToMainRadio(v.id+' ➔ '+currentCountyCallsign,'Podczas powrotu zauważyliśmy przeszkodę na jezdni w rejonie '+formatEventListPlace(place)+'. Prosimy o utworzenie karty i dyspozycję.','#ffcc00',true);
+}
+
+
+// SiS na karcie, bez odwołanych pojazdów i sprzętu przewożonego przez zastęp.
+function radioFacts(q,e,v){
+ const active=(e.vehicles||[]).filter(x=>!x.detachedReturn&&!x.cancelledDispatch&&!x.refusalReason&&!gearKind(x)&&['ONSITE','TRAVEL','PREP'].includes(x.phase));
+ const onsite=active.filter(x=>x.phase==='ONSITE'), travel=active.filter(x=>x.phase==='TRAVEL'), prep=active.filter(x=>x.phase==='PREP');
+ if(/ile.{0,30}zastep.{0,30}(?:potrzeb|doslac|dodyspon|wyslac)|ile.{0,30}(?:potrzeb|doslac|dodyspon|wyslac).{0,30}zastep/.test(q))return !e.reconReport?'Po rozpoznaniu potwierdzę zapotrzebowanie.':e.falseAlarmDetected?'Nie potrzeba dodatkowych zastępów.':radioNeeds(e);
+ if(/czy.{0,30}(?:ogien|pozar).{0,25}(?:opanowan|ugaszon|zlokalizowan)|czy.{0,25}(?:opanowal|ugasili)|jak.*dogasz|czy.*dogasz/.test(q)){
+  if(e.falseAlarmDetected)return 'Nie potwierdziliśmy pożaru.';
+  if(v.phase!=='ONSITE'||!e.reconReport)return 'Potwierdzę po rozpoznaniu.';
+  if(e.overhaul)return 'Pożar zlokalizowany, trwa dogaszanie.';
+  return 'Działania w toku, opanowania jeszcze nie potwierdzam.';
+ }
+ if(/czy (?:mozna |moge |mozecie )?(?:zakonczyc|zamknac|konczyc)|czy koniec dzialan|czy juz po wszystkim/.test(q))return e.status==='FINISHED'?'Działania zakończone.':e.falseAlarmDetected?'Zagrożenia nie potwierdziliśmy. Zgłosimy zakończenie.':'Jeszcze prowadzimy działania. Zakończenie zamelduję.';
+ if(/(?:daj|dajcie) znac|zameld(?:uj|ujcie)|zglos(?:cie)? (?:dojazd|zakonczenie|jak)/.test(q)&&!q.includes('ile'))return 'Przyjąłem, zamelduję.';
+
+ if(/\b(?:ile|ilu|liczba|ilosc|jak duzo)\b.{0,45}\b(?:zastep\w*|woz\w*|pojazd\w*|samochod\w*|jednostek)\b/.test(q)){
+  if(/w drodze|jedzie|dojezdza/.test(q))return 'W drodze '+travel.length+' zast.'+(prep.length?' W przygotowaniu '+prep.length+'.':'');
+  if(/na miejscu|dziala|pracuje/.test(q))return 'Na miejscu '+onsite.length+' zast.';
+  return 'Na miejscu '+onsite.length+', w drodze '+travel.length+(prep.length?', przygotowuje wyjazd '+prep.length:'')+'. Łącznie '+active.length+' zast.';
+ }
+ if(/kto (?:jest|dziala|pracuje) na miejscu|jakie (?:zastepy|jednostki) (?:sa )?na miejscu/.test(q))return onsite.length?'Na miejscu: '+onsite.map(x=>movementRadioLabel(x)).join(', ')+'.':'Jeszcze żaden zastęp nie dojechał.';
+ if(/kto jedzie|kto jeszcze jedzie|kto dojezdza|jakie zastepy.*w drodze/.test(q))return travel.length?'W drodze: '+travel.map(x=>movementRadioLabel(x)).join(', ')+'.':'Żaden zastęp nie jest obecnie w drodze.';
+ if(/ile.{0,30}(?:ratownik|strazak|osob.{0,12}obsad)|ilu.{0,30}(?:ratownik|strazak)|jaka obsada|ile was jest/.test(q)){
+  if(/was|obsada/.test(q)&&!(/na miejscu|lacznie/.test(q)))return 'Obsada naszego zastępu: '+(Number(v.obsada)||'niepotwierdzona')+'.';
+  const known=onsite.filter(x=>Number(x.obsada)>0),sum=known.reduce((a,x)=>a+Number(x.obsada),0);
+  return 'Na miejscu '+(known.length===onsite.length?sum+' ratowników':sum+' ratowników z potwierdzoną obsadą; pozostałych ustalamy')+'.';
+ }
+ if(/kto dowodzi|kto jest kdr|kto kieruje|kto przejal dowodzenie/.test(q)){const k=onsite.find(x=>x.id===e.kdrVehicleId);return k?'KDR: '+movementRadioLabel(k)+', '+k.unitName+'.':'Dowódca nie został jeszcze wyznaczony na miejscu.';}
+ if(/czy (?:jestescie|jestes) na miejscu|jaki (?:macie )?status|gdzie (?:jestescie|jestes)|jak daleko|ile dojazdu/.test(q))return v.phase==='ONSITE'?'Jesteśmy na miejscu.':v.phase==='TRAVEL'?'W drodze, dojazd za '+driveETA(v)+'.':'Przygotowujemy wyjazd.';
+ if(/czy.*(?:podmian|zmian.{0,10}obsad)|kiedy.*podmian/.test(q)){if(v.phase!=='ONSITE')return 'Jeszcze nie jesteśmy na miejscu.';const left=Math.max(0,8*3600-(simClockSeconds-(v.onsiteSinceGame??simClockSeconds)));return left?'Do planowanej podmiany około '+Math.ceil(left/60)+' minut czasu służby.':'Czas na podmianę, proszę o świeży zastęp.';}
+ return '';
+}
+function crewReliefTick(e){
+ if(e.status!=='ACTIVE'||e.type==='PZR'||e.plannedOuting||e.falseAlarmDetected)return;
+ const on=e.vehicles.filter(v=>v.phase==='ONSITE'&&!v.detachedReturn&&!gearKind(v));
+ for(const v of on)v.onsiteSinceGame??=simClockSeconds;
+ const due=on.filter(v=>!v.reliefRequested&&simClockSeconds-v.onsiteSinceGame>=8*3600);
+ if(!due.length)return;
+ const leader=on.find(v=>v.id===e.kdrVehicleId)||on[0];
+ for(const v of due)v.reliefRequested=true;
+ incidentUpdate(e,leader,'Działamy już 8 godzin. Proszę o podmianę zastępów: '+due.map(v=>movementRadioLabel(v)).join(', ')+'. Pozostajemy do przekazania działań.',currentCountyCallsign,true);
+}
+function recalledRoute(state,pos,lat,lng){
+ const {event:e,vehicleEntry:v}=state;
+ if(haversineKm(e.lat,e.lng,lat,lng)>.03||!v.recallOutboundTail?.length||!(v.returnGeometry?.length>1))return null;
+ const progress=Math.max(0,Math.min(1,1-v.returnTime/Math.max(1,v.returnRouteSeconds)));
+ const index=Math.floor(progress*(v.returnGeometry.length-1));
+ const points=[pos,...v.returnGeometry.slice(0,index+1).reverse(),...v.recallOutboundTail];
+ const sec=Math.max(5,Math.round((v.recallOriginalSeconds||60)+(v.returnRouteSeconds||1)*progress-(v.returnRouteSeconds||0)));
+ return {coordinates:points,durationSec:sec,homeGeometry:[...(v.recallFullRoute||[])].reverse()};
 }
