@@ -21,7 +21,7 @@ function swdState() {
     currentWeather,
     selectedSeasonOverride,
     activeWeatherEpisode,
-    regional,cprSourceQueue,swdPhoneCalls,
+    regional,cprSourceQueue,swdPhoneCalls,communicatorLogs,
   };
 }
 function swdRestore(snapshot) {
@@ -45,7 +45,7 @@ function swdRestore(snapshot) {
     currentWeather,
     selectedSeasonOverride,
     activeWeatherEpisode,
-    regional,cprSourceQueue,swdPhoneCalls,
+    regional,cprSourceQueue,swdPhoneCalls,communicatorLogs,
   } = data);
   if(window.swdEngine){normalizeOspCrews();if(regional.notice)delete regional.notice.busy;}
 }
@@ -62,6 +62,7 @@ function swdFrame(json) {
   const changed = (k) => old[k] !== data[k];
   swdRestore(data);
   if(changed("swdPhoneCalls"))swdPhoneRefresh();
+  if(changed("communicatorLogs")&&communicatorPanel?.isConnected)communicatorPanel.refresh();
   if(changed("regional"))renderRegionalNotice();
   if(changed("events"))refreshServiceBoard();
   if (
@@ -91,7 +92,7 @@ function swdFrame(json) {
   }
   if (
     changed("events") ||
-    changed("plannedOutings") ||
+    changed("plannedOutings") || (changed('simClockSeconds')&&plannedOutings.some(p=>['departed','returning'].includes(p.state))) ||
     changed("currentCPRData") ||
     changed("unitExactLocations") ||
     changed("unitsPSP") ||
@@ -273,6 +274,8 @@ if (!window.swdEngine) {
       id: activeEditingId,
       rev: swdRevision,
       services: servicesState,
+      flags: readEventFlags(),
+      notes: document.getElementById('event-notes').value,
       manual: eventJrgManualOverride,
       road: pendingExpresswayEventLocation,
       type: document.querySelector('[name="ev-type"]:checked')?.value,

@@ -34,8 +34,15 @@ async function engineCommand(q) {
  checkCommand(staffLimit(u)&&v&&!withdrawn(v)&&!gearKind(v)&&v.status==='green'&&!staffBusy(u.name).has(v.id),"Zastęp niedostępny do edycji.");
  const max=v.staffCapacity||staffCrew(v);checkCommand(Number.isInteger(q.crew)&&q.crew>=1&&q.crew<=max,"Nieprawidłowa obsada.");v.staffCapacity=max;v.obsada=q.crew;return;
  }
-    case "phoneAccept": case "phoneEnd": case "phoneMessage": return swdPhoneCommand(q);
+    case "phoneService": case "phoneAccept": case "phoneEnd": case "phoneMessage": return swdPhoneCommand(q);
     case "ewid":return recordEwid(ev,q);
+    case "recall":{
+      checkCommand(ev?.status==='ACTIVE',"Karta nie jest aktywna.");
+      const v=ev.vehicles.find(v=>v.id===q.vehicle&&!v.detachedReturn&&['PREP','TRAVEL','ONSITE'].includes(v.phase));
+      checkCommand(v,"Zastęp nie jest aktualnie zadysponowany.");
+      recallVehicle(ev,v);return;
+    }
+    case "communicator":return communicatorCommand(q);
     case "speed":
       checkCommand([1, 2, 5, 10].includes(q.speed));
       return setSimulationSpeed(q.speed);
@@ -217,6 +224,8 @@ async function engineCommand(q) {
           direction: clean(direction || ""),
         };
       }
+      if(q.notes!==undefined)el('event-notes').value=clean(q.notes,2000);
+      if(q.flags!==undefined){checkCommand(Array.isArray(q.flags)&&q.flags.every(f=>EVENT_FLAGS.includes(f)),"Nieprawidłowe flagi.");setEventFlags(q.flags);}
       for (const k of Object.keys(servicesState))
         servicesState[k] = !!q.services[k];
       const choices = q.vehicles.map(([value, unit]) => ({
@@ -564,4 +573,29 @@ async function staffRadioConversation(q,text,selected){
  dispatchLine(channel,currentCountyCallsign,p.code,text,true);
  if(reply)dispatchLine(channel,p.code,currentCountyCallsign,reply,false);
  return {last:p.v.id,event:p.e.id,personal:true,until:Date.now()+120000};
+}
+
+
+async function communicatorCommand(q){
+ const text=clean(q.text,1000).trim(), recipient=clean(q.recipient,100), unit=unitsPSP.find(u=>u.name===recipient&&/^JRG/.test(u.name));
+ checkCommand(text&&(unit||['SKKW','Dyspozytorzy'].includes(recipient)),"Nieprawidłowy adresat.");
+ const sender=clean(String(q.operator||'Dyspozytor'),100);
+ communicatorAdd(sender,recipient,text);
+ if(!unit){if(recipient==='SKKW')communicatorAdd('SKKW',sender,'Przyjąłem wiadomość.');return;}
+ const n=normalizeRadioText(text), code=n.match(/\b(?:30)?([1-6]) (?:l )?(\d{2})\b/), reply=msg=>communicatorAdd(recipient,sender,msg);
+ if(!code){reply('Przyjąłem wiadomość. W przypadku dyspozycji podaj kryptonim zastępu i numer karty.');return;}
+ const v=unit.vehicles.find(v=>v.id==='30'+code[1]+'[L]'+code[2]);
+ if(!v){reply('Nie rozpoznaję tego zastępu w naszej jednostce.');return;}
+ if(text.includes('?')||/\b(czy|nie|mozna|moge)\b/.test(n)){reply('Potwierdź jednoznaczne polecenie.');return;}
+ if(/\b(zawroc\w*|odwolaj|cofnij)\b/.test(n)){
+  const e=events.find(e=>e.status==='ACTIVE'&&e.vehicles.some(x=>x.id===v.id&&!x.detachedReturn&&['PREP','TRAVEL','ONSITE'].includes(x.phase)));
+  if(!e){reply('Nie mamy aktywnej dyspozycji dla tego zastępu.');return;}
+  recallVehicle(e,e.vehicles.find(x=>x.id===v.id&&!x.detachedReturn&&['PREP','TRAVEL','ONSITE'].includes(x.phase)));reply('Przyjąłem odwołanie '+v.id+'.');return;
+ }
+ if(!/\b(wyjazd|wyjedz\w*|dysponuj|zadysponuj|wyslij)\b/.test(n)){reply('Przyjąłem wiadomość.');return;}
+ const id=n.match(/\b(?:karty|karta|karte|zdarzenia|zdarzenie|id)(?: nr)? (\d+)\b/);
+ const ev=id&&events.find(e=>e.id===+id[1]&&e.status==='ACTIVE'&&!e.regionalTrip&&!e.plannedOuting&&e.type!=='PZR');
+ if(!ev){reply('Podaj numer aktywnej karty zdarzenia.');return;}
+ if(!paAvailable(v)||withdrawn(v)){reply('Zastęp niedostępny.');return;}
+ try{await attachPSP(ev,unit,[v]);reply('Przyjąłem, alarmuję '+v.id+' do karty '+ev.id+'.');}catch(e){reply('Nie można zadysponować: '+e.message);}
 }

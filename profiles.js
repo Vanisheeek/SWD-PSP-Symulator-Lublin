@@ -2901,7 +2901,7 @@ var RAW_PROFILES = [
                 22.680184018620086,
                 true,
                 [
-                    ["339[L]96", "GBA 4,2/16 Volvo FL280/Bocar", 6]
+                    ["339[L]96", "GBA 4,2/16 Volvo FL280/Bocar", 6],
                     ["339[L]97", "SLOp Volkswagen Passat", 6]
                 ]
             ],

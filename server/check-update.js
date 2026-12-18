@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict');
+process.env.SWD_OFFLINE='1';
+const engine=require('./engine');
+(async()=>{const g=await engine(null,()=>{}),w=g.window;
+try{
+const osp=g.state().unitsOSP, original=osp.map(u=>u.name), sorted=Array.from(w.sortedOspUnits(osp),u=>u.name);
+const k=n=>/^\s*\.?\s*OSP\s+KSRG(?:\s|$)/i.test(n), name=n=>n.replace(/^\s*\.?\s*OSP\s+(?:KSRG\s+)?/i,'').trim();
+const collator=new Intl.Collator('pl-PL',{sensitivity:'base',numeric:true});
+assert(sorted.length===osp.length);assert.deepEqual(osp.map(u=>u.name),original);
+for(let i=1;i<sorted.length;i++){assert(!(k(sorted[i])&&!k(sorted[i-1])));if(k(sorted[i])===k(sorted[i-1]))assert(collator.compare(name(sorted[i-1]),name(sorted[i]))<=0);}
+w.swdEngine=false;w.renderUnits();w.swdEngine=true;
+const shown=Array.from(w.document.querySelectorAll('#grid-osp .unit-header'),x=>x.textContent.trim());
+assert.deepEqual(shown,sorted);
+const unit=g.state().unitsPSP.find(u=>u.name==='JRG 2 Lublin'),v=unit.vehicles.find(v=>!w.withdrawn(v)&&!w.gearKind(v));
+const base={op:'save',id:null,city:'Lublin',street:'Test 1',type:'P',subtype:'',desc:'Pożar budynku',jrg:'',time:'09:15',services:{},vehicles:[],flags:['Do wiadomości KW','Tlenek węgla'],notes:'Test notatki'};
+w.rememberPoint(base.city,base.street,{lat:51.2465,lng:22.5684});
+await g.command(base);
+assert.equal(g.state().events.length,1);assert.deepEqual(Array.from(g.state().events[0].flags),base.flags);assert.equal(g.state().events[0].notes,base.notes);
+w.openEditEventModal(1);assert.equal(w.document.querySelectorAll('#event-flags input:checked').length,2);w.openNewEventModal();assert.equal(w.document.querySelectorAll('#event-flags input:checked').length,0);assert.equal(w.document.querySelectorAll('#event-flags input').length,71);assert.equal(w.document.getElementById('event-notes').value,'');
+assert.equal(w.autoSelectJRGByCity('Garbów'),'JRG 1 Lublin');assert.equal(w.autoSelectJRGByCity('Bychawa'),'JRG Bychawa');
+await g.command({op:'communicator',recipient:unit.name,text:'wyjazd '+v.id.replace('[L]','-')+' do karty 1',operator:'Tester'});
+assert.equal(g.state().events[0].vehicles.length,1);const e=g.state().events[0],assigned=e.vehicles[0];assert.equal(assigned.phase,'PREP');
+const home=g.state().unitExactLocations[unit.name];assigned.phase='TRAVEL';assigned.baseRouteSeconds=100;assigned.travelTime=50;assigned.travelGeometry=[[home.lat,home.lng],[home.lat+.001,home.lng+.001],[home.lat+.002,home.lng+.002]];await g.command({op:'recall',id:1,vehicle:v.id});assert.equal(assigned.phase,'RETURN');assert.equal(assigned.detachedReturn,true);assert.equal(assigned.returnGeometry[0][0],home.lat+.001);assert.equal(assigned.returnGeometry.at(-1)[0],home.lat);
+await g.command({...base,flags:[],notes:''});assert.equal(g.state().events[1].flags.length,0);
+await g.command({op:'phoneService',id:1,service:'police'});
+const call=g.state().swdPhoneCalls.find(c=>c.source==='service');assert(call&&call.status==='active');
+await g.command({op:'phoneMessage',key:call.key,text:'Proszę o przyjazd'});assert.equal(e.services.police,true);
+assert.equal(w.startOverhaul({...e,vehicles:[{...assigned,phase:'ONSITE'}],falseAlarmDetected:true}),false);
+const copy=await engine(JSON.parse(JSON.stringify(g.state())),()=>{});assert.equal(copy.state().communicatorLogs.length,2);assert.equal(copy.state().events[0].flags.length,2);copy.close();
+console.log('OK • 71 flag, notatki, reset formularza, rejony gmin, komunikator, zawracanie z trasy i zapis stanu multiplayer');
+}finally{g.close()}})().catch(e=>{console.error(e);process.exitCode=1;});
