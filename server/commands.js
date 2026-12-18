@@ -61,8 +61,11 @@ async function engineCommand(q) {
       const data = currentCPRData;
       if (q.op === "accept") {
         shiftStats.cprAccepted++;
+        if(data.relatedId!=null&&attachRelated(data))data.attached=true;
+        else {
         if(acceptedLocations.size>=128)acceptedLocations.delete(acceptedLocations.keys().next().value);
         acceptedLocations.set(data.id,{...data});
+        }
       }
       else {
         const reason = clean(q.reason, 200);
@@ -82,6 +85,19 @@ async function engineCommand(q) {
       const text=q.text==='__SWD_ACK__'?quickRadioAck():clean(q.text),call=paMatch(text,q.pa);
       if(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?1 10(?: |$)/.test(normalizeRadioText(text)))return null;
       swdPhoneTick();
+      if(q.op==='main'&&secondOspOffers().length&&/^(?:tak|nie|zgoda|jedzcie|wyslij|podeslij|wyjezdzajcie|dysponuj|nie trzeba|nie wyjezdzajcie)(?: |$)/.test(normalizeRadioText(text))&&await handleOspDispatchReply(text))return null;
+      const linked=q.op==='radio'?ev:events.find(x=>x.status==='ACTIVE'&&x.kdrVehicleId===radioLastSender.get('main')?.id);
+      if(linked?.waterSupply&&linked.status==='ACTIVE'){
+        const lead=linked.vehicles.find(x=>x.id===linked.kdrVehicleId&&x.phase==='ONSITE');
+        const reply=lead&&waterReply(linked,normalizeRadioText(text));
+        if(reply){
+          lead.dialogue=[...(lead.dialogue||[]),{question:text.slice(0,250),reply}].slice(-12);
+          const channel=q.op==='radio'?linked:null,label=radioVehicleLabel(lead.id);
+          dispatchLine(channel,currentCountyCallsign,label,text,true);dispatchLine(channel,label,currentCountyCallsign,reply,false);
+          rememberRadioSender(channel?'event:'+linked.id:'main',lead.id);
+          return {last:lead.id,event:linked.id,until:Date.now()+120000};
+        }
+      }
       const contact=await handleStationContact(q,text,ev);
       if(contact!==undefined)return contact;
       const report=reportRadioReply(q,text,ev);
@@ -783,7 +799,11 @@ function contextRadioAnswer(q,text,selected){
  const working=v=>!v.detachedReturn&&!v.refusalReason&&['TRAVEL','PREP','ONSITE'].includes(v.phase);
  const active=events.filter(e=>e.status==='ACTIVE'&&(!channel||e===channel));
  const pairs=active.flatMap(e=>e.vehicles.filter(working).map(v=>({e,v})));
- const say=(e,v,reply)=>{const label=radioVehicleLabel(v.id);dispatchLine(channel,currentCountyCallsign,label,text,true);dispatchLine(channel,label,currentCountyCallsign,reply,false);rememberRadioSender(channel?'event:'+channel.id:'main',v.id);return {last:v.id,event:e?.id,until:Date.now()+120000};};
+ const say=(e,v,reply)=>{
+ if(e&&e.vehicles.includes(v)&&!/ostatni|o czym|co (?:bylo|mowil|przekaz|pisal)/.test(n)){
+   v.dialogue=[...(v.dialogue||[]),{question:text.slice(0,250),reply:reply.slice(0,500)}].slice(-12);
+ }
+ const label=radioVehicleLabel(v.id);dispatchLine(channel,currentCountyCallsign,label,text,true);dispatchLine(channel,label,currentCountyCallsign,reply,false);rememberRadioSender(channel?'event:'+channel.id:'main',v.id);return {last:v.id,event:e?.id,until:Date.now()+120000};};
  if(radioLinkTest(n)){
   const v=targets[0]?.vehicle||pairs.find(p=>p.v.id===preferred)?.v||(!preferred&&channel?pairs.find(p=>p.v.id===channel.kdrVehicleId)?.v:null);
   if(v)return say(pairs.find(p=>p.v.id===v.id)?.e,v,linkTestReply());
