@@ -4,6 +4,7 @@ process.env.SWD_OFFLINE='1';
 const engine=require('./engine');
 (async()=>{const sounds=[],g=await engine(null,x=>sounds.push(x)),w=g.window;try{
  const expected={
+ 'OSP Jakubowice Konińskie - Kolonia':'jakubowice-koninskie-kolonia',
  'OSP KSRG Nasutów':'nasutow',
  'OSP Jastków':'jastkow',
  'OSP KSRG Borzechów':'borzechow',
@@ -21,7 +22,7 @@ const engine=require('./engine');
   assert.equal(buffer.toString('ascii',0,4),'RIFF');assert.equal(buffer.toString('ascii',8,12),'WAVE');
  }
  assert(!fs.existsSync(path.resolve(__dirname,'../selektospwybrane.wav')));
- assert.equal(Object.keys(expected).filter(n=>units.some(u=>u.name===n)).length,22);
+ assert.equal(Object.keys(expected).filter(n=>units.some(u=>u.name===n)).length,23);
  const mosz=units.find(u=>u.name==='OSP KSRG Moszenki'),dys=units.find(u=>u.name==='OSP Dys');
  sounds.length=0;w.playOspAlarmRepeated([{...mosz.vehicles[0],unitName:mosz.name},{...mosz.vehicles[1],unitName:mosz.name},{...dys.vehicles[0],unitName:dys.name}]);
  assert.deepEqual(sounds,['selekty/selekt-osp-moszenki.wav','selekty/selekt-osp-dys.wav']);
@@ -30,5 +31,5 @@ const engine=require('./engine');
  w.swdSound('selekty/selekt-osp-moszenki.wav');w.swdSound('selekty/selekt-osp-dys.wav');w.swdSound('selekty/selektksrg.wav');assert.equal(clips.length,1);
  clips[0].onended();assert.equal(clips[1].src,'selekty/selekt-osp-dys.wav');clips[1].onended();assert.equal(clips[2].src,'selekty/selektksrg.wav');clips[2].onended();
  w.Audio=Audio;
- console.log('OK: 22 indywidualne selektów, fallback dla wszystkich innych OSP, jeden selekt na jednostkę, kolejka multiplayer');
+ console.log('OK: 23 indywidualne selekty, fallback dla wszystkich innych OSP, jeden selekt na jednostkę, kolejka multiplayer');
 }finally{g.close()}})().catch(e=>{console.error(e);process.exitCode=1;});

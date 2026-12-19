@@ -14,7 +14,7 @@ OSP Giełczew — selekty/selekt.wav
 OSP Guzówka — selekty/selekt.wav
 OSP Ignaców — selekty/selekt.wav
 OSP Jabłonna — selekty/selekt.wav
-OSP Jakubowice Konińskie - Kolonia — selekty/selekt.wav
+OSP Jakubowice Konińskie - Kolonia — selekty/selekt-osp-jakubowice-koninskie-kolonia.wav
 OSP Jaroszewice — selekty/selekt.wav
 OSP Jastków — selekty/selekt-osp-jastkow.wav
 OSP Kawka — selekty/selekt.wav

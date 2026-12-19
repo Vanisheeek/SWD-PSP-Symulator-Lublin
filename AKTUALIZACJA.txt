@@ -1,44 +1,16 @@
-SWD-PSP Lublin 8.11.2 • multiplayer
+SWD-PSP Lublin 8.12.0 • multiplayer
 
-Zmiany w 8.11.2 względem 8.11.1
-• Jeden przycisk „Zapisz kartę”. Bez wyboru zastępów zapisuje samą kartę. Po zmianie SiS realizuje wybór, w tym dysponowanie nowych zastępów i odwołanie odznaczonych.
-• Edycja bez zmiany wyboru SiS zachowuje bieżący skład z serwera. Jeśli inny dyspozytor zmienił treść karty, otwórz ją ponownie przed zapisem.
-• Poprawione rozpoznanie pożaru budynku, pytania o przyczynę wezwania oficera i pytania podczas dojazdu do alarmu z monitoringu.
-• Test zmian po instalacji zależności – node server/check-card.js.
+Zmiany względem 8.11.2
+• OSP Jakubowice Konińskie – Kolonia, 337[L]50, ma własny selekt WAV.
+• Oficer operacyjny wyjeżdża automatycznie od 15 zastępów. Pierwszeństwo ma dostępny samochód operacyjny jego JRG, następnie KM PSP. Wcześniej można go wysłać ręcznie.
+• Do dozoru zostaje pierwszy odpowiedni zastęp OSP. Jeśli pierwszy jest spoza KSRG, a drugi należy do KSRG, pierwszeństwo ma drugi.
+• W grupie wysokościowej usunięto 302-71, w technicznej 303-91 zastępuje 303-90.
+• Tankowanie i odbiór sprzętu odbywają się w rejonie JRG. Wyjazdy sportowe na Arenę pozostają dostępne.
+• Radio uwzględnia cel wyjazdu, etap działań i kontekst rozmowy. KDR może zgłosić inny rodzaj zdarzenia po rozpoznaniu. Dyspozytor decyduje o zmianie karty.
+• Przyjęte ustawienia symulacji obejmują 15% szans na zmianę rozpoznania w pasujących scenariuszach oraz 3% szans na delegację w dzień roboczy i 10% w weekend.
 
-Archiwum ma pliki bezpośrednio w katalogu głównym. Zachowaj kopię projektu i eksport zmiany.
-Na GitHub Pages zaktualizuj index.html, script.js oraz multiplayer.js.
-Na hostingu Node zaktualizuj te same trzy pliki oraz server/commands.js.
-Możesz również wdrożyć całą paczkę. Zachowaj ustawienia hostingu, uruchom ponownie Node i odśwież strony graczy przez Ctrl+F5.
-Nie ma nowych zależności. profiles.js, dane adresowe, dźwięki i konfiguracja Firebase pozostały bez zmian.
-
-• KM PSP – od 9 aktywnych zastępów na zwykłej karcie. Do 8 KDR może poprosić o oficera, wysyła go dyspozytor. Kontrole OSP pozostają osobne.
-• Przy sprawdzaniu wyjazdów poza powiat jest 10% szans na telefon SKKW o pomoc sąsiedzką. Odbierz, zaznacz dostępne pojazdy i przyjmij dyspozycję lub odmów. Po przyjęciu powstaje karta, a przy zakończeniu dzwoni SKKW.
-• Po przekroczeniu 9 godzin na miejscu przez zastęp OSP wolny bus z remizy dowozi nową obsadę. W SiS widać numer obsady i czas podmiany. Przy braku możliwości podmiany KDR odsyła zastęp. SKKM ręcznie wybiera nową jednostkę.
-• W nocy 6% zwykłych zgłoszeń MZ poza drogami ekspresowymi, monitoringiem i gwałtowną pogodą może zostać zastąpionych zabezpieczeniem Ratownika 7. Na takiej karcie śmigłowiec czeka na przygotowanie lądowiska przez zastęp.
-• Skład JRG otworzysz w panelu PSP pod nazwą jednostki. Rotacja I–III o 08:00 według daty gry. Oficer operacyjny w sekcji KM PSP pochodzi z JRG 2–6. Kierownictwo JRG według wykazów KM PSP. Obsada zmianowa i grafik oficera są symulowane.
-• W Połączeniach telefonicznych wybierz kartę i stanowisko. Po zakończeniu rozmowy możesz oddzwonić. Dla Policji i dyspozytora medycznego użyj listy służb. Przykładowe pytania „Kto jest oficerem operacyjnym?”, „Jaki jest stan obsady?”. Do SKKW można napisać „Proszę o wsparcie GCBA”. Rozmowy korzystają z lokalnych reguł i danych gry. Wsparcie z zewnątrz jest symulowane meldunkiem i czasem dojazdu bez osobnych pojazdów na mapie.
-• Zdarzenia uwzględniają porę roku, temperaturę, godziny szczytu i noc. Zachowano wagi 70/30 dla wyboru miasta i powiatu. Bez dodatkowej kolejki priorytetów i bez kontrolnego telefonu podczas burzy.
-• Serwer rozstrzyga dyspozycje i telefony. Test nowych funkcji po instalacji zależności uruchom poleceniem node server/check-811.js.
-
-Historia wersji 8.11.1 względem 8.11.0
-Wystarczy podmienić index.html i script.js na stronie oraz index.html, script.js i server/commands.js na serwerze. Uruchom ponownie Node i odśwież strony graczy (Ctrl+F5).
-Dodano test server/check-grass.js.
-
-Pożary traw w zwykłych nowych zgłoszeniach CPR
-• W Lublinie 90% losowań lokalizacji rozdziela się równo między ulice Zadębie, Tadeusza Grodzickiego, Łysakowską i Pliszczyńską. Pozostałe 10% trafia w inne miejsca.
-• W powiecie wagi gmin wynoszą 40% Wólka, 40% Niemce, 12% Garbów i 8% reszta. Nadal obowiązują wagi miasta i powiatu 70/30.
-• Adres PRG jest punktem dojazdu obok terenu działań. Współrzędne oznaczają adres, nie potwierdzony obrys łąki.
-• Zwiększono udział traw w losowaniu szablonów pożarowych wiosną, latem i jesienią. Nie obejmuje to pożarów lasów przenoszonych na ulice.
-
-Kierownictwo JRG
-Kryptonimy 11 i 12 dotyczą kierownictwa jednostki. Dowódcy zmian i obsady pozostały fikcyjne. Oficer operacyjny w symulatorze jest wybierany spośród kierownictwa JRG 2–6. Nie odzwierciedla rzeczywistych dyżurów.
-Źródła KM PSP Lublin
-https://www.gov.pl/web/kmpsp-lublin/jrg-nr-1-w-lublinie2
-https://www.gov.pl/web/kmpsp-lublin/jrg-nr-2-w-lublinie
-https://www.gov.pl/web/kmpsp-lublin/jrg-nr-3-w-lublinie
-https://www.gov.pl/web/kmpsp-lublin/jrg-nr-4-w-lublinie
-https://www.gov.pl/web/kmpsp-lublin/jrg-w-belzycach
-https://www.gov.pl/web/kmpsp-lublin/jrg-w-bychawie
-W JRG 2 strona gov.pl opisuje dwie osoby jako dowódcę. Podział funkcji według wykazu komendy (Dariusz Lis jako p.o. zastępcy).
-https://kmpsp.lublin.pl/komorki-organizacyjne/
+Instalacja
+Zachowaj kopię projektu, eksport zmiany i ustawienia hostingu. Rozpakuj zawartość w katalogu głównym projektu.
+Przy aktualizacji z 8.11.2 na GitHub Pages podmień index.html, script.js i dodaj selekty/selekt-osp-jakubowice-koninskie-kolonia.wav.
+Na hostingu Node zaktualizuj również server/commands.js i uruchom ponownie Node. Gracze powinni odświeżyć stronę przez Ctrl+F5.
+Nie ma nowych zależności. Testy po instalacji zależności można uruchomić poleceniami node server/check-812.js i node server/check-selekty.js.

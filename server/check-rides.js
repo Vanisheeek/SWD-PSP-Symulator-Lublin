@@ -29,7 +29,7 @@ process.env.SWD_OFFLINE='1';
  e.vehicles[0].phase='ONSITE';e.kdrVehicleId=first.id;e.people={injured:4};w.commandTick(e);w.commandTick(e);
  assert.equal(e.vehicles.length,2);assert(e.officerRequested);
  await game.command({op:'operations',id:e.id,action:'officer'});
- const officer=e.vehicles.find(v=>v.id==='300[L]95');assert.equal(officer.phase,'TRAVEL');assert.equal(e.vehicles.length,3);await wait();assert(officer.travelGeometry.length>1);
+ const officer=e.vehicles.find(v=>v.dutyOfficer);assert.equal(officer.phase,'TRAVEL');assert.equal(e.vehicles.length,3);await wait();assert(officer.travelGeometry.length>1);
  w.Math.random=()=>.2;w.eval('simClockSeconds=28800');w.inspectionTick();
  const row=s.regional.inspections.rows[0],set=n=>w.eval('simClockSeconds='+n);
  set(row.start);w.inspectionTick();await wait();

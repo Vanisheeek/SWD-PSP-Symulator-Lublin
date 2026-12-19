@@ -44,7 +44,7 @@ const engine=require('./engine');
  await cmd('point',{lat:51.22,lng:22.55});await cmd('stage',{vehicle:truck.id});assert(truck.toPoint);
  truck.travelTime=0;w.runSimulationTick();assert(truck.staged);
  await cmd('advance',{vehicle:truck.id});assert(!truck.staged);assert.deepEqual([...truck.travelOrigin],[51.22,22.55]);
- await cmd('officer');const officer=e.vehicles.at(-1);assert.equal(officer.id,'300[L]95');officer.phase='ONSITE';w.updateIncidentCommand(e,officer);assert.equal(e.kdrVehicleId,officer.id);
+ const selectedOfficer=w.officerUnit().car.id;await cmd('officer');const officer=e.vehicles.at(-1);assert.equal(officer.id,selectedOfficer);assert(officer.dutyOfficer);officer.phase='ONSITE';w.updateIncidentCommand(e,officer);assert.equal(e.kdrVehicleId,officer.id);
  await assert.rejects(cmd('sector',{vehicle:lead.id,sector:1}));
  for(let i=0;i<5;i++)e.vehicles.push({...lead,id:'other'+i});
  await cmd('sector',{vehicle:lead.id,sector:1});await cmd('report',{vehicle:lead.id});assert.match(e.radioLogs.at(-1),/OB I/);

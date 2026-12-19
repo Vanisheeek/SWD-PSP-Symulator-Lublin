@@ -90,6 +90,15 @@ async function engineCommand(q) {
       swdPhoneTick();
       if(call&&paMatch(text))return await paExchange(q,text,call);
       if(q.op==='main'&&(inspectionExchange(text)||await offerExchange(text)))return null;
+      if(q.op==='main'&&/gdzie|dokad|jedzie|jedziesz|cel wyjazdu|co robicie|w jakim celu|status|ile jeszcze/.test(normalizeRadioText(text))){
+        const target=resolveRadioTarget(text,null,'main');
+        const id=target?.vehicle.id,reply=id&&outingAnswer(id,normalizeRadioText(text));
+        if(reply){
+          const label=radioVehicleLabel(id);
+          dispatchLine(null,currentCountyCallsign,label,text,true);dispatchLine(null,label,currentCountyCallsign,reply,false);
+          rememberRadioSender('main',id);return {last:id,until:Date.now()+120000};
+        }
+      }
       const linked=q.op==='radio'?ev:events.find(x=>x.status==='ACTIVE'&&x.kdrVehicleId===radioLastSender.get('main')?.id);
       if(linked?.waterSupply&&linked.status==='ACTIVE'){
         const lead=linked.vehicles.find(x=>x.id===linked.kdrVehicleId&&x.phase==='ONSITE');
@@ -819,6 +828,7 @@ function contextRadioAnswer(q,text,selected){
  const active=events.filter(e=>e.status==='ACTIVE'&&(!channel||e===channel));
  const pairs=active.flatMap(e=>e.vehicles.filter(working).map(v=>({e,v})));
  const say=(e,v,reply)=>{
+ if(e&&e.vehicles.includes(v)&&!text.includes('?')&&/^(?:dobra |przyjalem )?(?:jedzie do|wyslalem|wysylam|dysponuje|zostaw|nie wysylaj|drugi niepotrzebny|pozostan|przekaz|podjedz|kieruj)/.test(n))e.lastDirection={text:text.slice(0,200),time:simClockSeconds};
  if(e&&e.vehicles.includes(v)&&!/ostatni|o czym|co (?:bylo|mowil|przekaz|pisal)/.test(n)){
    v.dialogue=[...(v.dialogue||[]),{question:text.slice(0,250),reply:reply.slice(0,500)}].slice(-12);
  }
