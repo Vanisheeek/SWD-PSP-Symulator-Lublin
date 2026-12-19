@@ -8754,7 +8754,7 @@ function drawInspection(put){
  if(!pos)return;
  const label=t.id+' • '+inspectionLabel(t)+(t.mode!=='site'&&!t.path?' • ustalanie trasy':'');
  const html='<div style="transform:translate(-50%,-115%);background:#193965;color:white;border:2px solid white;padding:4px 7px;border-radius:10px;font:bold 11px Tahoma;white-space:nowrap">'+label+'</div>';
- put('igo:'+t.id,L.marker(pos,{zIndexOffset:1400,icon:L.divIcon({className:'inspection-tag',html,iconSize:[0,0],iconAnchor:[0,0]})}));
+ put('igo:'+t.id,L.marker(pos,{zIndexOffset:1400,icon:L.divIcon({className:'',html,iconSize:[0,0],iconAnchor:[0,0]})}));
 }
 function endTeam(t){
  if(t!==regional.team)return;
@@ -9076,7 +9076,7 @@ function drawKw(put){
  const t=regional.kw;
  if(!t||['plan','end'].includes(t.state))return;
  const label='KW PSP • '+(t.state==='home'?'powrót':t.state==='out'?'do '+t.unit:'inspekcja '+t.unit);
- put('igo:kw',L.marker(inspectionPoint(t),{icon:L.divIcon({className:'inspection-tag',iconSize:[0,0],html:'<div style="background:#352767;color:white;padding:5px;border:2px solid white;transform:translate(-50%,-100%)">'+label+'</div>'})}));
+ put('igo:kw',L.marker(inspectionPoint(t),{icon:L.divIcon({className:'',iconSize:[0,0],html:'<div style="background:#352767;color:white;padding:5px;border:2px solid white;transform:translate(-50%,-100%)">'+label+'</div>'})}));
 }
 
 

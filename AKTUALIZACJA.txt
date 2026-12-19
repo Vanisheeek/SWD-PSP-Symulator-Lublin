@@ -1,9 +1,11 @@
+Jeśli masz już wersję raporty-mapa lub klasyczna-mapa, podmień tylko index.html i script.js.
+
 SWD-PSP Lublin • aktualizacja multiplayer
 
 Zachowaj kopię działającego projektu i eksport zmiany. Wgraj zawartość ZIP do katalogu głównego gałęzi multiplayer. Zachowaj własną konfigurację i nowsze lokalne zmiany w profiles.js. Jeśli używasz automatycznego wdrażania na Bot-Hosting, sprawdź gałąź i ostatni commit. Przy wdrażaniu z archiwum wgraj pełny ZIP także na hosting. Po wdrożeniu uruchom ponownie Node i odśwież strony graczy Ctrl+F5. Nie musisz tworzyć nowego projektu ani zmieniać sekretów.
 Względem paczki mapa-radio-inspekcje zmieniły się index.html, script.js, multiplayer.js, server/commands.js i server/index.js.
 
-Mapa • Rozwiń przycisk warstw w lewym górnym rogu. Minimapę w prawym dolnym rogu możesz zwinąć. Kliknięcie przesuwa główną mapę, kółko myszy zmienia skalę. Utrudnienia są symulowane na trasach dojazdu. Czerwony oznacza drogę nieprzejezdną, pomarańczowy utrudnienia w ruchu, żółty remont lub korek, a 🚧 zamknięcie odcinka. Wyłączenie warstwy ukrywa oznaczenia. Objazd wymaga dostępności alternatywnej trasy z routera.
+Mapa • Rozwiń przycisk warstw w lewym górnym rogu. Utrudnienia są symulowane na trasach dojazdu. Czerwony oznacza drogę nieprzejezdną, pomarańczowy utrudnienia w ruchu, żółty remont lub korek, a 🚧 zamknięcie odcinka. Wyłączenie warstwy ukrywa oznaczenia. Objazd wymaga dostępności alternatywnej trasy z routera.
 Zabezpieczenie imprezy • Na własnej karcie wybierz WG – Zabezpieczenie imprezy. Przy rzeczywistej interwencji zmień typ i opis zgodnie ze zdarzeniem.
 Radio • Przykładowe pytania „2-10, ile macie wolnych osób?”, „3-10, kto dowodzi?”, „4-10, czy grupa jest gotowa?”, „5-10, co macie wycofane?”. Korespondencja między zastępami pojawia się na kanale zdarzenia.
 Inspekcja JRG • Po telefonie z KW PSP zaczekaj na przyjazd zespołu. W zakładce Inspekcje OSP / JRG wybierz Inspekcja JRG i zaznacz 1–3 pojazdy. Alarm jest próbny. Zadanie odbywa się na placu, pojazdy pozostają dostępne do akcji. Rzeczywista dyspozycja przerywa kontrolę. Pozycja startowa KW jest umowna.
