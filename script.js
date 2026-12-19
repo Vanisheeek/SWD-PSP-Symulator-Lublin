@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.11.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.11.1 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -993,7 +993,7 @@ function pickCprWithoutRepeat(pool, season, type) {
     if (type === 'P') {
         const grass = candidates.filter(x=>/traw|ściernisk|nieużyt/i.test(x.desc));
         const other = candidates.filter(x=>!grass.includes(x));
-        const chance = {Wiosna:0.45,Lato:0.30,Jesień:0.06,Zima:0}[season] || 0;
+        const chance = {Wiosna:0.55,Lato:0.40,Jesień:0.09,Zima:0}[season] || 0;
         if (grass.length && other.length) candidates = Math.random()<chance ? grass : other;
     }
     const time=getSimulationClockParts(),night=time.phase==='Noc';
@@ -4021,6 +4021,53 @@ async function pickRandomExpresswayLocationInCounty() {
     };
 }
 let cprBusy=false;
+// Adres jest punktem dojazdu do pożaru obok posesji. Nigdy nie zmieniamy miasta na powiat.
+const grassStreets=['Zadębie','Tadeusza Grodzickiego','Łysakowska','Pliszczyńska'];
+const grassAddressPools=new WeakMap();
+function grassAddress(city,street){
+ const rows=PRG_ADDRESS_DATA[city];
+ if(!rows?.length)return null;
+ let index=grassAddressPools.get(rows);
+ if(!index){
+   index=new Map();
+   for(const row of rows){
+     const key=city==='Lublin'&&grassStreets.includes(row[0])?row[0]:'';
+     if(!index.has(key))index.set(key,[]);
+     index.get(key).push(row);
+   }
+   grassAddressPools.set(rows,index);
+ }
+ const pool=index.get(street);
+ if(!pool?.length)return null;
+ const start=Math.floor(Math.random()*pool.length);
+ const recent=prgRecent.get(city)||[];
+ for(let n=0;n<pool.length;n++){
+   const row=pool[(start+n)%pool.length];
+   if(n<Math.min(10,pool.length-1)&&recent.includes(row))continue;
+   if(!getJRGForCoordinates(row[2],row[3]))continue;
+   prgRecent.set(city,[...recent,row].slice(-30));
+   return {city,base:row[0],street:prgAddress(row),lat:row[2],lng:row[3]};
+ }
+ return null;
+}
+function grassLocation(city,county){
+ const roll=Math.random();
+ if(city==='Lublin')return grassAddress(city,roll<.9?outingPick(grassStreets):'');
+ const district=t=>/^gm\. (Wólka|Niemce|Garbów),/.exec(locationsDatabase[t])?.[1];
+ const area=roll<.4?'Wólka':roll<.8?'Niemce':roll<.92?'Garbów':undefined;
+ const towns=county.filter(t=>district(t)===area);
+ if(!towns.length)return null;
+ const start=Math.floor(Math.random()*towns.length);
+ for(let i=0;i<towns.length;i++){
+    const point=grassAddress(towns[(start+i)%towns.length],'');
+    if(point)return point;
+ }
+ return null;
+}
+function grassFire(item){
+ return /\btraw(?:a|y|ę|ie|ami|ach)?\b|nieużytk/iu.test(item.desc)&&!['field','forest','water','river','pond','bridge'].includes(terrainKind(item));
+}
+
 async function simulateIncomingCPR(){
     if(cprBusy||currentCPRData)return;
     cprBusy=true;
@@ -4265,40 +4312,6 @@ async function createIncomingCPR() {
         incidentClassification = { type: chosenType, subtype: chosenTemplate.subtype };
     }
 
-    // Dodatkowy, umiarkowany priorytet dla pożarów traw w rejonie gminy Wólka
-    // oraz na północno-wschodnim skraju Lublina (Grodzickiego/Turystyczna).
-    // Te ulice administracyjnie należą do Lublina, dlatego pozostają opisane jako Lublin.
-    const isGrassVegetationFire = incidentClassification.type === 'P' &&
-        /traw|torfowisk|lasy|pola|stogi/i.test(String(incidentClassification.subtype || ''));
-    if (isGrassVegetationFire && !isExpresswayEvent && activeSeason !== 'Zima' && !isStormWeather() && Math.random() < 0.36) {
-        const wolkaAreaTowns = validTowns.filter(t =>
-            String(locationsDatabase[t] || '').toLocaleLowerCase('pl-PL').includes('gm. wólka')
-        );
-        const lublinKey = lublinCityTowns.find(t => normalizeTownName(t) === 'lublin');
-        const lublinFocusStreets = [
-            'ul. Tadeusza Grodzickiego', 'ul. Turystyczna', 'ul. Teodora Lipeckiego',
-            'ul. Zabytkowa', 'ul. Wiertnicza', 'ul. Naftowa', 'ul. Torowa',
-            'ul. Pliszczyńska', 'ul. Łysakowska', 'ul. Hajdowska', 'ul. Łagiewnicka',
-            'ul. Jakubowicka', 'ul. Zawieprzycka'
-        ];
-        const availableFocusStreets = lublinKey
-            ? lublinFocusStreets.filter(street => (streetsObj[lublinKey] || []).includes(street))
-            : [];
-        const useWolkaMunicipality = !lublinCityTowns.includes(randomTown) && wolkaAreaTowns.length > 0;
-
-        if (useWolkaMunicipality) {
-            randomTown = wolkaAreaTowns[Math.floor(Math.random() * wolkaAreaTowns.length)];
-            baseStreet = '';
-            const localNumber = Math.floor(Math.random() * 80) + 1;
-            verifiedStreetAddress = String(localNumber);
-        } else if (lublinCityTowns.includes(randomTown) && lublinKey && availableFocusStreets.length) {
-            randomTown = lublinKey;
-            baseStreet = availableFocusStreets[Math.floor(Math.random() * availableFocusStreets.length)];
-            const localNumber = Math.floor(Math.random() * 80) + 1;
-            verifiedStreetAddress = `${baseStreet} ${localNumber}`;
-        }
-    }
-
     // Weryfikacja końcowa niezależna od źródła scenariusza.
     if (!incidentMatchesWeather(chosenTemplate, activeSeason)) {
         const urban = lublinCityTowns.includes(randomTown);
@@ -4317,8 +4330,15 @@ async function createIncomingCPR() {
       chosenTemplate={desc:landingDescription(),subtype:'MZ - Pomoc PRM'};
       incidentClassification.subtype=chosenTemplate.subtype;
     }
+    const grassPoint=currentCountyId==='lubelski'&&!isExpresswayEvent&&!isMonitoringEvent&&incidentClassification.type==='P'&&
+        activeSeason!=='Zima'&&!isStormWeather()&&grassFire(chosenTemplate)?grassLocation(randomTown,countyTowns):null;
+    if(grassPoint){
+        randomTown=grassPoint.city;
+        baseStreet=grassPoint.base;
+        verifiedStreetAddress=grassPoint.street;
+    }
     const kind=expresswayLocation?'':terrainKind(chosenTemplate);
-    let terrain=kind?await terrainLocation(randomTown,kind):null;
+    let terrain=grassPoint||(kind?await terrainLocation(randomTown,kind):null);
     if(!terrain&&['water','river','pond'].includes(kind)){const towns=lublinCityTowns.includes(randomTown)?lublinCityTowns:validTowns.filter(t=>!lublinCityTowns.includes(t)&&/Bychawa|Garbów|Jastków|Strzyżewice|Wólka|Niemce|Prawiedniki/i.test(t));for(const town of towns.sort(()=>Math.random()-.5).slice(0,3)){terrain=await terrainLocation(town,kind);if(terrain){randomTown=town;break;}}}
     if(kind&&!terrain){
         // Brak potwierdzonego terenu — wybierz zgłoszenie pasujące do adresu.
@@ -4364,7 +4384,7 @@ async function createIncomingCPR() {
     }
     const roadName=roadNo?'drodze nr '+roadNo:!baseStreet?'drodze publicznej':/^(ul[.]|al[.]|alej)/i.test(baseStreet)?baseStreet:'ul. '+baseStreet;
     const streetForm=roadName.replace(/^(?:ul[.] )?Alej[ae] /i,'al. ').replace(/(sk|ck|zk)a$/i,'$1iej').replace(/(ow|n)a$/i,'$1ej');
-    const generatedDesc = expandScenario(chosenTemplate,streetForm);
+    const generatedDesc = expandScenario(chosenTemplate,streetForm)+(grassPoint?' Wskazany adres to punkt dojazdu do terenu obok posesji.':'');
     const expresswayStreet = expresswayLocation
         ? `${expresswayLocation.road}, ${expresswayLocation.area}, kierunek ${expresswayLocation.direction}`
         : verifiedStreetAddress;
@@ -4524,12 +4544,27 @@ function serviceDay(){
  return Date.parse(simClockBaseDate+'T00:00:00Z')/86400000+Math.floor((simClockSeconds-28800)/86400);
 }
 function staffShift(){return ((serviceDay()%3)+3)%3;}
+// Kierownictwo JRG wg KM PSP Lublin. Grafik służby jest symulowany.
+const jrgLeaders=[null,
+ ['kpt. Sławomir Różycki','mł. bryg. Łukasz Mucha'],
+ ['st. kpt. Grzegorz Kloc','mł. bryg. Dariusz Lis'],
+ ['st. kpt. Grzegorz Ochniak','kpt. Paweł Dębowski'],
+ ['st. kpt. Krzysztof Kobylarz','kpt. Kamil Wybrański'],
+ ['mł. kpt. Piotr Lipiec','st. kpt. Damian Bednarczyk'],
+ ['st. bryg. Ryszard Krzyszczak','bryg. Dariusz Pietras']
+];
+function leaderRole(j,deputy){
+ return !deputy?'Dowódca':Number(j)===2?'p.o. zastępcy dowódcy':'Zastępca dowódcy';
+}
+function unitLeadership(j){
+ return jrgLeaders[j].map((name,k)=>leaderRole(j,k)+' JRG '+j+' – '+name).join(' • ');
+}
 function dutyOfficer(){
  const day=serviceDay();
  const n=(Math.imul(day^(day>>>7),2654435761)>>>0)%10;
  const j=2+Math.floor(n/2);
- const name=(n%2?'st. kpt. ':'mł. bryg. ')+staffFirst[n]+' '+staffLast[n+4];
- return {name,label:name+' • '+(n%2?'Zastępca dowódcy':'Dowódca')+' JRG '+j};
+ const name=jrgLeaders[j][n%2];
+ return {name,label:name+' • '+leaderRole(j,n%2)+' JRG '+j};
 }
 function staffList(j,n){
  const rows=[];
@@ -4573,11 +4608,11 @@ function staffValidate(list){
 }
 const staffFirst=['Michał','Paweł','Tomasz','Mateusz','Marcin','Łukasz','Piotr','Adam','Krzysztof','Rafał','Grzegorz','Daniel','Kamil','Bartosz','Robert','Artur','Damian','Marek','Adrian','Jakub','Karol','Wojciech','Jan','Maciej'];
 const staffLast=['Wójcik','Mazurek','Król','Baran','Dąbrowski','Wrona','Nowicki','Krawczyk','Zając','Dudek','Lis','Kowalczyk','Wróbel','Szymański','Wilk','Maj','Nowak','Bąk','Sikora','Kaczmarek','Pawlak','Michalski','Olszewski'];
-function staffCommander(code,shift=staffShift()){const m=String(code||'').match(/^(?:30)?([1-6])-(1[1-6])$/);if(!m)return '';const i=(+m[1]-1)*6+(+m[2]-13)+shift*36+72;return (+m[2]===13?'mł. kpt.':+m[2]===14?'asp. sztab.':'st. asp.')+' '+staffFirst[i%staffFirst.length]+' '+staffLast[(i+Math.floor(i/24)*7)%staffLast.length];}
+function staffCommander(code,shift=staffShift()){const m=String(code||'').match(/^(?:30)?([1-6])-(1[1-6])$/);if(!m)return '';if(+m[2]<=12)return jrgLeaders[m[1]][+m[2]-11];const i=(+m[1]-1)*6+(+m[2]-13)+shift*36+72;return (+m[2]===13?'mł. kpt.':+m[2]===14?'asp. sztab.':'st. asp.')+' '+staffFirst[i%staffFirst.length]+' '+staffLast[(i+Math.floor(i/24)*7)%staffLast.length];}
 async function staffEdit(unit,index){const u=unitsPSP.find(x=>x.name===unit),v=u?.vehicles[index];if(!v)return;const max=v.staffCapacity||staffCrew(v);const val=prompt('Obsada '+v.id+' (1–'+max+')',staffCrew(v));if(val===null)return;try{await swdRequest({op:'staffCrew',unit,index,crew:Number(val)});}catch(e){alert(e.message);}}
 function staffEditClick(el){staffEdit(el.dataset.unit,Number(el.dataset.index));}
 const openRosters=new Set();
-function staffHeader(u){const n=staffLimit(u);if(!n)return /^KM PSP/.test(u.name)?'<div style="font-size:10px;padding:3px"><b>Oficer operacyjny</b><br>'+dutyOfficer().label+'</div>':'';const free=staffFree(u.name),j=u.name.match(/JRG\s*([1-6])/i)?.[1]||(/Bełżyce/i.test(u.name)?5:6);return `<div style="font-size:10px;padding:3px;background:#eee">Zmiana ${['I','II','III'][staffShift()]} | Stan: ${n} | Wolni: ${free} | Zajęci: ${n-free}<br>30${j}-13: ${staffCommander('30'+j+'-13')}<br>30${j}-14: ${staffCommander('30'+j+'-14')}<details ontoggle="this.open?openRosters.add(${j}):openRosters.delete(${j})" ${openRosters.has(+j)?'open':''}><summary>Skład zmiany</summary>${staffList(+j,n)}</details></div>`;}
+function staffHeader(u){const n=staffLimit(u);if(!n)return /^KM PSP/.test(u.name)?'<div style="font-size:10px;padding:3px"><b>Oficer operacyjny</b><br>'+dutyOfficer().label+'</div>':'';const free=staffFree(u.name),j=u.name.match(/JRG\s*([1-6])/i)?.[1]||(/Bełżyce/i.test(u.name)?5:6);return `<div style="font-size:10px;padding:3px;background:#eee"><b>${unitLeadership(j).replace(' • ','<br>')}</b><br>Zmiana ${['I','II','III'][staffShift()]} | Stan: ${n} | Wolni: ${free} | Zajęci: ${n-free}<br>30${j}-13: ${staffCommander('30'+j+'-13')}<br>30${j}-14: ${staffCommander('30'+j+'-14')}<details ontoggle="this.open?openRosters.add(${j}):openRosters.delete(${j})" ${openRosters.has(+j)?'open':''}><summary>Skład zmiany</summary>${staffList(+j,n)}</details></div>`;}
 
 // Grupowanie tylko w gotowości bojowej OSP; kolejność dysponowania wg odległości pozostaje bez zmian.
 const ospNameCollator = new Intl.Collator('pl-PL', { sensitivity: 'base', numeric: true });
@@ -9417,6 +9452,7 @@ function stationReply(c,text,e){
  const q=normalizeRadioText(text);
  if(/operacyjn|oficer/.test(q))return dutyOfficer().label;
  const unit=unitsPSP.find(u=>'PA '+u.name===c.label);
+ if(unit&&/dowod|kierown|zastepc/.test(q)&&!q.includes('zmian'))return unitLeadership(unitsPSP.filter(staffLimit).indexOf(unit)+1);
  if(unit&&/woln|obsad|dostep|stan|gotow/.test(q)){
    const cars=unit.vehicles.filter(v=>ospExtraAvailable(v)&&staffCrew(v)<=staffFree(unit.name));
    return 'Wolna obsada: '+staffFree(unit.name)+'. Dostępne pojazdy: '+(cars.map(x=>x.id).join(', ')||'brak')+'.';

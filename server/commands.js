@@ -903,6 +903,7 @@ function paInfo(u,no,n){
  const free=Math.max(0,staffFree(u.name)),cars=u.vehicles.filter(v=>!gearKind(v));
  const ready=cars.filter(v=>v.status==='green'&&paAvailable(v)&&!staffBusy(u.name).has(v.id));
  const list=a=>a.map(v=>v.id).join(', ')||'brak';
+ if(/kierown|(?:dowod|zastepc).*(?:jednostk|jrg)/.test(n)&&!n.includes('zmian'))return unitLeadership(no);
  if(/dowod|kto dzis|kto ma sluz/.test(n))return 'Dowódca zmiany – '+staffCommander(no+'-13')+'.';
  if(/wycofan|co nie jezdzi|co stoi na warszt/.test(n))return 'Wycofane – '+list(cars.filter(withdrawn))+'.';
  if(/kiedy|o ktorej|wrac|sport|boisk/.test(n)){
