@@ -17,7 +17,7 @@ SWD-PSP Lublin • Uruchomienie na Bot-Hosting
    repozytorium, firebase-config.js ani zrzutów ekranu.
 4. Uruchom ponownie. W konsoli szukaj SWD i numeru portu.
    W „Domeny” aktywuj publiczny adres HTTPS dla serwera.
-5. Na stronie gry w pliku firebase-config.js zmień wartość server z adresu
-   Bonto na uzyskany adres HTTPS bez końcowego ukośnika. Opublikuj zmianę.
+5. W firebase-config.js jest już wpisany adres 7e36dba8s2.apps.bot-hosting.cloud.
+   Zmień go tylko w razie zmiany domeny serwera. Opublikuj zmianę.
    Frontend nadal działa osobno na GitHub Pages. Adres backendu wyświetla
    SWD Lublin. Nie uruchamiaj dwóch aktywnych serwerów na tym samym stanie gry.

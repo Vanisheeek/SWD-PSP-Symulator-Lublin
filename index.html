@@ -3,7 +3,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SWD PSP v1.5.0 - Symulator (Miasto / Powiat Lubelski)</title>
     <link rel="stylesheet" href="style.css?v=8.10.6">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" /><style>.er-form fieldset{border:1px solid #aaa;margin:6px 0;padding:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:#ece9d8}.er-form legend{font-weight:bold}.er-form label{display:flex;flex-direction:column;gap:3px;min-width:0}.er-form input,.er-form select,.er-form textarea{width:100%;box-sizing:border-box;font:inherit}.er-form label:has(textarea){grid-column:1/-1}.er-form textarea{min-height:80px}</style></head><body>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" /><style>.er-form fieldset{border:1px solid #aaa;margin:6px 0;padding:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:#ece9d8}.er-form legend{font-weight:bold}.er-form label{display:flex;flex-direction:column;gap:3px;min-width:0}.er-form input,.er-form select,.er-form textarea{width:100%;box-sizing:border-box;font:inherit}.er-form label:has(textarea){grid-column:1/-1}.er-form textarea{min-height:80px}</style><style>
+#leaflet-map .leaflet-marker-icon > div{width:max-content;max-width:min(300px,80vw);white-space:normal!important;overflow-wrap:anywhere;line-height:1.3!important;font-size:12px!important;box-sizing:border-box}
+#dutySheet{position:fixed;inset:4vh 5vw;background:white;color:#162a43;overflow:auto;z-index:2147483646;padding:20px;box-shadow:0 0 0 100vmax #0008;font:14px Arial}
+#dutySheet table{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0}
+#dutySheet td,#dutySheet th{padding:6px;border:1px solid #bac6d3;text-align:left;white-space:normal}
+#dutySheet th{background:#e7edf5}
+@media print{body:has(#dutySheet)>:not(#dutySheet),#dutySheet nav{display:none!important}
+html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;overflow:visible!important;display:block!important;height:auto!important;width:auto!important;box-shadow:none;padding:0}
+#dutySheet tr{break-inside:avoid}#dutySheet h3{break-after:avoid}}
+</style></head><body>
 
     <div class="top-menu">
         <div class="menu-item">System</div>
@@ -27,7 +36,7 @@
 <button class="tab-btn" id="btn-tab-map" onclick="switchMainView('map')">🗺️ Mapa Operacyjna</button>
 <button class="tab-btn" onclick="openReportsModal()">📊 Zestawienia i Raporty</button>
 <button class="tab-btn" onclick="openEremizaHistory()">e-Remiza</button>
-<button class="tab-btn" onclick="inspectionPanel()">Inspekcje OSP</button>
+<button class="tab-btn" onclick="inspectionPanel()">Inspekcje OSP / JRG</button>
 <button class="tab-btn" onclick="openSwdPhone()">Połączenia telefoniczne <span id="swd-phone-icon"></span></button>
 <style>.workspace > .tabs-bar,.details-bar{flex-wrap:wrap}.details-bar .btn-win{font-size:11px;padding:1px 5px}@keyframes swdPhoneBlink{50%{opacity:0}}</style>
 <button class="tab-btn" onclick="serviceBoard()">Służby współdziałające</button>
@@ -348,8 +357,8 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="profiles.js?v=8.12.1-sis5"></script>
     <script src="jrg-abakus-index.js?v=8.10.6"></script>
-    <script src="script.js?v=20261219-przejazdy"></script>
-<script src="multiplayer.js?v=20261219-przejazdy"></script>
+    <script src="script.js?v=20261219-raport20"></script>
+<script src="multiplayer.js?v=20261219-raport20"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>

@@ -92,7 +92,7 @@ function swdFrame(json) {
   }
   if (
     changed("events") ||
-    changed("regional") || (changed('simClockSeconds')&&regional.team) ||
+    changed("regional") || (changed('simClockSeconds')&&(regional.team||regional.kw||regional.roads?.length)) ||
     changed("plannedOutings") || (changed('simClockSeconds')&&plannedOutings.some(p=>['departed','returning'].includes(p.state))) ||
     changed("currentCPRData") ||
     changed("unitExactLocations") ||

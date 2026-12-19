@@ -86,6 +86,7 @@ async function engineCommand(q) {
       const text=q.text==='__SWD_ACK__'?quickRadioAck():clean(q.text),call=paMatch(text,q.pa);
       if(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?1 10(?: |$)/.test(normalizeRadioText(text)))return null;
       swdPhoneTick();
+      if(call&&paMatch(text))return await paExchange(q,text,call);
       if(q.op==='main'&&(inspectionExchange(text)||await offerExchange(text)))return null;
       const linked=q.op==='radio'?ev:events.find(x=>x.status==='ACTIVE'&&x.kdrVehicleId===radioLastSender.get('main')?.id);
       if(linked?.waterSupply&&linked.status==='ACTIVE'){
@@ -298,7 +299,7 @@ function paMatch(text,context){
   const n=normalizeRadioText(text);
   const m=n.match(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?([2-6]) ?10(?: dla (?:lublin )?(?:998|98))?(?: |$)/);
   if(m)return {number:+m[1],rest:n.slice(m[0].length)};
-  if(context&&context.until>=Date.now()&&context.until<=Date.now()+125000&&/^[2-6]$/.test(String(context.number))&&radioLinkTest(n))return {number:Number(context.number),rest:n};
+  if(context&&context.until>=Date.now()&&context.until<=Date.now()+125000&&/^[2-6]$/.test(String(context.number))&&(radioLinkTest(n)||/^(ile |kto |jaka |jaki |czy |macie |kiedy |co macie|dacie |kogo )/.test(n)))return {number:Number(context.number),rest:n};
   if(context && /^[2-6]$/.test(String(context.number)) && Number.isFinite(context.until)&&context.until>=Date.now()&&context.until<=Date.now()+125000 && /^(?:prosze |to |no )?(?:(?:30)?[1-6] (?:l )?\d{2}\b|wyje|wyjazd|jedz|wyslij|dysponuj|zadyspon|alarmuj|pierwsz|drugim|drabin|podnosnik|karta|zdarzenie|id |srednim|ciezkim)/.test(n))
     return {number:Number(context.number),rest:n};
 }
@@ -398,6 +399,7 @@ async function paExchange(q,text,call){
   if(!unit)return pending('Nie odnaleziono jednostki.');
   if(radioLinkTest(rest))return pending(linkTestReply());
   if(!rest||/^(?:zglos sie|zglaszaj sie|odbior|tu (?:998|98))$/.test(rest))return pending(pa+', zgłaszam się.');
+  const info=paInfo(unit,number,rest);if(info)return pending(info);
   const vehicles=paVehicles(unit,rest);
   if(!vehicles.length||vehicles.includes(undefined))return pending('Powtórz skład wyjazdu. Podaj pojazdy z naszej JRG.');
   const ev=paEvent(rest,q);
@@ -892,4 +894,38 @@ function reportRadioReply(q,text,selected){
    if(c.status==='ringing'){c.status='ended';c.logs.push('Dane przekazano przez radio.');}
  }
  return {last:v.id,event:e.id,until:Date.now()+120000};
+}
+
+function paInfo(u,no,n){
+ if(/^(?:prosze |to )?(?:jedz|wyslij|wyjazd|wyje|dysponuj|zadyspon|alarmuj)/.test(n))return '';
+ const free=Math.max(0,staffFree(u.name)),cars=u.vehicles.filter(v=>!gearKind(v));
+ const ready=cars.filter(v=>v.status==='green'&&paAvailable(v)&&!staffBusy(u.name).has(v.id));
+ const list=a=>a.map(v=>v.id).join(', ')||'brak';
+ if(/dowod|kto dzis|kto ma sluz/.test(n))return 'Dowódca zmiany – '+staffCommander(no+'-13')+'.';
+ if(/wycofan|co nie jezdzi|co stoi na warszt/.test(n))return 'Wycofane – '+list(cars.filter(withdrawn))+'.';
+ if(/kiedy|o ktorej|wrac|sport|boisk/.test(n)){
+  const ps=plannedOutings.filter(p=>p.unit===u.name&&['departed','returning'].includes(p.state));
+  return ps.map(p=>p.vehicleId+' • '+p.kind+', powrót około '+formatGameTime(p.endGame+p.routeTicks*12)).join('. ')||'Brak załóg na wyjazdach planowych.';
+ }
+ if(/grup|sgr/.test(n)){
+  const g=Object.values(localGroups).find(x=>x.jrg===no);
+  if(!g)return 'Nie mamy przypisanej grupy specjalistycznej.';
+  const miss=g.codes.filter(c=>!ready.some(v=>v.id.endsWith(']'+c)));
+  return g.name+(miss.length?' – brakuje pojazdów '+miss.join(', '):' – pojazdy dostępne')+'. Wolna obsada – '+free+' os.';
+ }
+ if(!/ile|jak[ia]|stan|kto|czy |moz|macie|mamy|obsad|woln|gotow|dostep|dacie|co jest|jest |kierow/.test(n))return '';
+ if(/kierow|kontener|nosnik/.test(n)&&/kontener|kierow|sc[k]|nosnik kont/.test(n)){
+  const a=ready.filter(v=>/SC[K]|nosnik kont/i.test(normalizeRadioText(v.name).toUpperCase())&&staffCrew(v)<=free);
+  return /kontener|nosnik/.test(n)?(a.length?'Możemy obsadzić '+list(a)+'.':'Brak wolnego nośnika z obsadą.'):'Wolna obsada – '+free+' os. Nie mam osobnej listy kierowców.';
+ }
+ if(/dwa|dwoch|dwi[e]|2 (?:auta|zastep|wozy)/.test(n)){
+  const a=ready.filter(v=>/^G(C|L)?BA/i.test(v.name)).sort((a,b)=>staffCrew(a)-staffCrew(b)).slice(0,2);
+  return a.length===2&&a.reduce((s,v)=>s+staffCrew(v),0)<=free?'Możemy wysłać '+list(a)+'.':'Nie wystawimy teraz dwóch zastępów gaśniczych. Wolnych '+free+' os.';
+ }
+ const id=n.match(/(?:^| )(?:30)?[1-6] (?:l )?(\d\d)\b/);
+ if(id||/ciezk|gcba|sredni|podnosnik|drabin/.test(n)){
+  const a=cars.filter(v=>id?v.id.endsWith(']'+id[1]):(/ciezk|gcba/.test(n)?/^GCBA/:/sredni/.test(n)?/^GBA/:/^S[HD]/).test(v.name));
+  return a.map(v=>v.id+(withdrawn(v)?' wycofany':!ready.includes(v)?' poza dyspozycją':staffCrew(v)>free?' brak obsady':' gotowy, '+staffCrew(v)+' os.')).join('. ')||'Brak takiego pojazdu.';
+ }
+ return 'Stan zmiany '+staffLimit(u)+' os., wolnych '+free+' os. W koszarach – '+list(ready)+'.';
 }

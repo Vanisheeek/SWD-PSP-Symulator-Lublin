@@ -100,6 +100,7 @@ function broadcast(r, kind, data) {
 }
 function frame(r, force = false) {
   if (!r.game || !r.players.size) return;
+  r.game.window.dutyOnline([...r.players].map(p=>users.get(p.uid)?.nick).filter(Boolean));
   const patch = {};
   r.last ||= new Map();
   for (const [k, v] of Object.entries(r.game.state())) {
@@ -313,6 +314,10 @@ async function handle(s, q) {
       const next = await engine(q.op === "import" ? q.data : null, (a) =>
         broadcast(r, "sound", a),
       );
+      if(q.op==='reset'&&r.game){
+        const prev=r.game.state().shiftStats;
+        next.state().shiftStats.archive=[prev.duty,...(prev.archive||[])].filter(Boolean).slice(0,14);
+      }
       r.game?.close();
       r.game = next;
       if (r.players.size) next.resume();
@@ -331,7 +336,9 @@ async function handle(s, q) {
       q.canUnlock=!!isAdmin(s);
     }
     if(q.op==="communicator")q.operator=String(users.get(s.uid)?.nick||"Dyspozytor");
+    const before=r.game.window.dutySnapshot();
     const result = await r.game.command(q);
+    r.game.window.dutyCommand(users.get(s.uid).nick,q,before);
     if(q.op==="ewid")await persist(r);
     frame(r);
     return result;
