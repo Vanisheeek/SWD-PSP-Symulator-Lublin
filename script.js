@@ -2812,7 +2812,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:${ev.plannedOuting?'#126039':'#a81a26'}; color:#ffffff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':'Dojazd'}${v.travelGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:${ev.plannedOuting?'#20844a':'#e74c3c'}; color:#ffffff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':'Dojazd'}${v.travelGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -2829,7 +2829,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:${v.roadStop?'#aa4500':'#13558d'}; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.roadStop?'Postój – zgłoszenie':'Powrót'}${v.returnGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:${v.roadStop?'#aa4500':'#3498db'}; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.roadStop?'Postój – zgłoszenie':'Powrót'}${v.returnGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -7853,7 +7853,7 @@ function renderPlannedMapMarkers(put){
  const returning=p.state==='returning', path=returning?[...p.geometry].reverse():p.geometry;
  const t=Math.max(0,Math.min(1,(simClockSeconds-(returning?p.endGame:p.departGame))/Math.max(1,p.routeTicks*12))), at=t*(path.length-1), i=Math.floor(at), a=path[i], b=path[Math.min(i+1,path.length-1)];
  const pos=a.map((n,j)=>n+(b[j]-n)*(at-i));
- const marker=L.marker(pos,{icon:L.divIcon({className:'',html:'<div style="transform:translate(-50%,-50%);background:#126039;color:white;border:2px solid #155724;border-radius:12px;padding:2px 8px;white-space:nowrap;font-weight:bold;font-size:11px">🚒 '+(p.callSign||p.vehicleId)+' ('+(returning?'Powrót':p.kind)+')</div>',iconSize:[0,0],iconAnchor:[0,0]})});
+ const marker=L.marker(pos,{icon:L.divIcon({className:'',html:'<div style="transform:translate(-50%,-50%);background:#20844a;color:white;border:2px solid #155724;border-radius:12px;padding:2px 8px;white-space:nowrap;font-weight:bold;font-size:11px">🚒 '+(p.callSign||p.vehicleId)+' ('+(returning?'Powrót':p.kind)+')</div>',iconSize:[0,0],iconAnchor:[0,0]})});
  put('planned:'+p.id,marker);
  }
 }
@@ -8754,7 +8754,7 @@ function drawInspection(put){
  if(!pos)return;
  const label=t.id+' • '+inspectionLabel(t)+(t.mode!=='site'&&!t.path?' • ustalanie trasy':'');
  const html='<div style="transform:translate(-50%,-115%);background:#193965;color:white;border:2px solid white;padding:4px 7px;border-radius:10px;font:bold 11px Tahoma;white-space:nowrap">'+label+'</div>';
- put('igo:'+t.id,L.marker(pos,{zIndexOffset:1400,icon:L.divIcon({className:'',html,iconSize:[0,0],iconAnchor:[0,0]})}));
+ put('igo:'+t.id,L.marker(pos,{zIndexOffset:1400,icon:L.divIcon({className:'inspection-tag',html,iconSize:[0,0],iconAnchor:[0,0]})}));
 }
 function endTeam(t){
  if(t!==regional.team)return;
@@ -9076,7 +9076,7 @@ function drawKw(put){
  const t=regional.kw;
  if(!t||['plan','end'].includes(t.state))return;
  const label='KW PSP • '+(t.state==='home'?'powrót':t.state==='out'?'do '+t.unit:'inspekcja '+t.unit);
- put('igo:kw',L.marker(inspectionPoint(t),{icon:L.divIcon({className:'',iconSize:[0,0],html:'<div style="background:#352767;color:white;padding:5px;border:2px solid white;transform:translate(-50%,-100%)">'+label+'</div>'})}));
+ put('igo:kw',L.marker(inspectionPoint(t),{icon:L.divIcon({className:'inspection-tag',iconSize:[0,0],html:'<div style="background:#352767;color:white;padding:5px;border:2px solid white;transform:translate(-50%,-100%)">'+label+'</div>'})}));
 }
 
 
@@ -9261,7 +9261,7 @@ function roadObstruction(e,v){
  return trafficWait(e,v);
 }
 const viewFlags={PSP:true,OSP:true,Pojazdy:true,Zdarzenia:true,'PKSiŚ':true,Utrudnienia:true};
-let overview,overviewFrame,overviewDots,roadsMain,roadsMini,roadStamp;
+let roadsMain,roadStamp;
 function visibleKey(key){
  return viewFlags[key.startsWith('event:')||key==='cpr'?'Zdarzenia':key.startsWith('point:')?'PKSiŚ':'Pojazdy'];
 }
@@ -9273,45 +9273,18 @@ function installView(regions){
  }
  L.control.layers({},layers,{collapsed:true,position:'topleft'}).addTo(leafletMap);
  roadsMain=L.layerGroup().addTo(leafletMap);
- const control=L.control({position:'bottomright'});
- const panel=L.DomUtil.create('div',''),mini=document.createElement('div');
- panel.style.cssText='background:white;border:1px solid #546981;box-shadow:0 2px 6px #0005';
- mini.style.cssText='width:min(235px,36vw);height:min(160px,24vh)';
- const button=extraButton(panel,'− Powiat lubelski',()=>{
-  mini.hidden=!mini.hidden;button.textContent=(mini.hidden?'+':'−')+' Powiat lubelski';
-  if(!mini.hidden){overview.invalidateSize();refreshView();}
- });
- button.style.width='100%';panel.append(mini);
- control.onAdd=()=>panel;L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);
- control.addTo(leafletMap);
- overview=L.map(mini,{zoomControl:false,attributionControl:false,zoomSnap:.25,boxZoom:false}).setView([51.15,22.53],7.5);
- L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(overview);
- overviewFrame=L.rectangle(leafletMap.getBounds(),{color:'#104680',weight:2,fillOpacity:.04,interactive:false}).addTo(overview);
- overviewDots=L.layerGroup().addTo(overview);roadsMini=L.layerGroup().addTo(overview);
- overview.on('click',ev=>leafletMap.panTo(ev.latlng));
- leafletMap.on('moveend resize',()=>overviewFrame.setBounds(leafletMap.getBounds()));
- requestAnimationFrame(()=>overview.invalidateSize());
+ roadStamp=null;
 }
 function refreshView(){
- if(!overview)return;
+ if(!roadsMain)return;
  const roads=viewFlags.Utrudnienia?regional.roads||[]:[];
  const stamp=roads.map(r=>r.id).join('|');
- if(stamp!==roadStamp){
-  roadStamp=stamp;
-  for(const g of [roadsMain,roadsMini]){
-   g.clearLayers();
-   for(const r of roads){
-    const [label,color]=trafficKinds[r.kind];
-    const m=color?L.polyline(r.path,{color,weight:g===roadsMain?6:4,opacity:1}):L.marker(r.point,{icon:L.divIcon({className:'',iconSize:[24,24],html:'<span style="font-size:20px">🚧</span>'})});
-    m.addTo(g).bindTooltip(label+' • do '+formatGameTime(r.until));
-   }
-  }
- }
- if(overview.getContainer().hidden)return;
- overviewDots.clearLayers();
- for(const [key,m] of swdMarkerCache){
-  const event=key.startsWith('event:')||key==='cpr';
-  L.circleMarker(m.getLatLng(),{radius:event?4:3,color:'white',weight:1,fillColor:event?'#be1228':'#004ca8',fillOpacity:1,interactive:false}).addTo(overviewDots);
+ if(stamp===roadStamp)return;
+ roadStamp=stamp;
+ roadsMain.clearLayers();
+ for(const r of roads){
+  const [label,color]=trafficKinds[r.kind];
+  const m=color?L.polyline(r.path,{color,weight:6,opacity:1}):L.marker(r.point,{icon:L.divIcon({className:'',iconSize:[24,24],html:'<span style="font-size:20px">🚧</span>'})});
+  m.addTo(roadsMain).bindTooltip(label+' • do '+formatGameTime(r.until));
  }
 }
-
