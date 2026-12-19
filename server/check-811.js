@@ -1,0 +1,68 @@
+const assert=require('node:assert/strict');
+process.env.SWD_OFFLINE='1';
+const engine=require('./engine');
+(async()=>{
+ const g=await engine(null,()=>{}),w=g.window,s=g.state(),cmd=q=>g.command(q);
+ try{
+ w.getRoadRouting=async(a,b,c,d)=>({durationSec:5,coordinates:[[a,b],[c,d]]});
+ const set=t=>w.eval('simClockSeconds='+t);
+ set(28800);const shift=w.staffShift(),officer=w.dutyOfficer().label;
+ assert.match(officer,/JRG [2-6]/);
+ const roster=w.staffHeader(s.unitsPSP[1]);
+ set(86400+28799);assert.equal(w.dutyOfficer().label,officer);assert.equal(w.staffShift(),shift);
+ set(86400+28800);assert.equal(w.staffShift(),(shift+1)%3);assert.notEqual(w.staffHeader(s.unitsPSP[1]),roster);
+ set(3*86400+28800);assert.equal(w.staffHeader(s.unitsPSP[1]),roster);
+ const e={id:1,status:'ACTIVE',city:'Lublin',street:'Stadionowa 1',type:'MZ',desc:'Zalanie piwnicy',lat:51.23,lng:22.56,radioLogs:[],services:{},remainingSeconds:100,vehicles:[]};
+ s.events.push(e);
+ const add=()=>e.vehicles.push({id:'test'+e.vehicles.length,phase:'PREP',name:'GBA',unitName:'OSP test'});
+ for(let i=0;i<8;i++)add();
+ w.commandTick(e);assert.equal(e.vehicles.length,8);
+ add();w.commandTick(e);w.commandTick(e);assert.equal(e.vehicles.length,10);assert.equal(e.vehicles.at(-1).id,'300[L]95');
+ w.Math.random=()=>.5;
+ const unit=s.unitsOSP.find(x=>x.name.includes('Moszenki'));
+ const car={...unit.vehicles.find(v=>/^G/.test(v.name)),unitName:unit.name,phase:'ONSITE',onsiteSinceGame:0};
+ assert(car.id);e.vehicles=[car];e.kdrVehicleId=car.id;e.reconReport='Pompujemy wodę.';e.firstArrived=true;
+ set(32400);w.crewReliefTick(e);assert.equal(e.vehicles.length,1);
+ set(32412);w.crewReliefTick(e);w.crewReliefTick(e);assert.equal(e.vehicles.length,2);
+ const bus=e.vehicles.at(-1);assert.equal(bus.reliefFor,car.id);
+ await new Promise(r=>setImmediate(r));bus.travelTime=0;w.runSimulationTick();
+ assert.equal(bus.phase,'RETURN');assert.equal(car.phase,'ONSITE');assert.equal(car.reliefCount,1);
+ car.onsiteSinceGame=0;w.crewReliefTick(e);assert.equal(car.phase,'RETURN');assert(e.needsReplacement);
+ w.Math.random=()=>.099;
+ s.regional.nextAt=0;w.tickRegional();
+ const call=g.state().swdPhoneCalls[0];assert.equal(call.topic,'aid');
+ const key=call.key;await cmd({op:'phoneAccept',key});
+ await assert.rejects(cmd({op:'phoneAccept',key}));
+ w.openSwdPhone(key);assert.match(w.document.querySelector('dialog').textContent,/Przyjmij i dysponuj/);
+ const row=w.aidVehicles(call.aid).find(x=>x.u.name.startsWith('JRG'));
+ const decision={op:'phoneAid',key,ids:[row.car.id],accept:true};
+ await cmd(decision);await assert.rejects(cmd(decision));assert.equal(s.events.length,2);
+ const copy=await engine(JSON.parse(JSON.stringify(g.state())),()=>{});
+ try{
+   assert.equal(copy.window.dutyOfficer().label,w.dutyOfficer().label);
+   assert.equal(copy.window.staffShift(),w.staffShift());
+   assert.equal(copy.state().events[0].vehicles[0].reliefCount,1);
+   await assert.rejects(copy.command(decision));assert.equal(copy.state().events.length,2);
+ }finally{copy.close()}
+ const aid=s.events.at(-1);assert(aid.neighborAid);assert.equal(aid.vehicles[0].id,row.car.id);
+ aid.vehicles[0].phase='ONSITE';w.triggerEventFinishAndReturn(aid);w.triggerEventFinishAndReturn(aid);
+ assert.equal(g.state().swdPhoneCalls.filter(x=>x.topic==='aidEnd').length,1);
+ const refused=w.newNeighborCall();
+ await cmd({op:'phoneAccept',key:refused.key});
+ await cmd({op:'phoneAid',key:refused.key,accept:false});assert.equal(refused.decision,'declined');assert.equal(s.events.length,2);
+ w.Math.random=()=>.10;s.regional.nextAt=0;w.tickRegional();assert(s.regional.notice);
+ const end=g.state().swdPhoneCalls.find(x=>x.topic==='aidEnd');
+ await assert.rejects(cmd({op:'phoneDial',label:'SKKW Lublin',id:1}));
+ await cmd({op:'phoneAccept',key:end.key});await cmd({op:'phoneEnd',key:end.key});
+ const dial=await cmd({op:'phoneDial',label:'SKKW Lublin',id:1});
+ await cmd({op:'phoneMessage',key:dial,text:'Proszę o wsparcie GCBA'});assert(e.outsideGroups.gcba.left);
+ await cmd({op:'phoneEnd',key:dial});await cmd({op:'phoneDial',key:dial});assert.equal(g.state().swdPhoneCalls[0].status,'active');
+ set(23*3600);e.desc=w.landingDescription();assert(w.nightLanding(e));e.vehicles=[];w.updateServices(e);
+ const lpr=e.serviceLog.find(x=>x.key==='lpr');lpr.due=0;w.updateServices(e);assert(!lpr.arrival);
+ e.vehicles=[{...car,phase:'ONSITE',detachedReturn:false}];w.updateServices(e);assert(lpr.arrival);assert(e.landingReady);
+ w.eval("currentWeather={condition:'burze'}");
+ assert(!w.incidentMatchesWeather({desc:'Pali się ściółka w lesie',subtype:'P - Inne'},'Lato'));
+ assert(w.incidentMatchesWeather({desc:'Pożar domu od pioruna',subtype:'P - Obiekty mieszkalne'},'Lato'));
+ console.log('OK 8.11: obsady, oficer, 8/9 SiS, 9 h, bus i powrót, SKKW, granica 10%, telefony, LPR, burza');
+ }finally{g.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

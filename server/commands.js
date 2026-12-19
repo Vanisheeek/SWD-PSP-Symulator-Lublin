@@ -35,6 +35,8 @@ async function engineCommand(q) {
  checkCommand(staffLimit(u)&&v&&!withdrawn(v)&&!gearKind(v)&&v.status==='green'&&!staffBusy(u.name).has(v.id),"Zastęp niedostępny do edycji.");
  const max=v.staffCapacity||staffCrew(v);checkCommand(Number.isInteger(q.crew)&&q.crew>=1&&q.crew<=max,"Nieprawidłowa obsada.");v.staffCapacity=max;v.obsada=q.crew;return;
  }
+    case 'phoneDial':return callStation(q);
+    case 'phoneAid':return await decideAid(q);
     case "phoneService": case "phoneAccept": case "phoneEnd": case "phoneMessage": return swdPhoneCommand(q);
     case "ewid":return recordEwid(ev,q);
     case "recall":{
@@ -928,4 +930,44 @@ function paInfo(u,no,n){
   return a.map(v=>v.id+(withdrawn(v)?' wycofany':!ready.includes(v)?' poza dyspozycją':staffCrew(v)>free?' brak obsady':' gotowy, '+staffCrew(v)+' os.')).join('. ')||'Brak takiego pojazdu.';
  }
  return 'Stan zmiany '+staffLimit(u)+' os., wolnych '+free+' os. W koszarach – '+list(ready)+'.';
+}
+
+async function decideAid(q){
+ const c=swdPhoneCalls.find(x=>x.key===q.key&&x.aid&&!x.decision&&x.status==='active');
+ checkCommand(c&&typeof q.accept==='boolean','Prośba jest już obsłużona lub nie odebrano telefonu.');
+ if(!q.accept){
+   c.decision='declined';c.status='ended';c.logs.push('SKKM: Brak wolnych sił.','SKKW: Przyjąłem odmowę.');
+   return;
+ }
+ const a=c.aid,spec=localGroups[a.kind];
+ checkCommand(Array.isArray(q.ids)&&q.ids.length>0,'Wybierz zastęp lub skład grupy.');
+ const chosen=aidVehicles(a).filter(x=>q.ids.includes(x.car.id));
+ checkCommand(chosen.length===q.ids.length,'Sprawdź dostępność pojazdów.');
+ const e={time:getSimulationTimeOnly(),city:a.city,region:a.county,lat:a.lat,lng:a.lng,street:'',
+  type:spec?'MZ':'P',subtype:spec?'MZ - Pomoc innym służbom':'P - Pożar budynku',desc:a.desc+' Pomoc sąsiedzka – '+a.need+'.',
+  regionalTrip:true,neighborAid:true,jrg:spec?paUnit(spec.jrg).name:chosen[0].u.name,remainingSeconds:180,firstArrived:false,radioLogs:[],services:{},vehicles:[],status:'ACTIVE'};
+ const units=[...new Set(chosen.map(x=>x.u))];
+ const routes=await Promise.all(units.map(u=>getUnitProximityAsync(u.name,e.city,e.lat,e.lng)));
+ checkCommand(!c.decision&&c.status==='active'&&chosen.every(x=>ospExtraAvailable(x.car)),'Zmieniono dyspozycję lub dostępność zastępu.');
+ e.id=Math.max(0,...events.map(x=>x.id))+1;
+ for(const {u,car} of chosen){
+   const route=routes[units.indexOf(u)],sec=Math.max(5,Math.round(route.sec||60)),path=route.coordinates||[];
+   const v={...car,unitName:u.name,phase:'PREP',prepTime:generateDeparturePrepSeconds(u.name),travelTime:sec,baseRouteSeconds:sec,returnTime:sec,returnRouteSeconds:sec,travelGeometry:path,returnGeometry:[...path].reverse(),specialistKind:spec?a.kind:null,staffCommander:staffCommander(commanderForVehicle(car.id))};
+   if(unitsOSP.includes(u)){
+     const reason=getOspTurnoutRefusal(u,v);
+     checkCommand(!reason,u.name+' – '+reason+'. Wybierz inny zastęp.');
+     v.confirmedOspCrew=true;
+   }
+   e.vehicles.push(v);
+ }
+ staffValidate(e.vehicles);
+ events.push(e);
+ for(const {u,car} of chosen){
+   car.status='orange';
+   if(unitsOSP.includes(u))recordEremiza(e,u.name,car.id);
+ }
+ playOspAlarmRepeated(e.vehicles);
+ c.id=e.id;c.decision='accepted';c.status='ended';
+ c.logs.push('SKKM: Wysyłam '+q.ids.join(', ')+'.','SKKW: Przyjąłem. Karta '+e.id+'.');
+ logToMainRadio('SKKW ➔ SKKM','Pomoc sąsiedzka – '+e.city+', karta '+e.id+', '+q.ids.join(', ')+'.');
 }
