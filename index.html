@@ -27,8 +27,9 @@
 <button class="tab-btn" id="btn-tab-map" onclick="switchMainView('map')">🗺️ Mapa Operacyjna</button>
 <button class="tab-btn" onclick="openReportsModal()">📊 Zestawienia i Raporty</button>
 <button class="tab-btn" onclick="openEremizaHistory()">e-Remiza</button>
+<button class="tab-btn" onclick="inspectionPanel()">Inspekcje OSP</button>
 <button class="tab-btn" onclick="openSwdPhone()">Połączenia telefoniczne <span id="swd-phone-icon"></span></button>
-<style>@keyframes swdPhoneBlink{50%{opacity:0}}</style>
+<style>.workspace > .tabs-bar,.details-bar{flex-wrap:wrap}.details-bar .btn-win{font-size:11px;padding:1px 5px}@keyframes swdPhoneBlink{50%{opacity:0}}</style>
 <button class="tab-btn" onclick="serviceBoard()">Służby współdziałające</button>
         </div>
 
@@ -71,6 +72,8 @@
                     <div class="details-bar">
                         <button style="font-size: 10px;">S</button>
                         <button style="font-size: 10px; font-weight: bold;">L</button>
+                        <button class="btn-win" onclick="openOperations()">Dowodzenie</button>
+                        <button class="btn-win" onclick="callFromCard()">Oddzwoń</button>
                         <span id="details-title">Szczegóły zdarzenia</span>
                     </div>
                     <div style="padding: 4px; flex: 1; overflow-y: auto;">
@@ -345,7 +348,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="profiles.js?v=8.12.1-sis5"></script>
     <script src="jrg-abakus-index.js?v=8.10.6"></script>
-    <script src="script.js?v=20261219-akcje"></script>
+    <script src="script.js?v=20261219-dowodzenie"></script>
 <script src="multiplayer.js?v=8.12.1-meldunki"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>

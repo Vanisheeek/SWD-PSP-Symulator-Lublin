@@ -2803,7 +2803,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:${ev.plannedOuting?'#20844a':'#e74c3c'}; color:#ffffff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (Dojazd${v.travelGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:${ev.plannedOuting?'#20844a':'#e74c3c'}; color:#ffffff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':'Dojazd'}${v.travelGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -2874,6 +2874,7 @@ function updateMapMarkers() {
         }
     });
 
+    for(const e of events)if(e.status==='ACTIVE'&&e.point)put('point:'+e.id,L.marker(e.point,{icon:L.divIcon({className:'',html:'<b style="background:navy;color:white;padding:5px;white-space:nowrap">PKSiŚ '+e.id+'</b>'})}));
     renderPlannedMapMarkers(put);
     // Formatka CPR jest widoczna na mapie od chwili jej nadejścia,
     // jeszcze przed zaakceptowaniem i utworzeniem karty zdarzenia.
@@ -4604,6 +4605,8 @@ function renderSelectedEventDetails() {
     sisBody.innerHTML = ev.vehicles.map(v => {
         let statusText = "";
         if (v.phase === 'PREP') statusText = `<span style="color: #d35400; font-weight: bold;">${v.pzrEventId != null ? 'Wyjazd z PZNR' : 'Alarmowanie / Wyjazd'} za ${v.prepTime}s</span>`;
+        else if(v.staged)statusText='W punkcie koncentracji';
+        else if(v.toPoint&&v.phase==='TRAVEL')statusText='Do PKSiŚ ('+driveETA(v)+')';
         else if (v.phase === 'TRAVEL') statusText = `<span style="color: #b36b00; font-weight: bold;">W drodze drogą (${driveETA(v)})</span>`;
         else if (v.phase === 'ONSITE') {
             statusText = ev.type === 'PZR'
@@ -5277,7 +5280,7 @@ function ensureMovingRoad(ev,v,returning){
     const base=unitExactLocations[v.unitName];
     const point=x=>Array.isArray(x)?x:[x?.lat,x?.lng];
     const target=point(v.recalledReturnTarget||base);
-    const incident=[ev.lat,ev.lng];
+    const incident=v.toPoint&&ev.point?ev.point:[ev.lat,ev.lng];
     const from=v[field]?.[0]|| (returning?point(v.returnOrigin||incident):point(v.travelOrigin||v.recalledReturnTarget||base));
     const to=returning?target:incident;
     if(![...from,...to].every(n=>n!=null&&Number.isFinite(Number(n))))return false;
@@ -5302,7 +5305,7 @@ function runSimulationTick() {
     processWeatherGame();
     tickRegional();
     tickEwid();
-    processPlannedOutings();sportsTick();reignitionTick();
+    processPlannedOutings();sportsTick();reignitionTick();inspectionTick();
     let needsRender = false;
 
     events.forEach(ev => {
@@ -5316,6 +5319,7 @@ function runSimulationTick() {
             processEventRadioFollowups(ev);
             processIncidentDevelopment(ev);
             monitoringCallback(ev);
+            commandTick(ev);
             kdrRelease(ev);
             crewReliefTick(ev);
             if (ev.recognitionPending && Date.now() >= Number(ev.recognitionDueAt || 0)) {
@@ -5392,6 +5396,10 @@ function runSimulationTick() {
                     }
                 }
                 else if (v.phase === 'TRAVEL') {
+                    if(v.staged)return;
+                    if(v.toPoint&&v.travelTime<=0){
+                       v.staged=true;incidentUpdate(ev,v,'Jesteśmy w punkcie koncentracji, czekamy na dyspozycję.',currentCountyCallsign,true);return;
+                    }
                     if(!ensureMovingRoad(ev,v,false))return;
                     firstEnRouteQuestion(ev,v);
                     // Awarie wyłączone na życzenie gracza.
@@ -5436,11 +5444,12 @@ function runSimulationTick() {
             }
 
             // Nie skracaj czasu działań, dopóki choć jeden zadysponowany zastęp jest w drodze.
+            if(ev.closure?.stage==='wait'&&(ev.serviceArrivals?.[ev.closure.key]||serviceDone(ev,ev.closure.key)))ev.remainingSeconds=0;
             const allUnitsOnScene = allDispatchedUnitsArrived(ev);
             if (ev.type !== 'PZR' && allUnitsOnScene && !ev.recognitionPending && ev.remainingSeconds > 0) {
                 ev.remainingSeconds--; needsRender = true;
             } else if (ev.type !== 'PZR' && allUnitsOnScene && !ev.recognitionPending && ev.remainingSeconds === 0) {
-                if(!startOverhaul(ev))triggerEventFinishAndReturn(ev); needsRender = true;
+                if(!startOverhaul(ev)&&!closureStep(ev))triggerEventFinishAndReturn(ev); needsRender = true;
             }
         }
         else if (ev.status === 'FINISHED') {
@@ -5523,7 +5532,7 @@ function renderEvents() {
         } else if (typeof allDispatchedUnitsArrived === 'function' && !allDispatchedUnitsArrived(ev)) {
             timeDisplay = `Oczekiwanie na dojazd wszystkich jednostek...`;
         } else {
-            timeDisplay = `${ev.overhaul?'Dogaszanie':'Działania'}: ${typeof formatMMSS === 'function' ? formatMMSS(ev.remainingSeconds) : ev.remainingSeconds + 's'}`;
+            timeDisplay = `${ev.closure?.stage==='guard'?'Dozór':ev.closure?'Przekazanie miejsca':ev.overhaul?'Dogaszanie':'Działania'}: ${typeof formatMMSS === 'function' ? formatMMSS(ev.remainingSeconds) : ev.remainingSeconds + 's'}`;
         }
 
         const fullPlace = formatEventListPlace(ev);
@@ -5926,7 +5935,7 @@ function triggerEventFinishAndReturn(ev) {
     }
     if(ev.type==='P'&&!ev.plannedOuting&&!ev.regionalTrip&&!ev.falseAlarmDetected&&!ev.monitoringAlarm&&ev.reconReport&&ev.street&&Number.isFinite(ev.lat)&&Number.isFinite(ev.lng)&&Math.random()<.03)
       ev.reigniteAt=simClockSeconds+1200+Math.floor(Math.random()*3600);
-    for(const c of swdPhoneCalls)if(c.source==='incoming'&&c.id===ev.id&&c.status==='ringing')c.status='ended';
+    for(const c of swdPhoneCalls)if(['incoming','witness'].includes(c.source)&&c.id===ev.id&&c.status==='ringing')c.status='ended';
     ev.status = 'FINISHED';
     ewidFinish(ev);
     updateServices(ev);
@@ -6032,6 +6041,7 @@ function incidentUpdate(ev,v,text,recipient=currentCountyCallsign,direct=false) 
     rememberRadioSender(`event:${ev.id}`,v.id); showIncomingEventRadio(ev.id); audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {});
 }
 function processIncidentDevelopment(ev) {
+    if(ev.closure)return;
     if(ev.plannedOuting||ev.type==='PZR'||ev.regionalTrip||ev.falseAlarmDetected)return;
     operationalCalls(ev);extraOspTick(ev);
     gearKdrTick(ev);
@@ -7291,18 +7301,20 @@ function firstObservation(e){
 
 function serviceDone(ev,k){return ev.serviceLog?.some(r=>r.key===k&&r.end)}
 function kdrRelease(e){
+    if(e.closure||e.overhaul||e.reinforcement||waterGap(e))return;
+    if(e.reconReport&&!e.falseAlarmDetected&&!e.regionalTrip&&!e.plannedOuting&&e.type!=='PZR')releaseEnRoute(e);
     if(e.releaseChecked||!e.reconReport||e.falseAlarmDetected||e.regionalTrip||e.plannedOuting||
        e.type==='PZR'||e.remainingSeconds<12||!allDispatchedUnitsArrived(e))return;
     const leader=e.vehicles.find(v=>v.id===e.kdrVehicleId&&v.phase==='ONSITE');
     if(!leader)return;
     e.releaseChecked=true;
-    if(Math.random()>=.03||e.developmentReport||e.people?.critical||suggestedGroup(e))return;
+    if(Math.random()>=.25||e.developmentReport||e.people?.critical||suggestedGroup(e))return;
     const active=e.vehicles.filter(v=>v.phase==='ONSITE');
-    const spare=active.slice().reverse().find(v=>v!==leader&&!v.specialistKind&&!getActivePzrForVehicle(v.id)&&
+    const spare=active.slice().reverse().find(v=>v!==leader&&!v.gear&&!v.specialistKind&&!getActivePzrForVehicle(v.id)&&
        /^G(?:L|C)?BA/i.test(v.name)&&active.some(x=>x!==v&&x.name.slice(0,3)===v.name.slice(0,3))&&
        evaluateTacticalForces({...e,vehicles:active.filter(x=>x!==v)}).sufficient);
     if(!spare)return;
-    spare.phase='RETURN';spare.detachedReturn=true;spare.returnDestinationLabel='jednostki';
+    spare.sector=null;spare.phase='RETURN';spare.detachedReturn=true;spare.returnDestinationLabel='jednostki';
     spare.returnTime=spare.returnRouteSeconds=Math.max(5,spare.returnRouteSeconds||spare.baseRouteSeconds||60);
     stampEremiza(e,spare,'finish');
     const base=[...unitsPSP,...unitsOSP].find(u=>u.name===spare.unitName)?.vehicles.find(x=>x.id===spare.id);
@@ -7319,6 +7331,7 @@ function ewidNumber(e){return '300[L]'+String(e.id).padStart(4,'0')+'/'+(e.ewidY
 function ewidValues(e){
     const type=ewidType(e);
     const data={partial:true,owner:'',cause:ewidCauses[0],loss:'',saved:'',actions:'',...e.ewid?.data};
+    if(e.handover&&!data.actions.includes(e.handover))data.actions=[data.actions,e.handover].filter(Boolean).join(' ');
     data.rescue=type==='P'||(type==='MZ'&&(data.rescue??true));
     return data;
 }
@@ -7620,21 +7633,22 @@ function swdPhoneCommand(q){
   if(c.status!=='active')throw Error('Połączenie nie jest aktywne.');
   const text=String(q.text||'').trim();if(!text||text.length>2000)throw Error('Nieprawidłowa wiadomość.');
   const e=events.find(x=>x.id===c.id),v=e?.vehicles.find(x=>x.id===c.vehicle);
-  const reply=c.source==='incoming'&&e?incomingReply(c,text,e):c.source==='service'&&e?servicePhoneReply(text,e,c.service):c.source==='monitoring'&&e?monitoringPhoneReply(text,e):e&&v?swdPhoneAnswer(c,text,e,v):'Nie mam już dostępu do danych tego zdarzenia.';
+  const reply=c.source==='inspection'?inspectionReply(c):c.source==='witness'&&e?witnessReply(e,text):c.source==='incoming'&&e?incomingReply(c,text,e):c.source==='service'&&e?servicePhoneReply(text,e,c.service):c.source==='monitoring'&&e?monitoringPhoneReply(text,e):e&&v?swdPhoneAnswer(c,text,e,v):'Nie mam już dostępu do danych tego zdarzenia.';
   c.logs.push('SKKM: '+text,c.label+': '+reply);
  }
 }
 function swdPhoneAction(op,c,text){
  return swdRequest({op,key:c.key,text}).catch(e=>alert(e.message));
 }
-function openSwdPhone(){
+function openSwdPhone(preferredKey){
  if(swdPhonePanel?.isConnected)swdPhonePanel.remove();const d=extraDialog('Połączenia telefoniczne – SKKM Lublin',620);swdPhonePanel=d;
- const list=document.createElement('div'),chat=document.createElement('pre'),input=document.createElement('input');chat.style.cssText='white-space:pre-wrap;background:#111;color:#ddd;padding:10px;height:220px;overflow:auto';input.style.width='75%';input.placeholder='Wpisz pytanie do zastępu';let key=swdPhoneCalls.find(c=>!c.radioOnly)?.key;
+ const list=document.createElement('div'),chat=document.createElement('pre'),input=document.createElement('input');chat.style.cssText='white-space:pre-wrap;background:#111;color:#ddd;padding:10px;height:220px;overflow:auto';input.style.width='75%';input.placeholder='Wpisz pytanie do zastępu';let key=preferredKey||swdPhoneCalls.find(c=>!c.radioOnly)?.key;
  const selected=()=>swdPhoneCalls.find(c=>c.key===key);
  const serviceSelect=document.createElement('select'),eventSelect=document.createElement('select');for(const [k,v] of Object.entries(serviceTypes))serviceSelect.add(new Option(v[0],k));for(const e of events.filter(e=>e.status==='ACTIVE'))eventSelect.add(new Option('ID '+e.id+' – '+getSafePlace(e),e.id));d.append(serviceSelect,eventSelect);extraButton(d,'Zadzwoń do służby',async()=>{if(!eventSelect.value)return alert('Brak aktywnych kart.');try{await swdRequest({op:'phoneService',id:Number(eventSelect.value),service:serviceSelect.value});key=swdPhoneCalls.find(c=>c.id===Number(eventSelect.value)&&c.service===serviceSelect.value&&c.status==='active')?.key||key;d.refresh();}catch(e){alert(e.message);}});
+ extraButton(d,'Oddzwoń do zgłaszającego',()=>callFromCard(Number(eventSelect.value)));
  d.append(list,chat,input);const send=extraButton(d,'Wyślij',()=>{const c=selected(),q=input.value.trim();if(!c||c.status!=='active'||!q)return;input.value='';swdPhoneAction('phoneMessage',c,q);});input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click();}};
  extraButton(d,'Minimalizuj',()=>d.remove());
- d.refresh=()=>{list.replaceChildren();if(!selected())key=swdPhoneCalls.find(c=>!c.radioOnly)?.key;const c=selected();for(const x of swdPhoneCalls){if(x.radioOnly)continue;const b=extraButton(list,x.label+' | '+({waiting:'Oczekiwanie',ringing:'Dzwoni',active:'Rozmowa',ended:'Zakończono'}[x.status]),()=>{key=x.key;d.refresh();});if(x===c)b.style.fontWeight='bold';}if(c?.status==='ringing')extraButton(list,'Odbierz',()=>swdPhoneAction('phoneAccept',c));if(c&&['ringing','active'].includes(c.status))extraButton(list,'Rozłącz / odrzuć',()=>swdPhoneAction('phoneEnd',c));chat.textContent=c?.logs.join('\n')||'Brak rozmowy.';chat.scrollTop=chat.scrollHeight;input.disabled=send.disabled=c?.status!=='active';};d.refresh();
+ d.refresh=()=>{list.replaceChildren();if(!selected())key=swdPhoneCalls.find(c=>!c.radioOnly)?.key;const c=selected();for(const x of swdPhoneCalls){if(x.radioOnly)continue;const b=extraButton(list,x.label+' | '+({waiting:'Oczekiwanie',ringing:'Dzwoni',active:'Rozmowa',ended:'Zakończono'}[x.status]),()=>{key=x.key;d.refresh();});if(x===c)b.style.fontWeight='bold';}if(c?.source==='inspection')extraButton(list,'Digitex • Inspekcje',inspectionPanel);if(c?.status==='ringing')extraButton(list,'Odbierz',()=>swdPhoneAction('phoneAccept',c));if(c&&['ringing','active'].includes(c.status))extraButton(list,'Rozłącz / odrzuć',()=>swdPhoneAction('phoneEnd',c));chat.textContent=c?.logs.join('\n')||'Brak rozmowy.';chat.scrollTop=chat.scrollHeight;input.disabled=send.disabled=c?.status!=='active';};d.refresh();
 }
 
 
@@ -7698,6 +7712,7 @@ function recallVehicle(ev,v,channel=null,order=null){
    if(base&&!withdrawn(base))base.status='orange';stampEremiza(ev,v,'finish');
  }
  ev.revision=(ev.revision||0)+1;
+ if(order===false)return true;
  const command=order||(v.phase==='RETURN'?'Odwołuję dyspozycję, zawracajcie do jednostki lub na PZR.':'Odwołuję alarm, pozostańcie w jednostce.');
  const reply=v.phase==='RETURN'?'Przyjąłem, zawracamy.':'Przyjąłem, pozostajemy w jednostce.';
  if(channel){
@@ -7800,13 +7815,17 @@ function firstEnRouteQuestion(ev,v){
  incidentUpdate(ev,v,question,currentCountyCallsign,true);
 }
 function startOverhaul(ev){
- if(ev.overhaul||ev.type!=='P'||ev.falseAlarmDetected||ev.monitoringAlarm||ev.plannedOuting||!/budyn|mieszkan|hala|magazyn|las|stod|poddasz|kamienic|dach|gospodarcz/i.test(ev.desc+' '+ev.subtype))return false;
- const v=ev.vehicles.find(v=>v.phase==='ONSITE'&&v.id===ev.kdrVehicleId)||ev.vehicles.find(v=>v.phase==='ONSITE');if(!v)return false;
+ if(ev.overhaul||ev.type!=='P'||ev.falseAlarmDetected||ev.monitoringAlarm||ev.plannedOuting||!/budyn|mieszkan|hal[aię]|magazyn|las|stod|poddasz|kamienic|dach|gospodarcz/i.test(ev.desc+' '+ev.subtype))return false;
+ let v=ev.vehicles.find(v=>v.phase==='ONSITE'&&v.id===ev.kdrVehicleId)||ev.vehicles.find(v=>v.phase==='ONSITE');if(!v)return false;
  if(ev.reinforcement){
     if(/Nadal|czekamy/.test(reinforcementStatus(ev)))incidentUpdate(ev,v,'Sytuacja opanowana, wycofuję prośbę o dodatkowe wsparcie.',currentCountyCallsign,true);
     delete ev.reinforcement;ev.developmentReport='Pożar zlokalizowany, trwa dogaszanie.';
  }
- ev.overhaul=true;ev.remainingSeconds=45+Math.floor(Math.random()*76);incidentUpdate(ev,v,'Pożar zlokalizowany. Przechodzimy do dogaszania i kontroli pogorzeliska.',currentCountyCallsign,true);return true;
+ ev.overhaul=true;
+ const guard=atScene(ev).find(x=>/^OSP/.test(x.unitName)&&/^G(?:L|C)?BA/.test(x.name));
+ if(guard&&!ev.people?.critical&&atScene(ev).length>1&&Math.random()<.35)leaveGuard(ev,guard,'Pożar zlokalizowany. Dogaszanie przejmuje OSP.');
+ v=incidentLead(ev)||v;
+ ev.remainingSeconds=45+Math.floor(Math.random()*76);incidentUpdate(ev,v,'Pożar zlokalizowany. Przechodzimy do dogaszania i kontroli pogorzeliska.',currentCountyCallsign,true);return true;
 }
 function monitoringCallback(ev){
  if(!ev.monitoringAlarm||!ev.falseAlarmCandidate||ev.monitoringCallbackChecked||ev.status!=='ACTIVE')return;
@@ -7963,15 +7982,15 @@ function radioFacts(q,e,v){
  return '';
 }
 function crewReliefTick(e){
- if(e.status!=='ACTIVE'||e.type==='PZR'||e.plannedOuting||e.falseAlarmDetected)return;
+ if(e.status!=='ACTIVE'||e.type==='PZR'||e.plannedOuting||e.falseAlarmDetected||e.closure)return;
  const on=e.vehicles.filter(v=>v.phase==='ONSITE'&&!v.detachedReturn&&!gearKind(v));
  for(const v of on)v.onsiteSinceGame??=simClockSeconds;
- const hours=on.length>=6||e.fireStage||e.waterSupply?2:8;
- const due=on.filter(v=>!v.reliefRequested&&simClockSeconds-v.onsiteSinceGame>=hours*3600);
+ for(const v of on)v.reliefAfter??=21600+Math.floor(Math.random()*601)*12;
+ const due=on.filter(v=>!v.reliefRequested&&simClockSeconds-v.onsiteSinceGame>=v.reliefAfter);
  if(!due.length)return;
  const leader=on.find(v=>v.id===e.kdrVehicleId)||on[0];
  for(const v of due)v.reliefRequested=true;
- incidentUpdate(e,leader,'Działamy już '+(hours===2?'2 godziny':'8 godzin')+'. Proszę o podmianę zastępów: '+due.map(v=>movementRadioLabel(v)).join(', ')+'. Pozostajemy do przekazania działań.',currentCountyCallsign,true);
+ incidentUpdate(e,leader,'Czas działań '+formatGameTime(simClockSeconds-due[0].onsiteSinceGame)+'. Proszę o podmianę zastępów: '+due.map(v=>movementRadioLabel(v)).join(', ')+'. Pozostajemy do przekazania działań.',currentCountyCallsign,true);
 }
 function recalledRoute(state,pos,lat,lng){
  const {event:e,vehicleEntry:v}=state;
@@ -8262,6 +8281,15 @@ function reignitionTick(){
 }
 function conversationFact(e,v,q){
  if(!e||!v)return '';
+ const trapped=trappedAnswer(e,q);if(trapped)return trapped;
+ if(e.closure&&/jak tam|sytuac|koniec|czekacie|co robicie|zakoncz/.test(q))return e.closure.stage==='guard'?'Dozorujemy pogorzelisko.':'Pozostajemy do przekazania miejsca '+transferOptions[e.closure.key][0]+'.';
+ if(e.point&&/pk(sis)?\b|punkt.*koncentrac/.test(q)){
+   const held=e.vehicles.filter(v=>v.phase==='TRAVEL'&&v.staged);
+   return held.length?'W punkcie koncentracji czekają '+held.map(x=>x.id).join(', ')+'.':'Punkt koncentracji jest obecnie pusty.';
+ }
+ if(/co (?:ci |wam )?(?:mowilem|przekazalem|odpowiedzialem)|jaka byla odpowiedz/.test(q)){
+  const a=e.answers?.filter(x=>x.answer).at(-1);if(a)return 'Na pytanie „'+a.question+'” przekazałeś: '+a.answer;
+ }
  if(/co (?:bylo|mowil|przekaz|pisal)|ostatni (?:meldunek|komunikat)|o czym (?:mowil|rozmawial)|powtorz ostatni/.test(q)){
   const prior=v.dialogue?.at(-1);
   if(prior)return 'Ostatnia odpowiedź na „'+prior.question+'” – '+prior.reply;
@@ -8272,4 +8300,410 @@ function conversationFact(e,v,q){
  if(e.extraPatient&&/poszkod|rann|ilu osob/.test(q))return peopleReport(e);
  if(v.obstruction?.sent&&/utrudn|korek|objazd|stoicie/.test(q))return v.obstruction.done?'Utrudnienia minęły.':'Nadal mamy utrudnienia – '+v.obstruction.why+'.';
  return waterReply(e,q);
+}
+
+// Plan inspekcji należy do zmiany i przechodzi razem z nią przez zapis multiplayer.
+function inspectionSchedule(day){
+ const plan={day,rows:[]};
+ if(Math.random()>=.30)return plan;
+ const first=Math.random()<.5;
+ const candidates=unitsOSP.map(u=>({unit:u.name,ksrg:/\bKSRG\b/.test(u.name),district:ospDistrict(unitExactLocations[u.name]?.town)}))
+  .filter(x=>x.district?.startsWith('gm. '));
+ for(const ksrg of [first,!first]){
+  const item=outingPick(candidates.filter(x=>x.ksrg===ksrg&&!plan.rows.some(r=>r.district===x.district)));
+  if(!item)continue;
+  const start=day*86400+(8+plan.rows.length*3)*3600+Math.floor(Math.random()*2700);
+  plan.rows.push({...item,key:'igo-'+day+'-'+plan.rows.length,start,state:'plan',duration:(45+Math.floor(Math.random()*46))*60});
+ }
+ return plan;
+}
+function operationalPhone(source,label,opening,id,extra={}){
+ const call={key:'ops-'+simClockSeconds+'-'+(++swdPhoneSequence)+'-'+Date.now(),source,id,label,opening,status:'ringing',logs:[],...extra};
+ swdPhoneCalls.unshift(call);
+ swdPhoneCalls=swdPhoneCalls.filter((x,i)=>i<100||x.status!=='ended');
+ return call;
+}
+function finishInspection(r,result){
+ r.state='end';r.result=result;r.finish=simClockSeconds;
+ for(const c of swdPhoneCalls)if(c.inspection===r.key&&c.status==='ringing')c.status='ended';
+ logToMainRadio('KM PSP ➔ SKKM','Inspekcja '+r.unit+' – '+result+(r.depart?' • czas reakcji '+formatMMSS(r.depart-r.alarm)+' • '+r.crew+' os.':''),'#ffcc00',true,true);
+}
+function inspectionBusy(r){
+ return events.some(e=>e.status==='ACTIVE'&&e.type!=='PZR'&&activeSupportVehicles(e).some(v=>v.unitName===r.unit))||
+ plannedOutings.some(p=>p.unit===r.unit&&['departed','returning'].includes(p.state));
+}
+function inspectionTick(){
+ if(currentCountyId!=='lubelski')return;
+ const day=Math.floor((simClockSeconds-28800)/86400);
+ if(regional.inspections?.day!==day)regional.inspections=inspectionSchedule(day);
+ for(const r of regional.inspections.rows){
+  if(r.state==='end'||simClockSeconds<r.start)continue;
+  const close=day*86400+50400;
+  if(r.state==='plan'&&simClockSeconds+600+r.duration>close){r.state='end';r.result='Nie przeprowadzono';continue;}
+  if(inspectionBusy(r)){finishInspection(r,'Przerwano – jednostka zadysponowana');continue;}
+  if(r.state==='plan'){
+   r.state='travel';r.due=simClockSeconds+360;
+   operationalPhone('inspection','KM PSP – inspekcja','Jedziemy na inspekcję '+r.unit+' ('+r.district+'). Dam znać, kiedy uruchomić selekt.',null,{inspection:r.key});
+  }else if(r.state==='travel'&&simClockSeconds>=r.due){
+   r.state='ready';
+   for(const c of swdPhoneCalls)if(c.inspection===r.key&&c.status==='ringing')c.status='ended';
+   operationalPhone('inspection','KM PSP – Digitex','Jesteśmy pod remizą '+r.unit+'. Uruchom selekt w zakładce Inspekcje.',null,{inspection:r.key});
+  }
+  if(r.state==='ready'&&simClockSeconds+r.duration>close)finishInspection(r,'Nie uruchomiono selektu w terminie');
+  if(r.state==='alarm'&&simClockSeconds>=r.due){
+   const u=unitsOSP.find(u=>u.name===r.unit),car=u?.vehicles.find(v=>v.id===r.car&&!withdrawn(v));
+   if(!car||!ospExtraAvailable(car)){finishInspection(r,'Przerwano – pojazd niedostępny');continue;}
+   const refusal=getOspTurnoutRefusal(u,car);
+   r.driver=!/kierow/.test(refusal||'');r.commander=!/dowód/.test(refusal||'');
+   r.crew=refusal&&r.driver&&r.commander?2:Number(car.obsada)||0;
+   r.reason=refusal||(r.crew<3?'niepełna obsada':'');
+   if(!r.reason)r.depart=simClockSeconds;
+   logToMainRadio(r.car+' ➔ '+currentCountyCallsign,r.reason?'Nie wyjedziemy, '+r.reason+'.':'Zgłaszam wyjazd do inspekcji, obsada '+r.crew+' osób.','#ffcc00',true,true);
+   r.state='check';
+  }
+  if(r.state==='check'&&simClockSeconds>=r.end)finishInspection(r,r.reason?'Negatywny – '+r.reason:'Pozytywny');
+ }
+}
+function inspectCommand(q){
+ const r=regional.inspections?.rows.find(x=>x.key===q.key);
+ if(!r||!['ready','alarm','check'].includes(r.state))throw Error('Inspekcja nie jest aktywna.');
+ if(q.action==='interrupt'){finishInspection(r,'Przerwano na polecenie SKKM');return;}
+ if(r.state!=='ready'||inspectionBusy(r)||simClockSeconds+r.duration>regional.inspections.day*86400+50400)throw Error('Alarmowanie niedostępne.');
+ const u=unitsOSP.find(u=>u.name===r.unit),car=u?.vehicles.find(v=>v.id===q.vehicle&&ospExtraAvailable(v));
+ if(!car)throw Error('Wybierz dostępny pojazd.');
+ r.car=car.id;r.state='alarm';r.alarm=simClockSeconds;r.end=r.alarm+r.duration;
+ r.due=r.alarm+12*generateDeparturePrepSeconds(u.name);
+ playOspAlarmRepeated([{...car,unitName:u.name}]);
+}
+function inspectionReply(c){
+ const r=regional.inspections?.rows.find(x=>x.key===c.inspection);
+ if(!r)return 'Inspekcja zakończona.';
+ return r.unit+', '+r.district+'. '+({travel:'Jesteśmy w drodze.',ready:'Możesz już uruchomić selekt.',alarm:'Czekamy na wyjazd.',check:'Inspekcja w toku.',end:r.result}[r.state]||'');
+}
+function trappedAnswer(e,q,caller=false){
+ if(!/zakleszcz|uwiez|ktorym (?:aucie|pojezdzie|samochodzie)|gdzie (?:siedzi|jest poszkod)|kierowca czy pasazer/.test(q))return '';
+ const n=normalizeRadioText([e.desc,e.reconReport].join(' '));
+ if(!caller&&!e.reconReport)return 'Jeszcze ustalamy, potwierdzę po rozpoznaniu.';
+ if(/uwolniono|osob[ay] uwolnion|bez zakleszcz|brak (?:osob )?zakleszcz|nikt nie jest zakleszcz/.test(n))return 'Obecnie nikt nie jest zakleszczony.';
+ if(!/zakleszcz|uwiez|przygniecion/.test(n))return 'Nie mam potwierdzenia, że ktoś jest zakleszczony.';
+ if(!e.trappedLocation){
+  const types=[['ciezar|ciagnik siodl','w kabinie ciężarówki'],['dostaw|busie|busa','w samochodzie dostawczym'],['osobow','w samochodzie osobowym']];
+  const match=types.filter(([re])=>new RegExp(re).test(n));
+  const explicit=match.find(([re])=>new RegExp('(?:zakleszcz|uwiez)\\w* (?:w |jest w )(?:kabinie |samochodzie )?(?:'+re+')|kierowca (?:'+re+')').test(n));
+  const place=/drugim (?:pojezdzie|aucie|samochodzie)/.test(n)?'w drugim pojeździe':/pierwszym (?:pojezdzie|aucie|samochodzie)/.test(n)?'w pierwszym pojeździe':(explicit||match[0])?.[1]||(/dwa|dwoch|kilku|zderzen/.test(n)?'w pierwszym pojeździe':'w zgłoszonym pojeździe');
+  e.trappedLocation='Osoba zakleszczona jest '+place+(/pasazer/.test(n)?', na miejscu pasażera':/kierow/.test(n)?', na miejscu kierowcy':'')+'.';
+ }
+ return e.trappedLocation;
+}
+function witnessProfile(e){
+ return e.witness??={mood:Math.random(),uncertain:Math.random()<.10,car:outingPick(['srebrny','ciemny','biały','czerwony']),repeat:Math.random()<.20};
+}
+function witnessOpening(e){
+ const p=witnessProfile(e),tone=p.mood<.45?'Dzień dobry, dzwonię ponownie.':p.mood<.75?'Proszę się pospieszyć!':p.mood<.90?'Boże, proszę szybko przyjechać!':'Ile jeszcze mamy czekać?!';
+ const more=e.preArrivalGrowth?'Coraz więcej dymu.':e.type==='P'?'Widzę dym od strony drogi.':isRoadCall(e)?'Kolejne samochody zatrzymują się na drodze.':'Jestem na miejscu, mogę wskazać dojazd.';
+ return tone+' '+more+' '+(p.uncertain?'To okolice '+e.city+', nie widzę numeru.':getSafePlace(e)+'.');
+}
+function witnessReply(e,text){
+ const n=normalizeRadioText(text),p=witnessProfile(e),d=normalizeRadioText(e.desc);
+ const trapped=trappedAnswer(e,n,true);if(trapped)return trapped;
+ if(/adres|gdzie|numer|dojazd|ulic|dokladn/.test(n)){
+  if(p.uncertain&&!p.asked){p.asked=true;return 'Jestem w okolicy '+e.city+'. Chwileczkę, sprawdzę numer.';}
+  p.uncertain=false;return 'Już widzę, to '+getSafePlace(e)+'. Mogę wyjść do drogi.';
+ }
+ if(/kolor|mark|auto|pojazd|samochod/.test(n)&&isRoadCall(e)){
+  const color=d.match(/\b(bial|czarn|srebrn|czerwon|niebiesk|szar)\w*/)?.[1];
+  return 'Widzę '+(color?color.replace('bial','biał').replace(/[ae]$/,'y'):p.car)+' samochód'+(/ciezar/.test(d)?' ciężarowy':/dostaw/.test(d)?' dostawczy':/osobow/.test(d)?' osobowy':'')+'.';
+ }
+ if(/ludz|osob|rann|poszkod|srodku|ktos/.test(n))return e.people?peopleReport(e)||'Nie widzę osób poszkodowanych.':/uwiez|zakleszcz|rann|poszkod/.test(d)?'Ktoś może potrzebować pomocy, nie wiem dokładnie ile osób.':'Nie wiem, czy wszyscy wyszli.';
+ if(/nadal|dalej|zagrozen|pali|dym/.test(n))return e.overhaul||e.falseAlarmDetected?'Nie widzę już bezpośredniego zagrożenia.':e.type==='P'?'Nadal widzę dym.':'Sytuacja nadal wygląda tak jak w zgłoszeniu.';
+ if(/dziek|koniec/.test(n))return 'Dziękuję, do widzenia.';
+ return 'Jestem na miejscu. O co jeszcze chce pan zapytać?';
+}
+function witnessTick(e){
+ if(e.firstArrived||e.monitoringAlarm||!e.vehicles.some(x=>x.phase==='TRAVEL'))return;
+ const p=witnessProfile(e);
+ p.due??=simClockSeconds+240;
+ if(!p.repeat||p.called||simClockSeconds<p.due||swdPhoneCalls.some(x=>x.id===e.id&&['ringing','active'].includes(x.status)))return;
+ p.called=true;
+ operationalPhone('witness','Świadek – '+e.city,witnessOpening(e),e.id);
+}
+function callWitness(e){
+ if(e.monitoringAlarm)throw Error('To alarm z monitoringu.');
+ if(swdPhoneCalls.some(x=>x.source==='witness'&&x.id===e.id&&['active','ringing'].includes(x.status)))throw Error('Połączenie ze świadkiem już trwa.');
+ const c=operationalPhone('witness','Zgłaszający – '+e.city,'',e.id);
+ c.status=Math.random()<.15?'ended':'active';
+ c.logs.push(c.status==='ended'?'Brak odpowiedzi.':c.label+': '+witnessOpening(e));
+ return c.key;
+}
+function atScene(e){return activeSupportVehicles(e).filter(x=>x.phase==='ONSITE');}
+function incidentLead(e){return atScene(e).find(x=>x.id===e.kdrVehicleId)||atScene(e)[0];}
+function actionReport(e,text,who=incidentLead(e)){
+ if(who)incidentUpdate(e,who,text,currentCountyCallsign,true);
+}
+function commandTick(e){
+ if(e.status!=='ACTIVE')return;
+ if(e.type==='PZR'||e.regionalTrip||e.plannedOuting||e.falseAlarmDetected)return;
+ witnessTick(e);
+ const leader=incidentLead(e);
+ if(!leader||!e.reconReport||e.closure||e.overhaul)return;
+ const active=activeSupportVehicles(e);
+ if(!e.officerAsked&&!active.some(v=>v.id.startsWith('300['))&&(active.length>=6||e.people?.injured>=4||e.fireStage>=2||new Set(active.map(x=>x.specialistKind).filter(Boolean)).size>=2)){
+  const officer=officerUnit();
+  if(officer){
+   e.officerAsked=true;
+   actionReport(e,'Podepnij mnie do karty '+e.id+', '+getSafePlace(e)+'. Mogę wyjechać na miejsce.',officer.car);
+  }
+ }
+ if(e.questionEnabled==null)e.questionEnabled=Math.random()<.35;
+ if(!e.questionEnabled)return;
+ e.answers||=[];
+ if(e.kdrQuestion&&simClockSeconds-e.kdrQuestion.time>=1200){e.answers.push(e.kdrQuestion);delete e.kdrQuestion;}
+ if(e.answers.length>=3||e.kdrQuestion||e.enRouteQuestion&&Date.now()-e.enRouteQuestion.askedAt<180000)return;
+ e.questionAt??=simClockSeconds+180;
+ if(simClockSeconds<e.questionAt)return;
+ const coming=active.filter(v=>v.phase!=='ONSITE'&&!v.toPoint);
+ const options=[
+ ['lift',coming.some(v=>/^S[HD]/i.test(v.name)),'Jaki czas dojazdu podnośnika lub drabiny?'],
+ ['osp',coming.some(v=>/^OSP/.test(v.unitName)),'Która OSP do nas jedzie?'],
+ ['energy',e.services?.energy&&!serviceDone(e,'energy'),'Masz już informację o odłączeniu prądu?'],
+ ['count',coming.length,'Ile zastępów jeszcze do mnie jedzie?'],
+ ['water',waterGap(e),'Jak wygląda organizacja dowożenia wody?'],
+ ['cpr',e.additionalCPR?.length,'Co wynika z kolejnych zgłoszeń CPR?'],
+ ...['prm','lpr','police','gas'].map(k=>[k,e.services?.[k]&&!serviceDone(e,k)&&!e.serviceArrivals?.[k],'Czy wiadomo, kiedy dotrze '+serviceTypes[k][0]+'?'])
+ ].filter(([key,ok])=>ok&&!e.answers.some(x=>x.key===key));
+ if(!options.length)return;
+ const [key,,question]=outingPick(options);
+ e.kdrQuestion={key,question,time:simClockSeconds,vehicle:leader.id};
+ actionReport(e,question);
+}
+function answerKdr(e,text){
+ if(!e||e.status!=='ACTIVE'||e.closure||e.overhaul||!e.kdrQuestion||text.includes('?'))return;
+ const q=e.kdrQuestion,n=normalizeRadioText(text),lead=incidentLead(e);
+ if(!lead||/^(?:odwol|zawroc|wracaj|dla |zmiana dyspozycji|powtorz|podaj|ile |ktory|jak |czy |gdzie |co |zadysponuj|test |zglaszam)/.test(n))return;
+ if(!/\d|minut|godzin|zaraz|chwil|za moment|potwierdz|nie wiem|brak|nie mam|w drodze|jedzie|jada|dojezdza|odlacz|wylacz|nadal|jeszcze|^tak$|^nie$|prad|osp |dwa|trzy|jeden|zastep|zgloszen|swiad|ustalam|nikogo|nik[t]|wyslal|cystern/.test(n)&&!unitsOSP.some(u=>n.includes(normalizeRadioText(ospRadioName(u).slice(4)))))return;
+ q.answer=text;(e.answers||=[]).push(q);delete e.kdrQuestion;e.questionAt=simClockSeconds+480;
+ const reply=/brak|nie wiem|nie mam|ustalam/.test(n)?'Przyjąłem, czekam na potwierdzenie.':'Przyjąłem informację, dziękuję.';
+ return {lead,reply};
+}
+function officerUnit(){
+ const u=unitsPSP.find(u=>u.vehicles.some(x=>x.id==='300[L]95'));
+ const car=u?.vehicles.find(x=>x.id==='300[L]95'&&ospExtraAvailable(x)&&!plannedOutings.some(p=>p.vehicleId===x.id&&p.state==='scheduled'));
+ return car?{u,car}:null;
+}
+function releaseCrew(e,v){
+ if(!unitExactLocations[v.unitName]||v.detachedReturn)return;
+ const was=v.phase;
+ if(!recallVehicle(e,v,null,false))return;
+ if(was==='ONSITE'&&v.returnGeometry?.length===1)v.returnOrigin=[e.lat,e.lng];
+ v.sector=null;
+}
+function leaveGuard(e,keep,why){
+ const on=atScene(e);
+ if(!keep||!on.includes(keep)||on.some(v=>v.specialistKind))return;
+ actionReport(e,why+' Pozostaje '+keep.id+' ('+keep.unitName+'). Pozostali wracają do jednostek.');
+ for(const v of on)if(v!==keep)releaseCrew(e,v);
+ updateIncidentCommand(e,keep);
+}
+function releaseEnRoute(e){
+ if(e.enRouteReleaseChecked||e.overhaul||e.closure||e.people?.critical||e.reinforcement||waterGap(e)||e.developmentReport||suggestedGroup(e))return;
+ const on=atScene(e);
+ const spare=activeSupportVehicles(e).find(v=>v.phase==='TRAVEL'&&!v.toPoint&&!v.staged&&!v.specialistKind&&!v.gear&&/^G(?:L|C)?BA/.test(v.name)&&on.some(x=>x.name.slice(0,3)===v.name.slice(0,3)));
+ if(!spare||!evaluateTacticalForces({...e,vehicles:on}).sufficient)return;
+ e.enRouteReleaseChecked=true;
+ if(Math.random()>=.15)return;
+ actionReport(e,'Siły na miejscu wystarczą. Zawracam '+spare.id+' do jednostki.');
+ releaseCrew(e,spare);
+}
+const transferOptions={
+ police:['Policji',5,30],road:['zarządcy drogi',15,60],owner:['właścicielowi',10,45],
+ energy:['pogotowiu energetycznemu',10,50],tow:['pomocy drogowej',15,60],building:['nadzorowi budowlanemu',30,120]
+};
+function closureStep(e){
+ if(e.falseAlarmDetected||e.regionalTrip||e.plannedOuting||!e.reconReport)return false;
+ const on=atScene(e),osp=on.find(v=>/^OSP/.test(v.unitName)&&/^G(?:L|C)?BA/.test(v.name));
+ if(!on.length)return false;
+ if(e.closure?.stage==='guard'){
+  if(e.closure.flare){
+   e.closure=null;e.overhaul=false;e.contained=false;e.fireStage=1;e.waterChecked=false;delete e.waterSupply;
+   e.remainingSeconds=150;e.developmentReport='Ponowny rozwój pożaru podczas dozoru.';
+   e.reinforcement={before:on.map(v=>v.id),kinds:['zastęp gaśniczy']};
+   actionReport(e,e.developmentReport+' Proszę o dodatkowy zastęp gaśniczy.');return true;
+  }
+  actionReport(e,'Dozór zakończony, nie stwierdziliśmy ponownego zarzewia ognia.');
+  delete e.closure;
+ }
+ if(!e.closure&&!e.guardChecked&&e.overhaul&&osp&&!e.people?.critical&&!on.some(x=>x.specialistKind)){
+  e.guardChecked=true;
+  if(Math.random()<.2){
+   e.closure={stage:'guard',flare:Math.random()<.03};
+   e.remainingSeconds=(30+Math.floor(Math.random()*91))*5;
+   leaveGuard(e,osp,'Dogaszanie zakończone. Rozpoczynamy dozór pogorzeliska.');return true;
+  }
+ }
+ if(e.closure?.stage==='wait'){
+  const k=e.closure.key;
+  if(k!=='owner'&&!e.serviceArrivals?.[k]&&!serviceDone(e,k)&&e.services?.[k]){
+   const log=e.serviceLog?.find(row=>row.key===k&&!row.end);
+   if(log&&log.due>Date.now()){e.remainingSeconds=1;return true;}
+  }
+  const recipient=transferOptions[k][0];
+  e.handover='Miejsce zdarzenia przekazano '+recipient+' o '+getSimulationTimeOnly()+'.';
+  if(e.ewid?.data){
+   const before=e.ewid.data.actions||'';
+   e.ewid.data.actions=[before,e.handover].filter(Boolean).join(' ');
+   (e.ewid.history||=[]).push({time:Date.now(),user:'SWD',field:ewidLabels.actions,before,after:e.ewid.data.actions});
+   e.ewid.version=(e.ewid.version||0)+1;
+  }
+  actionReport(e,e.handover);return false;
+ }
+ const keys=Object.keys(transferOptions).filter(k=>k!=='owner'&&e.services?.[k]&&!serviceDone(e,k));
+ if(/budyn|mieszkan|domu|dach|gospodar|magazyn|hali|posesj/.test(normalizeRadioText(e.desc)))keys.push('owner');
+ const key=keys[0];if(!key)return false;
+ const [name,min,max]=transferOptions[key];
+ e.closure={stage:'wait',key};
+ const service=e.serviceLog?.find(x=>x.key===key&&!x.end&&!x.arrival);
+ e.remainingSeconds=e.serviceArrivals?.[key]?1:(min+Math.floor(Math.random()*(max-min+1)))*5;
+ if(service)e.remainingSeconds=Math.min(e.remainingSeconds,Math.max(1,Math.ceil((service.due-Date.now())*simSpeed/1000)));
+ const why='Działania ratownicze zakończone, pozostajemy do przekazania miejsca '+name+'.';
+ if(on.length>1&&!on.some(v=>v.specialistKind))leaveGuard(e,osp||incidentLead(e),why);
+ else actionReport(e,why);
+ return true;
+}
+const commandSectors=['I – działania gaśnicze','II – obrona','III – zaopatrzenie wodne','IV – ewakuacja','V – zabezpieczenie medyczne'];
+function sectorLeader(e,sector){
+ const members=atScene(e).filter(v=>v.sector===sector);
+ return members.find(v=>v.id===e.sectorHeads?.[sector])||members[0];
+}
+function moveOrigin(e,v){
+ if(v.phase==='PREP'){const b=unitExactLocations[v.unitName];return [b.lat,b.lng];}
+ const path=v.travelGeometry;
+ if(!path?.length)throw Error('Oczekiwanie na trasę.');
+ return path[Math.round(Math.min(1,Math.max(0,1-v.travelTime/Math.max(1,v.baseRouteSeconds)))*(path.length-1))];
+}
+async function operationsCommand(q,e){
+ if(q.action==='inspect'||q.action==='interrupt')return inspectCommand(q);
+ if(!e||e.status!=='ACTIVE'||e.type==='PZR'||e.plannedOuting||e.regionalTrip)throw Error('Wybierz aktywną kartę zdarzenia.');
+ if(q.action==='witness')return callWitness(e);
+ const active=activeSupportVehicles(e),v=active.find(x=>x.id===q.vehicle);
+ const bump=()=>{e.revision=(e.revision||0)+1;};
+ if(q.action==='officer'){
+  const pair=officerUnit();
+  if(!pair||active.some(x=>x.id==='300[L]95')||e.closure)throw Error('Oficer niedostępny.');
+  const {u,car}=pair;
+  const route=await getUnitProximityAsync(u.name,e.city,e.lat,e.lng);
+  if(e.status!=='ACTIVE'||!ospExtraAvailable(car)||e.closure)throw Error('Zmieniła się dostępność.');
+  const sec=Math.max(1,route.sec||1),path=route.coordinates||[];
+  e.vehicles.push({...car,unitName:u.name,phase:'PREP',prepTime:generateDeparturePrepSeconds(u.name),travelTime:sec,baseRouteSeconds:sec,travelGeometry:path,returnTime:sec,returnRouteSeconds:sec,returnGeometry:[...path].reverse()});
+  car.status='red';bump();return;
+ }
+ if(q.action==='point'){
+  if(!Number.isFinite(q.lat)||!Number.isFinite(q.lng)||!Number.isFinite(e.lat)||!Number.isFinite(e.lng)||haversineKm(e.lat,e.lng,q.lat,q.lng)>15||Math.abs(q.lat)>90||Math.abs(q.lng)>180)throw Error('Wybierz punkt do 15 km od zdarzenia.');
+  if(active.some(x=>x.toPoint||x.staged))throw Error('Najpierw zwolnij zastępy z punktu.');
+  e.point=[q.lat,q.lng];bump();return;
+ }
+ if(!v)throw Error('Zastęp niedostępny.');
+ if(q.action==='stage'||q.action==='advance'){
+  const stage=q.action==='stage';
+  if(!e.point||!['PREP','TRAVEL'].includes(v.phase)||stage&&v.toPoint||!stage&&!v.toPoint||v.delayPlan?.wait>0)throw Error('Nie można teraz zmienić trasy.');
+  const origin=moveOrigin(e,v),target=stage?e.point:[e.lat,e.lng],oldPhase=v.phase,point=e.point;
+  const route=await getRoadRouting(...origin,...target,true);
+  if(e.status!=='ACTIVE'||!e.vehicles.includes(v)||oldPhase!==v.phase||e.point!==point||!route.coordinates?.length)throw Error('Brak aktualnej trasy. Spróbuj ponownie.');
+  v.toPoint=stage;v.staged=false;v.travelOrigin=origin;v.travelGeometry=route.coordinates;
+  v.travelTime=v.baseRouteSeconds=Math.max(1,Math.round(route.durationSec));
+  delete v.delayPlan;delete v.railStops;delete v.obstruction;
+  bump();return;
+ }
+ if(q.action==='sector'){
+  const i=q.sector;
+  if((active.length<8&&!e.sectors)||!Number.isInteger(i)||i<0||i>5||v.phase!=='ONSITE')throw Error('Odcinki dostępne od 8 zastępów.');
+  e.sectors=true;v.sector=i;e.sectorHeads||={};
+  if(i&&(!sectorLeader(e,i)||q.leader||!e.sectorHeads[i]))e.sectorHeads[i]=v.id;
+  bump();return;
+ }
+ if(q.action==='report'&&v.sector&&v.phase==='ONSITE'){
+  const lead=sectorLeader(e,v.sector),cars=atScene(e).filter(x=>x.sector===v.sector);
+  actionReport(e,'OB '+commandSectors[v.sector-1]+'. Działają '+cars.map(x=>x.id).join(', ')+'. '+(v.sector===3?waterRequest(e):v.sector===5?peopleReport(e)||'Brak zgłoszonych poszkodowanych.':e.developmentReport||e.reconReport||'Trwa rozpoznanie.'),lead);return;
+ }
+ throw Error('Nieprawidłowe polecenie.');
+}
+function opsLine(parent,text){
+ const row=document.createElement('div');row.style.cssText='padding:7px;background:white;border-bottom:1px solid #ccc;line-height:1.6';row.textContent=text;parent.append(row);return row;
+}
+function opsRequest(action,data={}){return swdRequest({op:'operations',action,...data});}
+function inspectionPanel(){
+ const d=extraDialog('Digitex • Inspekcje gotowości OSP',610);
+ const list=document.createElement('div');d.append(list);
+ let stamp;
+ function draw(){
+  if(!d.isConnected)return;
+  const rows=(regional.inspections?.rows||[]).filter(r=>r.state!=='plan');
+  const next=JSON.stringify(rows);
+  if(stamp!==next){
+   stamp=next;list.replaceChildren();
+   if(!rows.length)opsLine(list,'Brak zgłoszonych inspekcji na tej służbie.');
+   for(const r of rows){
+    const row=opsLine(list,r.unit+' • '+r.district+' • '+({travel:'KM PSP w drodze',ready:'Oczekiwanie na selekt',alarm:'Zbieranie obsady',check:'Trwa kontrola',end:r.result}[r.state]));
+    if(r.alarm!=null)opsLine(row,r.car+' • alarm '+formatGameTime(r.alarm)+(r.depart?' • wyjazd '+formatGameTime(r.depart)+' • czas reakcji '+formatMMSS(r.depart-r.alarm):'')+(r.crew!=null?' • '+r.crew+' os. • kierowca '+(r.driver?'tak':'nie')+' • dowódca '+(r.commander?'tak':'nie'):'')+' • koniec '+formatGameTime(r.finish||r.end));
+    const send=(action,vehicle)=>opsRequest(action,{key:r.key,vehicle}).catch(e=>alert(e.message));
+    if(r.state==='ready'){
+     const choice=document.createElement('select');
+     for(const v of unitsOSP.find(u=>u.name===r.unit)?.vehicles||[])if(ospExtraAvailable(v))choice.add(new Option(v.id+' '+v.name,v.id));
+     row.append(document.createElement('br'),choice);
+     extraButton(row,'Digitex – uruchom selekt',()=>send('inspect',choice.value)).disabled=!choice.length;
+    }
+    if(['ready','alarm','check'].includes(r.state))extraButton(row,'Przerwij inspekcję',()=>send('interrupt'));
+   }
+  }
+  setTimeout(draw,1000);
+ }
+ draw();extraButton(d,'Zamknij',()=>d.remove());
+}
+async function callFromCard(id=selectedEvIdForRadio){
+ try{const key=await opsRequest('witness',{id});openSwdPhone(key);}catch(e){alert(e.message);}
+}
+let stopPointPick;
+function pickCommandPoint(id){
+ stopPointPick?.();focusEventOnMap(id);
+ setTimeout(()=>{
+  if(!leafletMap)return alert('Mapa nie została załadowana.');
+  const b=extraButton(document.body,'Kliknij na mapie, aby wyznaczyć PKSiŚ • Anuluj',()=>cancel());
+  b.style.cssText='position:fixed;top:80px;left:35%;z-index:100000;background:#ffe59c;padding:8px';
+  const cancel=()=>{b.remove();leafletMap.off('click',choose);stopPointPick=null;};
+  const choose=async x=>{
+   cancel();
+   try{await opsRequest('point',{id,lat:x.latlng.lat,lng:x.latlng.lng});openOperations(id);}catch(e){alert(e.message);}
+  };
+  stopPointPick=cancel;leafletMap.once('click',choose);
+ },500);
+}
+function openOperations(id=selectedEvIdForRadio){
+ const e=events.find(x=>x.id===id&&x.status==='ACTIVE'&&!x.plannedOuting&&x.type!=='PZR'&&!x.regionalTrip);
+ if(!e)return alert('Wybierz aktywną kartę zdarzenia.');
+ const d=extraDialog('Dowodzenie • '+getSafePlace(e),740);
+ const run=async(action,rest={})=>{
+  try{await opsRequest(action,{id,...rest});d.remove();openOperations(id);}catch(err){alert(err.message);}
+ };
+ const active=activeSupportVehicles(e);
+ opsLine(d,'KDR – '+(e.kdrVehicleId||'oczekiwanie na dojazd')+' • '+active.length+' zastępów'+(e.closure?' • '+(e.closure.stage==='guard'?'Dozór':'Przekazanie miejsca'):''));
+ extraButton(d,'Zadysponuj 300[L]95',()=>run('officer')).disabled=!officerUnit()||!!e.closure;
+ extraButton(d,e.point?'Zmień PKSiŚ':'Wyznacz PKSiŚ na mapie',()=>{d.remove();pickCommandPoint(id);});
+ extraButton(d,'Odśwież',()=>{d.remove();openOperations(id);});
+ if(e.point)opsLine(d,'PKSiŚ • '+e.point.map(n=>n.toFixed(5)).join(', '));
+ if(!e.sectors&&active.length<8)opsLine(d,'Odcinki bojowe dostępne od 8 zastępów.');
+ for(const v of active){
+  const row=opsLine(d,v.id+' • '+v.unitName+' • '+(v.staged?'W punkcie koncentracji':v.toPoint?'Do PKSiŚ':v.phase==='PREP'?'Alarmowanie':v.phase==='TRAVEL'?'W drodze':'Na miejscu')+' ');
+  const vehicle=v.id;
+  if(e.point&&v.phase!=='ONSITE')extraButton(row,v.toPoint?'Do działań':'Do PKSiŚ',()=>run(v.toPoint?'advance':'stage',{vehicle}));
+  if(v.phase==='ONSITE'&&(active.length>=8||e.sectors)){
+   const s=document.createElement('select');s.add(new Option('Bez odcinka','0'));
+   commandSectors.forEach((name,i)=>s.add(new Option('OB '+name,i+1)));
+   s.value=String(v.sector||0);row.append(s);
+   s.onchange=()=>run('sector',{vehicle,sector:Number(s.value)});
+   if(v.sector){
+    if(sectorLeader(e,v.sector)===v)extraButton(row,'Dowódca OB • Meldunek',()=>run('report',{vehicle}));
+    else extraButton(row,'Ustaw dowódcę',()=>run('sector',{vehicle,sector:v.sector,leader:true}));
+   }
+  }
+ }
+ extraButton(d,'Zamknij',()=>d.remove());
 }

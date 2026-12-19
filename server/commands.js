@@ -29,6 +29,7 @@ async function engineCommand(q) {
   const ev = events.find((e) => e.id === q.id);
   const el = (id) => document.getElementById(id);
   switch (q.op) {
+    case 'operations':return await operationsCommand(q,ev);
     case "staffCrew": {
  const u=unitsPSP.find(x=>x.name===q.unit),v=u?.vehicles[q.index];
  checkCommand(staffLimit(u)&&v&&!withdrawn(v)&&!gearKind(v)&&v.status==='green'&&!staffBusy(u.name).has(v.id),"Zastęp niedostępny do edycji.");
@@ -97,6 +98,14 @@ async function engineCommand(q) {
           rememberRadioSender(channel?'event:'+linked.id:'main',lead.id);
           return {last:lead.id,event:linked.id,until:Date.now()+120000};
         }
+      }
+      const answerEvent=q.op==='radio'?ev:events.find(x=>x.status==='ACTIVE'&&x.kdrQuestion?.vehicle&&x.kdrQuestion.vehicle===radioLastSender.get('main')?.id);
+      const ackKdr=!call&&answerKdr(answerEvent,text);
+      if(ackKdr){
+        const channel=q.op==='radio'?answerEvent:null,label=radioVehicleLabel(ackKdr.lead.id);
+        dispatchLine(channel,currentCountyCallsign,label,text,true);dispatchLine(channel,label,currentCountyCallsign,ackKdr.reply,false);
+        rememberRadioSender(channel?'event:'+answerEvent.id:'main',ackKdr.lead.id);
+        return {last:ackKdr.lead.id,event:answerEvent.id,until:Date.now()+120000};
       }
       const contact=await handleStationContact(q,text,ev);
       if(contact!==undefined)return contact;
@@ -270,6 +279,7 @@ async function engineCommand(q) {
         "Zastęp już zajęty. Sprawdź dysponowanie.",
       );
       await saveEvent();
+      inspectionTick();
       return;
     }
     default:
