@@ -263,7 +263,7 @@ if (!window.swdEngine) {
       () => closeModal("modal-event"),
     );
   let saving = false;
-  saveEvent = async (cardOnly=false) => {
+  saveEvent = async () => {
     if (saving) return;
     saving = true;
     const q = {
@@ -277,7 +277,8 @@ if (!window.swdEngine) {
       manual: eventJrgManualOverride,
       road: pendingExpresswayEventLocation,
       type: document.querySelector('[name="ev-type"]:checked')?.value,
-      vehicles: [...new Map((cardOnly===true?(events.find(e=>e.id===activeEditingId)?.vehicles||[]).filter(v=>!v.detachedReturn&&v.phase!=='DONE'):selectedVehicles).flatMap(gearBoxes).map(c=>[c.value,[c.value,c.dataset.unit]])).values()],
+      vehicles: cardVehicles(selectedVehicles),
+      original: activeEditingId===null?null:editBaseline,
     };
     for (const k of ["city", "street", "time", "desc", "jrg", "subtype","lead","area", ...locationFields])
       q[k] = document.getElementById("inp-ev-" + k)?.value || "";

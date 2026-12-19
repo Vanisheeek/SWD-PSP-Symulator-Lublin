@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.11.1 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.11.2 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -2111,7 +2111,8 @@ function answerEventPrompt(id){
  if(!ask||Date.now()-ask.askedAt>=180000||!ev.vehicles.some(v=>v.id===ask.vehicleId&&['TRAVEL','ONSITE'].includes(v.phase)))return sendRadioReplyDynamic(id,quickRadioAck());
  const d=extraDialog('Odpowiedź dla '+ask.vehicleId,390);
  const line=document.createElement('p');line.textContent=ask.question;d.append(line);
- const choices=isLandingCall(ev)?['Tylko zabezpieczenie lądowiska dla LPR.','Sprawdzam, chwilę proszę.']:ask.question.includes('osobach')?['Brak informacji o osobach zagrożonych.','Zgłaszający potwierdził osoby zagrożone.']:['Nic nowego nie wpłynęło od CPR.','Sprawdzam, chwilę proszę.'];
+ const zone=String(ev.desc).match(/strefa pożarowa\s*:\s*(\d+)/i)?.[1];
+ const choices=monitoringCall(ev)?[zone&&ask.question.includes('strefa')?'Alarm w strefie '+zone+'.':'Brak potwierdzenia od obsługi obiektu.','Sprawdzam, chwilę proszę.']:isLandingCall(ev)?['Tylko zabezpieczenie lądowiska dla LPR.','Sprawdzam, chwilę proszę.']:ask.question.includes('osobach')?['Brak informacji o osobach zagrożonych.','Zgłaszający potwierdził osoby zagrożone.']:['Nic nowego nie wpłynęło od CPR.','Sprawdzam, chwilę proszę.'];
  for(const msg of choices)extraButton(d,msg,()=>{d.remove();sendRadioReplyDynamic(id,ask.vehicleId+' '+msg)});
  extraButton(d,'Wpiszę odpowiedź ręcznie',()=>d.remove());
 }
@@ -4819,7 +4820,17 @@ function openNewEventModal() {
     if(modalEl) modalEl.style.display = 'flex';
 }
 
-let swdRevision=0;
+let swdRevision=0,editBaseline=null;
+function cardVehicles(list){
+ return [...new Map(list.flatMap(gearBoxes).map(c=>[c.value,[c.value,c.dataset.unit]])).values()];
+}
+function cardBaseline(ev){
+ const fields=['id','city','street','time','desc','type','subtype','jrg','lead','area','notes',...locationFields];
+ return {
+  fields:JSON.stringify([...fields.map(k=>ev[k]??''),ev.flags||[],Object.keys(ev.services||{}).filter(k=>ev.services[k]).sort()]),
+  vehicles:cardVehicles(ev.vehicles.filter(v=>!v.detachedReturn&&v.phase!=='DONE'))
+ };
+}
 function openEditEventModal(id) {
     pendingCprPoint=null;
     const ev = events.find(e => e.id === id);
@@ -4827,6 +4838,7 @@ function openEditEventModal(id) {
     if(ev.regionalTrip)return openRadioForEvent(id);
 
     swdRevision=ev.revision||0;
+    editBaseline=cardBaseline(ev);
     setEventFlags(ev.flags);
     document.getElementById('event-notes').value=ev.notes||'';
     fillLocationFields(ev);
@@ -6663,7 +6675,23 @@ function sceneBrief(ev){
     if(suggestedGroup(ev)==='chem')return /amoniak/i.test(ev.desc)?'Na miejscu zgłoszonego wycieku amoniaku.':'Jesteśmy na miejscu zgłoszenia chemicznego.';
     return '';
 }
+function officerReason(e,q){
+ if(!e||!/(?:po co|czemu|dlaczego|w jakim celu|na co|uzasadnij)/.test(q)||!/(?:oficer|km psp|300 95|operacyjn)/.test(q))return '';
+ if(e.falseAlarmDetected||e.status==='FINISHED')return 'Wsparcie oficera nie jest już potrzebne.';
+ const reason=e.officerReason||officerTrigger(e);
+ if(!reason&&!e.officerRequested&&!e.officerAsked)return 'Nie zgłaszałem potrzeby zadysponowania oficera.';
+ return (reason||'Na miejscu pracuje kilka zastępów.')+' Potrzebuję oficera do wsparcia w dowodzeniu i koordynacji działań.';
+}
+function officerTrigger(e){
+ if(e.people?.injured>=4)return 'Mamy '+e.people.injured+' poszkodowanych.';
+ if(e.fireStage>=2)return buildingFire(e)?'Mamy rozwinięty pożar budynku.':'Pożar się rozwinął.';
+ const active=activeSupportVehicles(e);
+ if(new Set(active.map(x=>x.specialistKind).filter(Boolean)).size>=2)return 'Działania prowadzą różne grupy specjalistyczne.';
+ if(active.length>=9)return 'Do zdarzenia zadysponowano '+active.length+' zastępów.';
+ return '';
+}
 function situationReply(q,ev,v){
+ const reason=officerReason(ev,q);if(reason)return reason;
  if(!ev||!v)return '';
  if(ev.plannedOuting==='zabezpieczenie imprezy'&&/meldunek|co (?:tam|robicie|u was)|sytuac|rozpozn|dodatkow|wsparci|jak (?:tam|przebiega)|potrzeb|sil|sis/.test(q))return v.phase==='ONSITE'?'Zabezpieczamy imprezę. Spokojnie, bez interwencji. Dodatkowe siły zbędne.':'W drodze na zabezpieczenie imprezy.';
  if(/po co|dlaczego|czemu|w jakim celu/.test(q)&&/sis|dodatkow|wsparci|zastep|gba|sil/.test(q))return supportReason(ev);
@@ -6763,7 +6791,17 @@ function supportTask(ev){
 function trafficScene(ev){
     return /kolizj|zderz|potracen|dachowal|wypadek drogow|uderzyl.{0,30}(slup|drzew|barier|przepust)|wypadl z drogi/.test(normalizeRadioText(ev.desc));
 }
+function buildingFire(e){
+ if(e.type!=='P'||monitoringCall(e))return false;
+ const d=normalizeRadioText(e.desc);
+ if(/sadzy|komin/.test(d))return false;
+ const building=/\b(?:budyn\w*|dom(?:u|ek|ow)?|mieszkan\w*|garaz\w*|hal(?:a|i|e|y)|magazyn\w*|stodol\w*|poddasz\w*|dach\w*|piwnic\w*|kamienic\w*|kuchni\w*|lokal\w*|bloku)\b/;
+ const grass=/\b(?:traw(?:a|y|e|ie|ami|ach)?|nieuzytk\w*)\b/;
+ if(grass.test(d)&&(!building.test(d)||d.search(grass)<d.search(building)))return false;
+ return building.test(d)||(!grass.test(d)&&/obiekty mieszkalne|budynek mieszkalny/.test(normalizeRadioText(e.subtype)));
+}
 function sceneDetail(ev){
+    if(buildingFire(ev)&&!sceneFor(ev))return 'Sprawdzamy pomieszczenia i ustalamy, czy wszyscy opuścili budynek.';
     if(trafficScene(ev)&&sceneFor(ev)?.group!=='D'){
         const d=normalizeRadioText(ev.desc);
         return (/potracen/.test(d)?'Sprawdzamy stan osoby potrąconej i zabezpieczamy miejsce zdarzenia.':'Zabezpieczamy jezdnię i sprawdzamy pojazdy uczestniczące w zdarzeniu.')+
@@ -6781,7 +6819,7 @@ function sceneDetail(ev){
     if(item)info.push(item.detail);
     else {
         const rule=[
-            [/traw|nieuży/i,'Sprawdzamy granicę wypaleniska i kierunek rozwoju ognia.'],
+            [/\btraw(?:a|y|ę|ie|ami|ach)?(?=\s|[.,;:]|$)|\bnieużytk/i,'Sprawdzamy granicę wypaleniska i kierunek rozwoju ognia.'],
             [/sadzy|komin/i,'Kontrolujemy przewód na wysokości stropu i poddasza.'],
             [/drzew|konar/i,'Sprawdzamy stabilność pozostałych gałęzi i dostęp do miejsca od strony drogi.'],
             [/olej|rozlewis/i,'Sprawdzamy zasięg plamy i najbliższe studzienki.'],
@@ -7337,7 +7375,10 @@ function renderLocalGroups(){
  }
 }
 const causes=['Nagłe zatrzymanie krążenia u mężczyzny w wieku 58 lat.','Upadek z wysokości podczas prac na dachu.','Podejrzenie udaru u kobiety w wieku 67 lat.','Dziecko nieprzytomne po upadku z trampoliny.','Rolnik przygnieciony przez maszynę.','Ciężkie oparzenia podczas prac gospodarczych.','Podejrzenie zawału u mężczyzny w wieku 54 lat.','Osoba nieprzytomna w mieszkaniu.'];
-function landing(d){return /lądowa|lądowisk/i.test(d)&&/LPR|śmigłow|Ratownik/i.test(d)}
+function landing(d){
+ const n=normalizeRadioText(d);
+ return /\b(?:ladowisk\w*|ladowani\w*)/.test(n)&&/\b(?:lpr\b|smiglow\w*|ratownik(?:a)? 7\b)/.test(n);
+}
 function landingDescription(){return (getSimulationClockParts().phase==='Noc'?'Dyspozytor medyczny prosi o nocne zabezpieczenie lądowania LPR – Ratownik 7. ':'Zabezpieczenie lądowania LPR – Ratownik 7. ')+causes[Math.floor(Math.random()*causes.length)]}
 function landingReason(d){return d.split('Ratownik 7. ')[1]||'Zgłoszenie medyczne.'}
 function quickRecon(e){
@@ -7398,12 +7439,13 @@ function handleDelay(ev,v){
 }
 
 function firstObservation(e){
+    if(buildingFire(e))return 'Na miejscu zgłoszenia pożaru budynku. Sprawdzamy źródło ognia i zasięg zadymienia.';
     if(trafficScene(e))return /potrącen/i.test(e.desc)?'Na miejscu potrącenia.':/kolizj/i.test(e.desc)?'Na miejscu kolizji.':'Na miejscu zdarzenia drogowego.';
     const d=normalizeRadioText(e.desc);
     const cases=[
       [/konstrukcj|uszkodz.{0,25}dach|naderwan|zawal|strop/,'Widać uszkodzenia konstrukcji, sprawdzamy zagrożenie dla osób w pobliżu.'],
       [/sadzy|komin/,'Widoczne zadymienie przy kominie, sprawdzamy poddasze.'],
-      [/traw|nieuzyt/,'Pali się sucha roślinność, oceniamy kierunek rozwoju pożaru.'],
+      [/\btraw(?:a|y|e|ie|ami|ach)?\b|\bnieuzytk/,'Pali się sucha roślinność, oceniamy kierunek rozwoju pożaru.'],
       [/pompowan|zalani|zalana|podtop/,'Woda w obiekcie, sprawdzamy skąd napływa.'],
       [/drzew|konar/,'Na miejscu uszkodzone drzewo, oceniamy zasięg zagrożenia.'],
       [/plama oleju/,'Na nawierzchni widać ślady oleju, sprawdzamy długość plamy.'],
@@ -7921,13 +7963,16 @@ function openCommunicator(){
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click();}};
  extraButton(d,'Zamknij',()=>d.remove());d.refresh=()=>{const wasBottom=logs.scrollHeight-logs.scrollTop-logs.clientHeight<25;logs.textContent=communicatorLogs.map(m=>'['+m.time+'] '+m.sender+' → '+m.recipient+'\n'+m.text).join('\n\n');if(wasBottom)logs.scrollTop=logs.scrollHeight;};d.refresh();
 }
+function monitoringCall(e){
+ return !!e.monitoringAlarm||/\bmonitoring\w*|\bssp\b/.test(normalizeRadioText(e.desc+' '+e.subtype));
+}
 function isLandingCall(e){
- return /ladowisk|ladowani|smiglow|\blpr\b|ratownik 7/.test(normalizeRadioText(e.desc+' '+e.subtype));
+ return !monitoringCall(e)&&landing([e.desc,e.subtype].join(' '));
 }
 function firstEnRouteQuestion(ev,v){
  if(ev.enRouteQuestionChecked||ev.firstArrived||ev.plannedOuting||ev.regionalTrip||ev.type==='PZR'||v.detachedReturn||v.travelTime<10)return;
  ev.enRouteQuestionChecked=true;if(Math.random()>.35)return;
- const variants=isLandingCall(ev)?['Potwierdź, chodzi tylko o zabezpieczenie lądowiska dla LPR?','Czy jest już ustalone miejsce lądowania śmigłowca?']:['Czy są jakieś dodatkowe informacje do zgłoszenia?','Czy zgłaszający wspominał o osobach zagrożonych?','Czy wpłynęło coś nowego od CPR?'];
+ const variants=monitoringCall(ev)?['Czy obsługa obiektu potwierdziła zagrożenie?','Która strefa jest w alarmie?','Czy trwa ewakuacja obiektu?']:isLandingCall(ev)?['Potwierdź, chodzi tylko o zabezpieczenie lądowiska dla LPR?','Czy jest już ustalone miejsce lądowania śmigłowca?']:['Czy są jakieś dodatkowe informacje do zgłoszenia?','Czy zgłaszający wspominał o osobach zagrożonych?','Czy wpłynęło coś nowego od CPR?'];
  const question=variants[Math.floor(Math.random()*variants.length)];
  ev.enRouteQuestion={vehicleId:v.id,askedAt:Date.now(),question};
  incidentUpdate(ev,v,question,currentCountyCallsign,true);
@@ -8156,6 +8201,7 @@ function spillLengthReply(q,e,v){
  return 'Plama ma około '+String(+metres.toFixed(2)).replace('.',',')+' m, czyli '+String(+(metres/1000).toFixed(5)).replace('.',',')+' km.';
 }
 function extendedRadioFacts(q,e,v){
+ const reason=officerReason(e,q);if(reason)return reason;
  if(/po co|dlaczego|czemu|w jakim celu/.test(q)&&/sis|dodatkow|wsparci|zastep|gba|sil/.test(q))return supportReason(e);
  if(!e||!v)return '';
  const remembered=conversationFact(e,v,q);if(remembered)return remembered;
@@ -8600,9 +8646,9 @@ function commandTick(e){
  if(!e.closure&&!e.officerAsked&&!active.some(v=>v.id.startsWith('300['))){
    if(active.length>=9){
      const officer=officerUnit();
-     if(officer)dispatchDutyVehicle(e,officer);
+     if(officer){e.officerReason=officerTrigger(e);dispatchDutyVehicle(e,officer);}
    }else if(leader&&e.reconReport&&!e.officerRequested&&(e.people?.injured>=4||e.fireStage>=2||new Set(active.map(x=>x.specialistKind).filter(Boolean)).size>=2)){
-     e.officerRequested=true;
+     e.officerRequested=true;e.officerReason=officerTrigger(e);
      actionReport(e,'Proszę o zadysponowanie oficera operacyjnego KM PSP. Potrzebuję wsparcia w dowodzeniu.');
    }
  }

@@ -219,9 +219,12 @@ async function engineCommand(q) {
       return;
     }
     case "save": {
+      // Gdy dyspozytor nie ruszał SiS, zachowujemy bieżące przydziały silnika.
+      const keepUnits=!!ev&&!!q.original&&JSON.stringify(q.vehicles)===JSON.stringify(q.original.vehicles);
+      const unchanged=keepUnits&&q.original.fields===cardBaseline(ev).fields;
       if (q.id !== null) {
         checkCommand(
-          ev?.status === "ACTIVE" && (ev.revision || 0) === q.rev,
+          ev?.status === "ACTIVE" && ((ev.revision || 0) === q.rev || unchanged),
           "Karta zmieniona. Otwórz ją ponownie.",
         );
         openEditEventModal(ev.id);
@@ -272,6 +275,7 @@ async function engineCommand(q) {
       if(q.flags!==undefined){checkCommand(Array.isArray(q.flags)&&q.flags.every(f=>EVENT_FLAGS.includes(f)),"Nieprawidłowe flagi.");setEventFlags(q.flags);}
       for (const k of Object.keys(servicesState))
         servicesState[k] = !!q.services[k];
+      if(!keepUnits){
       const choices = q.vehicles.map(([value, unit]) => ({
         value,
         dataset: { unit },
@@ -281,6 +285,7 @@ async function engineCommand(q) {
         selectedVehicles.length === choices.filter(c=>!gearKind(gearProfile(c.value,c.dataset.unit))).length,
         "Zastęp już zajęty. Sprawdź dysponowanie.",
       );
+      }
       await saveEvent();
       inspectionTick();
       return;
@@ -818,6 +823,12 @@ function contextRadioAnswer(q,text,selected){
    v.dialogue=[...(v.dialogue||[]),{question:text.slice(0,250),reply:reply.slice(0,500)}].slice(-12);
  }
  const label=radioVehicleLabel(v.id);dispatchLine(channel,currentCountyCallsign,label,text,true);dispatchLine(channel,label,currentCountyCallsign,reply,false);rememberRadioSender(channel?'event:'+channel.id:'main',v.id);return {last:v.id,event:e?.id,until:Date.now()+120000};};
+ const officerEvent=channel||pairs.find(p=>p.v.id===preferred)?.e;
+ const officerReply=officerReason(officerEvent,n);
+ if(officerReply){
+   const lead=incidentLead(officerEvent);
+   if(lead)return say(officerEvent,lead,officerReply);
+ }
  if(radioLinkTest(n)){
   const v=targets[0]?.vehicle||pairs.find(p=>p.v.id===preferred)?.v||(!preferred&&channel?pairs.find(p=>p.v.id===channel.kdrVehicleId)?.v:null);
   if(v)return say(pairs.find(p=>p.v.id===v.id)?.e,v,linkTestReply());

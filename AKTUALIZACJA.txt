@@ -1,4 +1,10 @@
-SWD-PSP Lublin 8.11.1 • multiplayer
+SWD-PSP Lublin 8.11.2 • multiplayer
+
+Zmiany w 8.11.2 względem 8.11.1
+• Jeden przycisk „Zapisz kartę”. Bez wyboru zastępów zapisuje samą kartę. Po zmianie SiS realizuje wybór, w tym dysponowanie nowych zastępów i odwołanie odznaczonych.
+• Edycja bez zmiany wyboru SiS zachowuje bieżący skład z serwera. Jeśli inny dyspozytor zmienił treść karty, otwórz ją ponownie przed zapisem.
+• Poprawione rozpoznanie pożaru budynku, pytania o przyczynę wezwania oficera i pytania podczas dojazdu do alarmu z monitoringu.
+• Test zmian po instalacji zależności – node server/check-card.js.
 
 Archiwum ma pliki bezpośrednio w katalogu głównym. Zachowaj kopię projektu i eksport zmiany.
 Na GitHub Pages zaktualizuj index.html, script.js oraz multiplayer.js.
@@ -15,7 +21,7 @@ Nie ma nowych zależności. profiles.js, dane adresowe, dźwięki i konfiguracja
 • Zdarzenia uwzględniają porę roku, temperaturę, godziny szczytu i noc. Zachowano wagi 70/30 dla wyboru miasta i powiatu. Bez dodatkowej kolejki priorytetów i bez kontrolnego telefonu podczas burzy.
 • Serwer rozstrzyga dyspozycje i telefony. Test nowych funkcji po instalacji zależności uruchom poleceniem node server/check-811.js.
 
-Zmiany od 8.11.0
+Historia wersji 8.11.1 względem 8.11.0
 Wystarczy podmienić index.html i script.js na stronie oraz index.html, script.js i server/commands.js na serwerze. Uruchom ponownie Node i odśwież strony graczy (Ctrl+F5).
 Dodano test server/check-grass.js.
 
