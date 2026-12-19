@@ -86,7 +86,7 @@ async function engineCommand(q) {
       const text=q.text==='__SWD_ACK__'?quickRadioAck():clean(q.text),call=paMatch(text,q.pa);
       if(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?1 10(?: |$)/.test(normalizeRadioText(text)))return null;
       swdPhoneTick();
-      if(q.op==='main'&&secondOspOffers().length&&/^(?:tak|nie|zgoda|jedzcie|wyslij|podeslij|wyjezdzajcie|dysponuj|nie trzeba|nie wyjezdzajcie)(?: |$)/.test(normalizeRadioText(text))&&await handleOspDispatchReply(text))return null;
+      if(q.op==='main'&&(inspectionExchange(text)||await offerExchange(text)))return null;
       const linked=q.op==='radio'?ev:events.find(x=>x.status==='ACTIVE'&&x.kdrVehicleId===radioLastSender.get('main')?.id);
       if(linked?.waterSupply&&linked.status==='ACTIVE'){
         const lead=linked.vehicles.find(x=>x.id===linked.kdrVehicleId&&x.phase==='ONSITE');
