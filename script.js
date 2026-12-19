@@ -2812,7 +2812,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:${ev.plannedOuting?'#20844a':'#e74c3c'}; color:#ffffff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':'Dojazd'}${v.travelGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:${ev.plannedOuting?'#20844a':'#e74c3c'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':'Dojazd'}${v.travelGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -2829,7 +2829,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:${v.roadStop?'#aa4500':'#3498db'}; color:#ffffff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.roadStop?'Postój – zgłoszenie':'Powrót'}${v.returnGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:${v.roadStop?'#aa4500':'#3498db'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.roadStop?'Postój – zgłoszenie':'Powrót'}${v.returnGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -7853,7 +7853,7 @@ function renderPlannedMapMarkers(put){
  const returning=p.state==='returning', path=returning?[...p.geometry].reverse():p.geometry;
  const t=Math.max(0,Math.min(1,(simClockSeconds-(returning?p.endGame:p.departGame))/Math.max(1,p.routeTicks*12))), at=t*(path.length-1), i=Math.floor(at), a=path[i], b=path[Math.min(i+1,path.length-1)];
  const pos=a.map((n,j)=>n+(b[j]-n)*(at-i));
- const marker=L.marker(pos,{icon:L.divIcon({className:'',html:'<div style="transform:translate(-50%,-50%);background:#20844a;color:white;border:2px solid #155724;border-radius:12px;padding:2px 8px;white-space:nowrap;font-weight:bold;font-size:11px">🚒 '+(p.callSign||p.vehicleId)+' ('+(returning?'Powrót':p.kind)+')</div>',iconSize:[0,0],iconAnchor:[0,0]})});
+ const marker=L.marker(pos,{icon:L.divIcon({className:'',html:'<div style="transform:translate(-50%,-50%);background:#20844a;color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff;border:2px solid #155724;border-radius:12px;padding:2px 8px;white-space:nowrap;font-weight:bold;font-size:11px">🚒 '+(p.callSign||p.vehicleId)+' ('+(returning?'Powrót':p.kind)+')</div>',iconSize:[0,0],iconAnchor:[0,0]})});
  put('planned:'+p.id,marker);
  }
 }
@@ -8753,7 +8753,7 @@ function drawInspection(put){
  const pos=inspectionPoint(t);
  if(!pos)return;
  const label=t.id+' • '+inspectionLabel(t)+(t.mode!=='site'&&!t.path?' • ustalanie trasy':'');
- const html='<div style="transform:translate(-50%,-115%);background:#193965;color:white;border:2px solid white;padding:4px 7px;border-radius:10px;font:bold 11px Tahoma;white-space:nowrap">'+label+'</div>';
+ const html='<div style="transform:translate(-50%,-115%);background:#193965;color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff;border:2px solid white;padding:4px 7px;border-radius:10px;font:bold 11px Tahoma;white-space:nowrap">'+label+'</div>';
  put('igo:'+t.id,L.marker(pos,{zIndexOffset:1400,icon:L.divIcon({className:'',html,iconSize:[0,0],iconAnchor:[0,0]})}));
 }
 function endTeam(t){
@@ -9076,7 +9076,7 @@ function drawKw(put){
  const t=regional.kw;
  if(!t||['plan','end'].includes(t.state))return;
  const label='KW PSP • '+(t.state==='home'?'powrót':t.state==='out'?'do '+t.unit:'inspekcja '+t.unit);
- put('igo:kw',L.marker(inspectionPoint(t),{icon:L.divIcon({className:'',iconSize:[0,0],html:'<div style="background:#352767;color:white;padding:5px;border:2px solid white;transform:translate(-50%,-100%)">'+label+'</div>'})}));
+ put('igo:kw',L.marker(inspectionPoint(t),{icon:L.divIcon({className:'',iconSize:[0,0],html:'<div style="background:#352767;color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff;padding:5px;border:2px solid white;transform:translate(-50%,-100%)">'+label+'</div>'})}));
 }
 
 
