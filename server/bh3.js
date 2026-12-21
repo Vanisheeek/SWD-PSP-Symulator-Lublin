@@ -1,5 +1,5 @@
 "use strict";
-// SWD Lublin 8.12.1 BH3 • uruchamiaj jako server/bh3.js
+// SWD Lublin 8.12.2 BH3 • uruchamiaj jako server/bh3.js
 let bh3Engine;
 console.log("[BH3] Start",process.version,"| limit sterty",Math.round(require("node:v8").getHeapStatistics().heap_size_limit/1048576),"MiB");
 const { initializeApp, cert } = require("firebase-admin/app"),

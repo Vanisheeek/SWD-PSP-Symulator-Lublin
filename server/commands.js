@@ -146,6 +146,9 @@ async function engineCommand(q) {
     case "regional":return await handleRegional(q);
     case "finish":
       checkCommand(ev?.status === "ACTIVE");
+      checkCommand(!reportDue(ev),'Przekaż meldunek telefoniczny do SKKW.');
+      checkCommand(!ev.story||ev.story.result,'Poczekaj na weryfikację relacji świadków.');
+      checkCommand(!ev.inquiry?.support||ev.inquiry.done,'Policja potrzebuje wsparcia przy oględzinach.');
       triggerEventFinishAndReturn(ev);
       return;
     case "status":
@@ -856,6 +859,11 @@ function contextRadioAnswer(q,text,selected){
  const asked=pending.find(e=>targets.length?targets[0].vehicle.id===e.enRouteQuestion.vehicleId:channel||preferred===e.enRouteQuestion.vehicleId||(!preferred&&pending.length===1));
  const reporter=asked?.vehicles.find(v=>v.id===asked.enRouteQuestion.vehicleId&&working(v));
  const contact=pairs.find(p=>p.v.id===preferred)||(!targets.length&&channel&&pairs.length===1?pairs[0]:null);
+ if(reporter&&asked.enRouteQuestion.location&&!text.includes('?')&&!/^(?:odwol|zawroc|zmiana dyspozycji|przedyspon|ile |co |czy |gdzie |jak |kiedy )/.test(n)){
+   if(/sprawdzam|ustalam|chwile/.test(n)||radioAck(text))return say(asked,reporter,'Czekamy na potwierdzenie lokalizacji.');
+   asked.confirmedAccess=text.slice(0,200);asked.enRouteInfo=asked.confirmedAccess;delete asked.enRouteQuestion;
+   return say(asked,reporter,'Przyjąłem dojazd, '+asked.confirmedAccess+'.');
+ }
  if(task&&!text.includes('?')&&(reporter||contact)){
    const {e,v}=reporter?{e:asked,v:reporter}:contact;
    e.enRouteInfo=text;

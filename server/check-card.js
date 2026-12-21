@@ -23,7 +23,7 @@ process.env.SWD_OFFLINE='1';
  assert.match(w.firstObservation({...e,desc:'Pożar trawy przy budynku'}),/roślinność/);
  const car=e.vehicles[0];car.phase='ONSITE';e.kdrVehicleId=car.id;e.reconReport='Pożar budynku';e.fireStage=2;
  w.commandTick(e);await g.command({op:'radio',id:e.id,text:'a po co ci oficer?'});
- assert.match(e.radioLogs.at(-1),/rozwinięty pożar budynku/);
+ assert(!e.officerRequested);assert.match(e.radioLogs.at(-1),/Nie potrzebuję oficera/);
  assert(!w.isLandingCall({desc:'Alarm z monitoringu pożarowego',subtype:'P - Obiekty magazynowe, place składowania'}));
  assert(w.isLandingCall({desc:'Zabezpieczenie lądowania śmigłowca LPR'}));
  w.Math.random=()=>.2;car.phase='TRAVEL';car.travelTime=30;

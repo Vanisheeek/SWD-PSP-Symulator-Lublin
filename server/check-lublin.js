@@ -9,7 +9,7 @@ process.env.SWD_OFFLINE='1';
  const address=w.grassAddress('Lublin','Zadębie');
  const c={city:'Lublin',street:address.street,lat:address.lat,lng:address.lng,desc:'Pożar hali.',type:'P',subtype:'P - Obiekty produkcyjne',id:'example'};
  w.prepareLocation(c);assert.equal(c.search.kind,'unknown');
- w.Math.random=rng;w.testCPR=c;w.eval('currentCPRData=testCPR');
+ w.Math.random=()=>.51;w.testCPR=c;w.eval('currentCPRData=testCPR');
  await cmd({op:'accept',id:c.id});
  const osp=s.unitsOSP.find(x=>x.name.includes('Moszenki')),v=osp.vehicles.find(x=>w.ospExtraAvailable(x)&&/^G/.test(x.name));
  await cmd({...c,op:'save',cprId:c.id,id:null,jrg:'',time:'09:15',services:{police:true},vehicles:[[v.id,osp.name]]});
