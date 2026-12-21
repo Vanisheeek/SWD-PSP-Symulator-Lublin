@@ -4,12 +4,12 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "node server/index.js"
+    "start": "node --max-semi-space-size=2 server/index.js"
   },
   "dependencies": {
-    "firebase-admin": "13.4.0",
-    "socket.io": "4.8.4",
-    "jsdom": "26.1.0"
+    "firebase-admin": "13.10.0",
+    "jsdom": "26.1.0",
+    "socket.io": "4.8.4"
   },
   "name": "swd-psp-lublin"
 }

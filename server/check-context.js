@@ -7,6 +7,7 @@ process.env.SWD_OFFLINE='1';
  const base={op:'save',id:null,city:'Lublin',street:'Test 1',type:'P',subtype:'',desc:'Pożar hali 60 x 30 m',jrg:'',time:'09:15',services:{},vehicles:[[osp.vehicles[0].id,osp.name],['301[L]21',u.name]],flags:[],notes:''};
  w.rememberPoint(base.city,base.street,{lat:51.2465,lng:22.5684});
  await g.command(base);
+ assert.equal(sounds.filter(x=>x.endsWith("pawlin.wav")).length,0);await g.command({op:"alarm",mode:"digitex",id:g.state().events[0].id,ids:[osp.vehicles[0].id]});
  assert.equal(sounds.filter(x=>x.endsWith('pawlin.wav')).length,1);
  const previous=w.Math.random;
  w.Math.random=()=>0;
@@ -43,6 +44,6 @@ process.env.SWD_OFFLINE='1';
  additional.phase='ONSITE';
  assert.match(await radio('a teraz siły wystarczą?'),/Wsparcie na miejscu/);
  w.triggerEventFinishAndReturn(e);assert.equal(paw.phase,'RETURN');
- console.log('OK: selekt z karty, rozmowa, telefon, wsparcie, Crafter, Pawlin');
+ console.log('OK: selekt po alarmowaniu, rozmowa, telefon, wsparcie, Crafter, Pawlin');
  }finally{g.close()}
 })()

@@ -61,10 +61,10 @@ function swdFrame(json) {
     get = (id) => document.getElementById(id);
   const changed = (k) => old[k] !== data[k];
   swdRestore(data, old);
-  if(changed("swdPhoneCalls"))swdPhoneRefresh();
+  if(changed("swdPhoneCalls")||changed("regional")&&swdPhonePanel?.isConnected)swdPhoneRefresh();
   if(changed("communicatorLogs")&&communicatorPanel?.isConnected)communicatorPanel.refresh();
   if(changed("regional"))renderRegionalNotice();
-  if(changed("events"))refreshServiceBoard();
+  if(changed("events")||changed("simClockSeconds"))refreshServiceBoard();
   if (
     changed("events") || changed("simClockBaseDate") || Math.floor((old.simClockSeconds-28800)/86400)!==Math.floor((data.simClockSeconds-28800)/86400) ||
     changed("unitsPSP") ||

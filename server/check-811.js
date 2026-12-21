@@ -59,7 +59,7 @@ const engine=require('./engine');
  await cmd({op:'phoneMessage',key:dial,text:'Proszę o wsparcie GCBA'});assert(e.outsideGroups.gcba.left);
  await cmd({op:'phoneEnd',key:dial});await cmd({op:'phoneDial',key:dial});assert.equal(g.state().swdPhoneCalls[0].status,'active');
  set(23*3600);e.desc=w.landingDescription();assert(w.nightLanding(e));e.vehicles=[];w.updateServices(e);
- const lpr=e.serviceLog.find(x=>x.key==='lpr');lpr.due=0;w.updateServices(e);assert(!lpr.arrival);
+ const lpr=e.serviceLog.find(x=>x.key==='lpr');lpr.etaGame=0;w.updateServices(e);assert(!lpr.arrival);
  e.vehicles=[{...car,phase:'ONSITE',detachedReturn:false}];w.updateServices(e);assert(lpr.arrival);assert(e.landingReady);
  w.eval("currentWeather={condition:'burze'}");
  assert(!w.incidentMatchesWeather({desc:'Pali się ściółka w lesie',subtype:'P - Inne'},'Lato'));

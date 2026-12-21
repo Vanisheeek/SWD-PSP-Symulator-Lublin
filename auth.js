@@ -229,7 +229,8 @@ function swdConnect(user) {
     swdMessage("Łączenie ze zmianami…");
   }
   swdSocket = io(SWD.server, {
-    transports: ["websocket"],
+    transports: ["websocket", "polling"],
+    tryAllTransports: true,
     auth: async (done) => {
       const typed = localStorage.getItem("swd-nick");
       try {
@@ -262,9 +263,14 @@ function swdConnect(user) {
     swdSocket.disconnect();
     location.replace("login.html");
   });
-  swdSocket.on("connect_error", (e) =>
-    swdMessage("Błąd połączenia z serwerem. " + e.message),
-  );
+  swdSocket.on("connect_error", (e) => {
+    if (!swdSocket.active) return swdMessage(e.message);
+    const status = Number(e.description || e.context?.status);
+    const hint = status === 403 ? "HTTP 403. Sprawdź ORIGIN i domenę hostingu."
+      : "Sprawdź domenę serwera i ORIGIN w panelu.";
+    swdMessage("Brak połączenia. " + hint + " Strona graczy: " + location.origin +
+      " • Serwer: " + SWD.server + " • " + e.message + ". Ponawiam…");
+  });
   swdSocket.on("disconnect", (why) => {
     if (removedFromShift) return;
     swdJoining = false;

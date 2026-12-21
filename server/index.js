@@ -1,18 +1,24 @@
 "use strict";
+console.log("[BH3] Start",process.version,"| limit sterty",Math.round(require("node:v8").getHeapStatistics().heap_size_limit/1048576),"MiB");
 const { initializeApp, cert } = require("firebase-admin/app"),
   { getAuth } = require("firebase-admin/auth"),
   { getDatabase } = require("firebase-admin/database");
-const { Server } = require("socket.io"),
+const {signature,clearFrames,cancelRelease,releaseIdle}=require("./memory");
+const { pageOrigin, connectServer } = require("./connection"),
   crypto = require("node:crypto"),
-  engine = require("./engine");
+  engine = (...args) => {
+    console.log("[BH3] Wczytywanie zmiany");
+    return require("./engine")(...args);
+  };
 const {
   ADMIN_UID = "h5ervM40d5cMC4TQVPSBhe6RBB93",
-  ORIGIN,
+  ORIGIN: rawOrigin,
 } = process.env;
 const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 8080);
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535)
   throw Error("Sprawdź numer portu w zakładce Sieć.");
-if (!ORIGIN) throw Error("Ustaw ORIGIN w zakładce Środowisko, np. https://vanisheeek.github.io");
+if (!rawOrigin) throw Error("Ustaw ORIGIN w zakładce Środowisko, np. https://vanisheeek.github.io");
+const ORIGIN = pageOrigin(rawOrigin);
 if (!ADMIN_UID) throw Error("Ustaw ADMIN_UID w zakładce Środowisko.");
 const demo = !!process.env.FIREBASE_AUTH_EMULATOR_HOST;
 if (process.env.SERVER_PORT && !demo && !process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.GOOGLE_APPLICATION_CREDENTIALS)
@@ -35,12 +41,7 @@ const auth = getAuth(),
 const http = require("node:http").createServer((req, res) =>
   res.end("SWD Lublin"),
 );
-const io = new Server(http, {
-  cors: { origin: ORIGIN },
-  allowRequest: (req, done) => done(null, req.headers.origin === ORIGIN),
-  perMessageDeflate: { threshold: 256, serverNoContextTakeover: false, clientNoContextTakeover: false },
-  maxHttpBufferSize: 4000000,
-});
+const io = connectServer(http, ORIGIN);
 const rooms = [1, 2, 3].map((id) => ({
   id,
   players: new Set(),
@@ -106,12 +107,12 @@ function frame(r, force = false) {
   for (const [k, v] of Object.entries(r.game.state())) {
     if(k==='events'){
       const previous=r.eventFrames||new Map(), next=new Map(), changed=[];
-      for(const e of v){const json=JSON.stringify(e);next.set(e.id,json);if(previous.get(e.id)!==json)changed.push(e);}
+      for(const e of v){const json=signature(JSON.stringify(e));next.set(e.id,json);if(previous.get(e.id)!==json)changed.push(e);}
       if(force||!r.eventFrames)patch.events=v;
       else {const removed=[...previous.keys()].filter(id=>!next.has(id));if(changed.length||removed.length)patch.eventDelta={changed,removed,order:v.map(e=>e.id)};}
       r.eventFrames=next;continue;
     }
-    const json = JSON.stringify(v);
+    const json = signature(JSON.stringify(v));
     if (force || r.last.get(k) !== json) {
       patch[k] = v;
       r.last.set(k, json);
@@ -122,9 +123,10 @@ function frame(r, force = false) {
 async function persist(r) {
   if (!r.game) return;
   const json = JSON.stringify(r.game.state());
-  if (r.saved !== json) {
+  const key = signature(json);
+  if (r.saved !== key) {
     await r.ref.set(json);
-    r.saved = json;
+    r.saved = key;
   }
 }
 function leave(s) {
@@ -136,6 +138,7 @@ function leave(s) {
     enqueue(r, async () => {
       if (!r.players.size && r.game) {
         r.game.pause();
+        releaseIdle(r,enqueue,persist);
         await persist(r);
       }
     }).catch(console.error);
@@ -283,17 +286,20 @@ async function handle(s, q) {
         r.game = await engine(raw ? JSON.parse(raw) : null, (a) =>
           broadcast(r, "sound", a),
         );
+        releaseIdle(r,enqueue,persist);
       }
       requireOk(approved(s) && !s.room);
       requireOk(
         !rooms.some((t) => [...t.players].some((p) => p.uid === s.uid)),
         "Konto jest już na zmianie",
       );
+      cancelRelease(r);
       if (!r.players.size) r.game.resume();
       s.room = r;
       r.players.add(s);
       notice();
       frame(r, true);
+      logRam();
     });
   }
   if (["reset", "import"].includes(q.op)) {
@@ -318,9 +324,12 @@ async function handle(s, q) {
         const prev=r.game.state().shiftStats;
         next.state().shiftStats.archive=[prev.duty,...(prev.archive||[])].filter(Boolean).slice(0,14);
       }
+      cancelRelease(r);
+      clearFrames(r);
       r.game?.close();
       r.game = next;
       if (r.players.size) next.resume();
+      else { next.pause(); releaseIdle(r,enqueue,persist); }
       broadcast(r, "reset");
       frame(r, true);
       await persist(r);
@@ -335,7 +344,7 @@ async function handle(s, q) {
       q.operator=p?[p.rank,p.first,p.last,"["+p.code+"]",u.nick].join(" "):u.nick;
       q.canUnlock=!!isAdmin(s);
     }
-    if(q.op==="communicator")q.operator=String(users.get(s.uid)?.nick||"Dyspozytor");
+    if(q.op==="communicator"||q.op==="operations"||String(q.op).startsWith("phone"))q.operator=String(users.get(s.uid)?.nick||"Dyspozytor");
     const before=r.game.window.dutySnapshot();
     const result = await r.game.command(q);
     r.game.window.dutyCommand(users.get(s.uid).nick,q,before);
@@ -428,7 +437,15 @@ io.on("connection", (s) => {
     }
   });
 });
+function logRam() {
+  const mb = n=>Math.round(n/1048576);
+  const {rss,heapUsed}=process.memoryUsage();
+  console.log("[RAM] RSS",mb(rss),"MB | sterta",mb(heapUsed),"MB | zmiany",rooms.filter(r=>r.game).length,"| gracze",online.size);
+}
 async function start() {
+  setInterval(logRam,60000).unref();
+  console.log("[BH3] Odczyt kont Firebase");
+  logRam();
   const data = (await accounts.get()).val() || {};
   for (const [id, u] of Object.entries(data)) users.set(id, u);
   setInterval(() => {
@@ -444,7 +461,7 @@ async function start() {
       }
   }, 30000);
   http.listen(PORT, demo ? "127.0.0.1" : "0.0.0.0", () =>
-    console.log("SWD", PORT),
+    console.log("SWD", PORT, "| ORIGIN", ORIGIN, "| BH3"),
   );
 }
 start().catch((e) => {

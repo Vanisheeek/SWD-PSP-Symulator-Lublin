@@ -13,6 +13,7 @@ process.env.SWD_OFFLINE='1';
  const edit={...q,id:e.id,jrg:e.jrg,rev:e.revision,original:w.cardBaseline(e),vehicles:[[v.id,u.name]]};
  await g.command(edit);assert.equal(e.vehicles.length,1);
  const tones=()=>sounds.filter(x=>x===w.ospSelectFile(u)).length;
+ assert.equal(tones(),0);assert(e.vehicles[0].awaitAlarm);await g.command({op:"alarm",mode:"digitex",id:e.id,ids:[v.id]});
  assert.equal(tones(),1);
  const note={...edit,notes:'Aktualizacja',rev:e.revision,original:w.cardBaseline(e)};
  e.revision++;e.vehicles[0].prepTime=22;

@@ -35,9 +35,9 @@ async function engineCommand(q) {
  checkCommand(staffLimit(u)&&v&&!withdrawn(v)&&!gearKind(v)&&v.status==='green'&&!staffBusy(u.name).has(v.id),"Zastęp niedostępny do edycji.");
  const max=v.staffCapacity||staffCrew(v);checkCommand(Number.isInteger(q.crew)&&q.crew>=1&&q.crew<=max,"Nieprawidłowa obsada.");v.staffCapacity=max;v.obsada=q.crew;return;
  }
-    case 'phoneDial':return callStation(q);
+    case 'phoneDial':{const key=callStation(q);dialDelay(swdPhoneCalls.find(x=>x.key===key),q);return key;}
     case 'phoneAid':return await decideAid(q);
-    case "phoneService": case "phoneAccept": case "phoneEnd": case "phoneMessage": return swdPhoneCommand(q);
+    case 'phoneService':{swdPhoneCommand(q);dialDelay(swdPhoneCalls[0],q);return swdPhoneCalls[0].key;} case 'phonePass': case 'phonePad': case "phoneAccept": case "phoneEnd": case "phoneMessage": return swdPhoneCommand(q);
     case "ewid":return recordEwid(ev,q);
     case "recall":{
       checkCommand(ev?.status==='ACTIVE',"Karta nie jest aktywna.");
@@ -589,7 +589,9 @@ async function dispatchConversation(q,text,selected){
     const msg=await changeAssignment(e,v,n);
     return answer(v,active.find(x=>x.vehicles.some(car=>car.id===v.id&&working(car)))||e,msg);
  }
+ if(v.awaitAlarm)return answer(v,e,'Jeszcze nie otrzymaliśmy alarmu.');
  if(eta){
+   if(v.phase==='PREP')return answer(v,e,'Jeszcze nie wyjechaliśmy.');
    if(v.phase==='TRAVEL')return answer(v,e,'W drodze, przewidywany dojazd za '+driveETA(v)+'.');
    if(!allDispatchedUnitsArrived(e)||e.recognitionPending)return answer(v,e,'Po rozpoznaniu i dojeździe wszystkich zastępów podam czas zakończenia.');
    return answer(v,e,'Do zakończenia działań około '+Math.max(1,Math.ceil(e.remainingSeconds*12/60))+' min czasu służby.');

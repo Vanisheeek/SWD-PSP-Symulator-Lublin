@@ -10,6 +10,7 @@ process.env.SWD_OFFLINE='1';
  assert.equal(jak.vehicles[0].id,'337[L]50');
  w.rememberPoint('Lublin','Test 1',{lat:51.23,lng:22.56});
  await g.command({op:'save',id:null,city:'Lublin',street:'Test 1',type:'P',subtype:'P - Obiekty mieszkalne',desc:'Zadymienie klatki w budynku',jrg:'',time:'09:15',services:{},vehicles:[['337[L]50',jak.name]]});
+ assert.equal(sounds.filter(x=>x===sound).length,0);assert(s.events[0].vehicles[0].awaitAlarm);await g.command({op:"alarm",mode:"digitex",id:s.events[0].id,ids:["337[L]50"]});assert(!s.events[0].vehicles[0].awaitAlarm);
  assert.equal(sounds.filter(x=>x===sound).length,1);
  const e=s.events[0],v=e.vehicles[0];
  const groups=w.eval('localGroups');

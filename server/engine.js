@@ -5,15 +5,28 @@ const { JSDOM } = require("jsdom"),
 const read = (file) =>
   fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
 const html = read("index.html").replace(/<script[\s\S]*?<\/script>/g, "");
+// Keep the large PRG table out of V8's compiled source and share it across shifts.
+function loadProfiles() {
+  const bytes = fs.readFileSync(path.resolve(__dirname, "..", "profiles.js"));
+  const profileHash = require("node:crypto").createHash("sha256")
+    .update(bytes).digest("hex").slice(0, 12);
+  const marker = "var PRG_ADDRESS_DATA = ";
+  const start = bytes.indexOf(marker);
+  if (start < 0) throw Error("Brak tabeli adresów PRG w profiles.js");
+  const addresses = JSON.parse(bytes.toString("utf8",start+marker.length).trim().replace(/;$/, ""));
+  for (const rows of Object.values(addresses)) {
+    for (const row of rows) Object.freeze(row);
+    Object.freeze(rows);
+  }
+  console.log("[SiS] Synchronizacja listy aktywna | profiles.js:", profileHash);
+  return {profiles:bytes.toString("utf8",0,start), addresses:Object.freeze(addresses)};
+}
+const {profiles,addresses}=loadProfiles();
 const program = new vm.Script(
-  ["profiles.js", "jrg-abakus-index.js", "script.js", "multiplayer.js", "server/commands.js"]
-    .map(read)
+  [profiles,...["jrg-abakus-index.js", "script.js", "multiplayer.js", "server/commands.js"].map(read)]
     .join("\n;\n"),
   { filename: "simulation.js" },
 );
-const profileHash = require("node:crypto").createHash("sha256")
-  .update(read("profiles.js")).digest("hex").slice(0, 12);
-console.log("[SiS] Synchronizacja listy aktywna | profiles.js:", profileHash);
 module.exports = async function engine(saved, sound) {
   const dom = new JSDOM(html, {
     runScripts: "outside-only",
@@ -22,6 +35,7 @@ module.exports = async function engine(saved, sound) {
     storageQuota: 10000000,
   });
   const w = dom.window;
+  const lifetime = new AbortController();
   Object.defineProperty(w.HTMLElement.prototype, "innerText", {
     get() {
       return this.textContent;
@@ -31,6 +45,7 @@ module.exports = async function engine(saved, sound) {
     },
   });
   w.swdEngine = true;
+  Object.defineProperty(w, "PRG_ADDRESS_DATA", {value:addresses});
   w.Audio = class {
     constructor(src) {
       this.src = src;
@@ -48,7 +63,7 @@ module.exports = async function engine(saved, sound) {
   w.fetch = (url, options = {}) => {
     if (process.env.SWD_OFFLINE === "1")
       return Promise.reject(Error("offline"));
-    const limit = AbortSignal.timeout(15000);
+    const limit = AbortSignal.any([lifetime.signal,AbortSignal.timeout(15000)]);
     return fetch(url, {
       ...options,
       signal: options.signal ? AbortSignal.any([options.signal, limit]) : limit,
@@ -119,7 +134,7 @@ module.exports = async function engine(saved, sound) {
     command: w.engineCommand,
     pause: w.pauseShift,
     resume: w.resumeShift,
-    close: () => dom.window.close(),
+    close: () => {lifetime.abort();dom.window.close();},
     window: w,
   };
 };
