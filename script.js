@@ -6292,7 +6292,12 @@ function drillVenue(district){
  const name=outingPick(['szkoła – próbna ewakuacja','hala magazynowa – pożar składowiska','zakład produkcyjny – poszukiwanie pracownika','obiekt sportowy – ewakuacja trybun','gospodarstwo rolne – obrona zabudowań']);
  return {city,street:prgAddress(row),name,lat:row[2],lng:row[3]};
 }
+function eveningDutyOpen(){
+ const seconds=simClockSeconds%86400;
+ return seconds>=15*3600 && seconds<86400-900;
+}
 async function createPlannedOuting(exercise){
+ if(!exercise&&!eveningDutyOpen())return;
  if(planningBusy)return;
  const kind=exercise?'ćwiczenia':'zabezpieczenie imprezy';
  const active=p=>['scheduled','departed','returning'].includes(p.state);
@@ -6316,6 +6321,7 @@ async function createPlannedOuting(exercise){
    venue=outingPick(massVenues.map(([city,street,name])=>({city,street,name,...prgExact(city,street)}))
     .filter(dest=>pool.some(x=>near(x,dest))));
    if(venue)pool=pool.filter(x=>near(x,venue));
+   if(pool.length>1&&Math.random()<.5)count=2;
   }
   if(!venue)return;
   const selected=[];
@@ -6327,16 +6333,27 @@ async function createPlannedOuting(exercise){
   if(county!==currentCountyId)return;
   const ready=routes.filter(x=>x.route?.coordinates?.length&&free(x.v));
   if(!ready.length)return;
+  if(!exercise&&!eveningDutyOpen())return;
   const depart=simClockSeconds+(exercise?12:900);
   const ticks=x=>Math.max(2,Math.round(x.route.durationSec||2));
   const duration=exercise?15+Math.floor(Math.random()*11):20+Math.floor(Math.random()*26);
-  const endGame=depart+Math.max(...ready.map(ticks))*12+duration*60;
+  const midnight=(Math.floor(simClockSeconds/86400)+1)*86400;
+  const arrival=depart+(exercise?Math.max(...ready.map(ticks)):ticks(ready[0]))*12;
+  const endGame=Math.min(exercise?Infinity:midnight,arrival+duration*60);
+  if(!exercise&&endGame-arrival<1200)return;
+  const swapAt=Math.floor((arrival+endGame)/2);
+  if(!exercise&&ready[1]&&(endGame-arrival<1800||swapAt-ticks(ready[1])*12<arrival))ready.pop();
+  let firstId;
   for(const x of ready){
    const {u,v,route}=x;
-   plannedOutings.push({id:'plan-'+simClockSeconds+'-'+v.id,kind,city:venue.city,street:venue.street,venue:venue.name,unit:u.name,vehicleId:v.id,lat:venue.lat,lng:venue.lng,departGame:depart,arriveGame:depart+ticks(x)*12,endGame,routeTicks:ticks(x),geometry:route.coordinates,state:'scheduled'});
+   const replaces=exercise?undefined:firstId;
+   const start=replaces?swapAt-ticks(x)*12:depart;
+   const id='plan-'+simClockSeconds+'-'+v.id;
+   firstId??=id;
+   plannedOutings.push({id,replaces,kind,city:venue.city,street:venue.street,venue:venue.name,unit:u.name,vehicleId:v.id,lat:venue.lat,lng:venue.lng,departGame:start,arriveGame:start+ticks(x)*12,endGame,routeTicks:ticks(x),geometry:route.coordinates,state:'scheduled'});
   }
   const label=exercise?'Ćwiczenia OSP':'Zabezpieczenie imprezy masowej';
-  logToMainRadio('INFORMACJA SŁUŻBOWA SKKM',label+' – '+venue.name+', '+venue.city+' '+venue.street+'. '+ready.map(x=>x.u.name+' ('+x.v.id+')').join(', ')+'. Wyjazd '+formatGameTime(depart)+', zakończenie około '+formatGameTime(endGame)+'.','#ffb347',false);
+  logToMainRadio('INFORMACJA SŁUŻBOWA SKKM',label+' – '+venue.name+', '+venue.city+' '+venue.street+'. '+ready.map(x=>x.u.name+' ('+x.v.id+')').join(exercise?', ':' – podmiana we własnym zakresie około '+formatGameTime(swapAt)+' przez ')+'. Wyjazd '+formatGameTime(depart)+', zakończenie około '+(endGame===midnight?'24:00':formatGameTime(endGame))+'.','#ffb347',false);
  }finally{planningBusy=false;}
 }
 const lastOutingPhrase = new Map();
@@ -6407,14 +6424,25 @@ function processPlannedOutings(){
  const hour=getSimulationClockParts().hour;
  if(!nextExerciseRealAt)nextExerciseRealAt=nowReal+(15+Math.random()*5)*60000;
  if(!planningBusy&&hour>=8&&hour<20&&nowReal>=nextExerciseRealAt){nextExerciseRealAt=nowReal+(15+Math.random()*5)*60000;if(Math.random()<.25)createPspOuting().catch(console.warn);else createPlannedOuting(true).catch(console.warn);}
- if(!planningBusy&&nowReal>=nextSecurityRealAt&&hour>=8&&hour<20&&!plannedOutings.some(p=>p.kind==='zabezpieczenie imprezy'&&['scheduled','departed'].includes(p.state))){nextSecurityRealAt=nowReal+(10+Math.random()*5)*60000;createPlannedOuting(false).catch(console.warn);}
+ if(!planningBusy&&nowReal>=nextSecurityRealAt&&eveningDutyOpen()&&!plannedOutings.some(p=>p.kind==='zabezpieczenie imprezy'&&['scheduled','departed'].includes(p.state))){nextSecurityRealAt=nowReal+(10+Math.random()*5)*60000;createPlannedOuting(false).catch(console.warn);}
  for(const p of plannedOutings){const v=[...unitsOSP,...unitsPSP].find(u=>u.name===p.unit)?.vehicles.find(v=>v.id===p.vehicleId&&!withdrawn(v));if(!v)continue;
  const sender=p.callSign?p.callSign+' ('+v.id+')':v.id;
  const radioIntro=`${currentCountyCallsign}, ${p.unit.startsWith('JRG')?(p.callSign||p.vehicleId):ospRadioName({name:p.unit}).replace(/^OSP /,'')}, `;
  if(p.state==='scheduled'&&simClockSeconds>=p.departGame){
+ if(p.kind==='zabezpieczenie imprezy'&&(p.departGame%86400<54000||simClockSeconds>=p.endGame||p.endGame>(Math.floor(p.departGame/86400)+1)*86400)){p.state='cancelled';continue;}
+ if(p.replaces&&!plannedOutings.some(a=>a.id===p.replaces&&a.state==='departed'&&a.arrived)){p.state='cancelled';continue;}
  if(['tankowanie pojazdu','odbiór sprzętu'].includes(p.kind)&&getJRGForCoordinates(p.lat,p.lng)!==p.unit){p.state='cancelled';continue;}
- if(v.status!=='green'||isVehicleInCombatAction(v.id)||(staffLimit(p.unit)&&staffCrew(v)>staffFree(p.unit))){p.state='cancelled';logToMainRadio('SKKM','Planowany wyjazd odwołany – zastęp niedostępny.','#ffb347',false);continue;}p.state='departed';v.status='orange';logToMainRadio(sender+' ➔ '+currentCountyCallsign,radioIntro+outingReport(p,'departure'),'#ffcc00');renderUnits();}
- if(p.state==='departed'&&!p.arrived&&simClockSeconds>=p.arriveGame){p.arrived=true;v.status='red';logToMainRadio(sender+' ➔ '+currentCountyCallsign,radioIntro+outingReport(p,'arrival'),'#ffcc00');renderUnits();}
+ if(v.status!=='green'||isVehicleInCombatAction(v.id)||(staffLimit(p.unit)&&staffCrew(v)>staffFree(p.unit))){p.state='cancelled';logToMainRadio('SKKM','Planowany wyjazd odwołany – zastęp niedostępny.','#ffb347',false);continue;}p.state='departed';v.status='orange';logToMainRadio(sender+' ➔ '+currentCountyCallsign,radioIntro+(p.replaces?'wyjazd na podmianę, '+p.venue+', '+p.city+' '+p.street+'.':outingReport(p,'departure')),'#ffcc00');renderUnits();}
+ if(p.state==='departed'&&!p.arrived&&simClockSeconds>=p.arriveGame){p.arrived=true;v.status='red';
+ const first=p.replaces&&plannedOutings.find(a=>a.id===p.replaces&&a.state==='departed'&&a.arrived);
+ if(first&&simClockSeconds<p.endGame){
+   first.endGame=simClockSeconds;
+   first.relievedBy=p.unit;
+   first.state='returning';
+   const old=unitsOSP.find(u=>u.name===first.unit)?.vehicles.find(c=>c.id===first.vehicleId);
+   if(old)old.status='orange';
+   logToMainRadio(sender+' ➔ '+currentCountyCallsign,radioIntro+'przejmujemy zabezpieczenie imprezy. '+first.unit+' wraca do remizy.','#ffcc00');
+ }else logToMainRadio(sender+' ➔ '+currentCountyCallsign,radioIntro+outingReport(p,'arrival'),'#ffcc00');renderUnits();}
  if(p.state==='departed'&&simClockSeconds>=p.endGame){p.state='returning';v.status='orange';logToMainRadio(sender+' ➔ '+currentCountyCallsign,radioIntro+outingReport(p,'return'),'#ffcc00');renderUnits();}
  if(p.state==='returning'&&simClockSeconds>=p.endGame+p.routeTicks*12){p.state='done';if(!isVehicleInCombatAction(v.id))v.status='green';logToMainRadio(sender+' ➔ '+currentCountyCallsign,baseReport(v,p.callSign),'#7CFC00');renderUnits();}
  }
