@@ -142,10 +142,12 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
                 <div id="cpr-desc" style="padding: 6px; background: #f9f9f9; border: 1px solid #ccc; font-style: italic; margin-bottom: 8px;">
                     Zgłoszenie pożaru sadzy w przewodzie kominowym budynku mieszkalnego jednorodzinnego.
                 </div>
-                <div style="display: flex; gap: 4px; justify-content: flex-end;">
+                <div style="display: flex; flex-wrap:wrap; gap: 4px; justify-content: flex-end;">
+                    <button class="btn-win" onclick="joinCard6()">Dołącz do zdarzenia</button>
+                    <button class="btn-win" onclick="closeCPR(false)">Odrzuć</button>
                     <button id="line112" hidden class="btn-win" onclick="openSwdPhone(currentLine112()?.key)">Rozmowa 112</button>
                     <button class="btn-win" onclick="minimizeCPR()">Minimalizuj</button>
-                    <button class="btn-win" style="font-weight: bold; background: #e2f0d9;" onclick="acceptCPRToEvent()">Otwórz w nowej karcie zdarzenia ➔</button>
+                    <button class="btn-win" style="font-weight: bold; background: #e2f0d9;" onclick="acceptCPRToEvent()">Przyjmij</button>
                 </div>
             </div>
         </div>
@@ -248,6 +250,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
                             <div class="form-box">
                                 <div class="form-title">Informacje dodatkowe - opis zdarzenia</div>
                                 <textarea id="inp-ev-desc" style="width: 100%; height: 50px;" placeholder="Wpisz np. pożar sadzy, kolizja..."></textarea>
+                                <div id="additional6" hidden style="max-height:120px;overflow:auto;background:white;padding:5px"></div>
                             </div>
 
                             <div class="form-box">
@@ -375,7 +378,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="profiles.js?v=8.12.1-sis5"></script>
     <script src="jrg-abakus-index.js?v=8.10.6"></script>
-    <script src="script.js?v=8135"></script>
+    <script src="script.js?v=8136"></script>
 <script src="multiplayer.js?v=8122"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
