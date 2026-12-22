@@ -154,7 +154,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
         <div class="modal-window" style="width: 920px; height: 720px;">
             <div class="modal-header">
                 <span id="modal-event-title">Nowa Karta Zdarzenia</span>
-                <div class="modal-close" onclick="closeModal('modal-event')">×</div>
+                <div class="modal-close" onclick="cancelCardDraft()">×</div>
             </div>
 
             <div class="tabs-bar" style="padding: 4px 6px 0 6px; background: #d4d0c8;">
@@ -321,7 +321,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
 
             <div style="padding: 6px; background: #e1e1e1; border-top: 1px solid #aaa; display: flex; justify-content: flex-end; gap: 8px;">
                 <button class="btn-win" style="background: #ffcccc; color: #800000;" onclick="finishCurrentEvent()">Zakończ zdarzenie / Przywróć SiS</button>
-                <button class="btn-win" onclick="closeModal('modal-event')">❌ Anuluj</button>
+                <button class="btn-win" onclick="cancelCardDraft()">❌ Anuluj</button>
                 <button class="btn-win" style="font-weight: bold; background: #e2f0d9;" onclick="saveEvent()" title="Zapisuje zmiany i dysponuje nowo wybrane zastępy">Zapisz kartę</button>
             </div>
         </div>
@@ -361,7 +361,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="profiles.js?v=8.12.1-sis5"></script>
     <script src="jrg-abakus-index.js?v=8.10.6"></script>
-    <script src="script.js?v=8133"></script>
+    <script src="script.js?v=8134"></script>
 <script src="multiplayer.js?v=8122"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>

@@ -2081,6 +2081,9 @@ function refreshLog(el,content,html=false,scroll=true){
  const previous=el._logContent;
  if(previous===content)return;
  const selecting=selectionInLog(el);
+ const radio=el.id==='main-radio-chat'||el.id.startsWith('radio-chat-');
+ const top=el.scrollTop;
+ const follow=!radio||previous==null||el.scrollHeight-el.clientHeight-top<=12;
  if(previous&&content.startsWith(previous)){
    const tail=content.slice(previous.length);
    if(html)el.insertAdjacentHTML('beforeend',tail);
@@ -2101,7 +2104,8 @@ function refreshLog(el,content,html=false,scroll=true){
  else el.textContent=content;
  el._postponed=null;
  el._logContent=content;
- if(scroll&&!selecting)el.scrollTop=el.scrollHeight;
+ if(scroll&&!selecting&&follow)el.scrollTop=el.scrollHeight;
+ else if(radio)el.scrollTop=top;
 }
 function updateMainRadioChat() {
     if (window.swdEngine) return;
@@ -3587,7 +3591,11 @@ function showIncomingEventRadio(evId) {
     document.getElementById(`min-radio-${evId}`)?.remove();
     modal.style.display = 'block';
     // Przenieś na wierzch innych okien radia bez zmiany ich położenia.
-    if(!selectionInLog(modal))document.body.appendChild(modal);
+    // Przepięcie okna w DOM resetowało pozycję przewijania i zaznaczenie.
+    const windows=Object.values(openRadioWindows).filter(x=>x!==modal);
+    windows.sort((a,b)=>Number(a.style.zIndex)-Number(b.style.zIndex));
+    windows.forEach((x,i)=>x.style.zIndex=1050+i);
+    modal.style.zIndex=1050+windows.length;
     updateRadioChatDynamic(evId);
 }
 
@@ -3928,7 +3936,7 @@ async function sendRadioReplyDynamic(evId, text, forced=null) {
     const chatBox = document.getElementById(`radio-chat-${evId}`);
     if (chatBox) {
         refreshLog(chatBox,ev.radioLogs.join('') + `<div id="ai-typing-${evId}" style="color:#aaa; font-style:italic; padding:2px;">⏳ ${kdrName} nadaje...</div>`,true);
-        chatBox.scrollTop = chatBox.scrollHeight;
+
     }
 
     if (!(await radioAnswerDelay(question, kdrName))) { updateRadioChatDynamic(evId); return; }
@@ -4609,6 +4617,7 @@ function acceptCPRToEvent() {
 function closeCPR(accepted = false) {
     if (!accepted) stopCprFormatkaAlarm();
     if (!accepted && currentCPRData) {
+        cancel112(currentCPRData.id);
         shiftStats.cprRefused++;
         const reason = prompt("Podaj powód odrzucenia/zamknięcia formatki CPR:", "Zgłoszenie niepotwierdzone / fałszywe") || "Inne";
         shiftStats.refusalReasons[reason] = (shiftStats.refusalReasons[reason] || 0) + 1;
@@ -10664,11 +10673,50 @@ function enRouteFacts(e,v){
 
 // 8.13 • rozmowy CPR i rozwój sytuacji. Terminy połączeń w ms, zdarzenia w sekundach gry.
 function brief112(c){
+ // Oddziel fakty bez rozcinania nazw ulic, numerów pięter, inicjałów ani wartości dziesiętnych.
  const raw=String(c.desc||'').replace(/^\s*\/rozmowa trwa\/\s*/i,'').trim();
- const first=raw.split(/[,;!?\n]|\.(?:\s|$)/)[0].trim();
+ const parts=raw.replace(/(?<![\p{L}\d])((?:ul|al|pl|os|gm|dr|prof|św|ks|gen|im|mjr|nr|ok|godz|woj|pow|m|np|tj|km|tys)|[A-ZĄĆĘŁŃÓŚŹŻ]|\d+(?=\.\s*(?:piętr|pietr|kondygn)))\.(?=\s+\S)/giu,'$1\uE000')
+  .split(/[,](?!\d)|[;!?\n]+|\.(?=\s|$)/u)
+  .map(s=>s.replace(/\uE000/g,'.').trim()).filter(Boolean);
+ const primary=parts.shift()||'Zgłoszono zagrożenie';
+ let headline=c.brief814?.replace(/[.!?]+$/,'')||fireHeadline112(primary,c.type);
+ if(!headline)headline=primary;
+ const priority=s=>{
+  const n=normalizeRadioText(s);
+  if(/nieprzytom|bez przytom|nie oddycha|reanim|resuscyt|\brko\b|zakleszcz|uwiez|odciet.*wyjsc|nie moze wyjsc|nie daje oznak/.test(n))return 4;
+  if(/poszkod|rann|poparz|zatruc|zawroty|brak kontaktu|wewnatrz|w srodku|ewaku|przytomn|osob.*(?:pojazd|budyn|mieszkan)|osoby w wodzie/.test(n))return 3;
+  if(/wyciek|rozszczeln|gaz|paliw|zagroz|rozprzestrzen|zablokow|nieprzejezd|napieci|przewod|plomien|odciet/.test(n))return 2;
+  if(/pozar|dym|pali sie|uderz|zderz|potrac|wypad|dachow|spadl|wpadl|zalew/.test(n))return 1;
+  return 0;
+ };
+ const facts=parts.filter(s=>priority(s)>(c.brief814?1:0)&&!normalizeRadioText(headline).includes(normalizeRadioText(s)))
+  .sort((a,b)=>priority(b)-priority(a));
+ if(facts.length){
+  const detail=facts[0].replace(/^[A-ZĄĆĘŁŃÓŚŹŻ](?=[a-ząćęłńóśźż ])/,x=>x.toLowerCase());
+  headline+=', '+detail;
+ }
+ return '/Rozmowa trwa/ '+headline.replace(/[.,!?;\s]+$/,'')+'.';
+}
+function cancel112(ref){
+ if(!ref)return;
+ swdPhoneCalls=swdPhoneCalls.filter(c=>c.ref112!==ref);
+ swdPhoneRefresh();
+}
+async function cancelCardDraft(){
+ const draft=pendingCprPoint;
+ if(activeEditingId==null&&draft?.openLine){
+  if(typeof swdRequest==='function'){
+   try{await swdRequest({op:'discard112',id:draft.id});}
+   catch(err){alert(err.message);return;}
+  }else cancel112(draft.id);
+  if(pendingCprPoint!==draft)return;
+  pendingCprPoint=null;
+ }
+ closeModal('modal-event');
+}
+function fireHeadline112(first,type){
  const n=normalizeRadioText(first);
- const say=s=>'/Rozmowa trwa/ '+s.replace(/[.,!?;\s]+$/,'')+'.';
- if(c.type==='P'&&!/^(?:widac |zgloszono |silne |geste |gesty |czarny |wyczuwalny )?(?:dym|zadym|zapach|podejrze|mozliw|prawdopodob|cos sie|brak|nie )/.test(n)){
+ if(type==='P'&&!/^(?:widac |zgloszono |silne |geste |gesty |czarny |wyczuwalny )?(?:dym|zadym|zapach|podejrze|mozliw|prawdopodob|cos sie|brak|nie )/.test(n)){
   const fire=n.replace(/^(?:(?:zgloszono|zgloszenie|widoczny|rozwiniety|duzy|maly) )*(?:pozar(?:u)?|pali sie|pala sie|plonie|plona) /,'');
   if(fire!==n){
    const match=[
@@ -10689,21 +10737,14 @@ function brief112(c){
     [/^kontenerow/,'Palą się kontenery'],
     [/^smietnik/,'Pali się śmietnik']
    ].find(([re])=>re.test(fire));
-   if(match)return say(match[1]);
+   if(match&&!/nieprzytom|uwiez|zakleszcz|poszkod|rann|wyciek|zagroz|wewnatrz|w srodku|przy ul |na ul |przy al |na al /.test(n))return match[1];
   }
  }
- if(first&&first.length<=65)return say(first);
- const short=first.split(/\s+(?:przy|na terenie|obok|w pobliżu|w rejonie|w okolicy|zgłaszający|według|oraz)\s+/i)[0];
- if(short.length>=10&&short.length<=65)return say(short);
- const subject=[
-  [/dym|zadym/,'Widać dym'],[/potrac/,'Zgłoszono potrącenie'],[/wypad|zderzen|koliz/,'Zdarzenie drogowe'],
-  [/piwnic.*wod|zal.*piwnic|wod.*piwnic/,'Woda zalewa piwnicę'],[/drzew.*drog|drog.*drzew/,'Zgłoszono zagrożenie przy drodze']
- ].find(([re])=>re.test(n));
- return say(subject?.[1]||first||'Zgłoszono zagrożenie');
+ return first;
 }
 function open112(c){
  const desc=c.desc,place=c.city+', '+c.street;
- c.desc=c.brief814?'/Rozmowa trwa/ '+c.brief814:brief112(c);c.scenario=true;c.openLine=true;
+ c.desc=brief112(c);c.scenario=true;c.openLine=true;
  const phone=operationalPhone('line112','Zgłaszający • '+c.id,'',null,{
   status:'active',ref112:c.id,detail:desc,place,until112:Date.now()+45000,update112:Date.now()+18000,
   fire112:c.type==='P',logs:['CPR • '+place+' • '+c.desc,'Możesz zadawać pytania zgłaszającemu.']
