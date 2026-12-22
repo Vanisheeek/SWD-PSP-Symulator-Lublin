@@ -1105,7 +1105,7 @@ function radioOrders6(q,text,ev){
  if(!hasStreet&&!(town&&n.includes(town))&&!/jak (?:w|na) (?:karcie|terminalu|tablecie|e remizie)|adres (?:bez zmian|zgodny)/.test(n))return;
  if(number&&/\b\d+[a-z]?$/.test(n)&&!n.endsWith(' '+number)&&n!==number)return answer(target,'Na terminalu mam '+getSafePlace(e)+'. Potwierdź numer.');
  delete v.address6;v.deskNote5=text.slice(0,200);
- return answer(target,'Przyjąłem, wyjazd '+a.word+'.');
+ return answer(target,'Przyjąłem, wyjeżdżamy.');
 }
 function setReport6(v,timer,main){
  const mins=({piec:5,dziesiec:10,kwadrans:15,pol:30})[timer[1]]??Number(timer[1])*(timer[2]?.startsWith('godz')?60:1);
