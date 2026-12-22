@@ -4,6 +4,20 @@
     <title>SWD PSP v1.5.0 - Symulator (Miasto / Powiat Lubelski)</title>
     <link rel="stylesheet" href="style.css?v=8110">
     <style>
+    .phoneDesk select {max-width: min(320px,90%);}
+    .phoneGrid {display:grid;grid-template-columns: minmax(240px,34%) minmax(0,1fr);gap:10px;margin:10px 0}
+    .phoneSide input {width:100%;box-sizing:border-box;margin:5px 0}
+    .phoneRows {height:300px;overflow:auto;background:white;border:1px solid #969696}
+    .phoneRows .btn-win {display:block;width:100%;height:auto;white-space:normal;overflow-wrap:anywhere;text-align:left;background:white;border:0;border-bottom:1px solid #ccc;padding:6px 8px;cursor:pointer}
+    .phoneRows button:hover {background:#e5f1fc}
+    .phoneRows button[aria-pressed=true],.phoneTitle {background:#082565;color:white}
+    .phoneRows button[data-state=ringing] {border-left:5px solid #dc3e17}
+    .phoneRows button[data-state=active] {border-left:5px solid #24853f}
+    .phoneName,.phoneTitle {font-weight:bold}
+    .phoneTitle {padding:7px;margin-bottom:5px}
+    .phoneMeta,.phoneInfo {font-size:11px;line-height:1.55}
+    .phonePanel pre {overflow-wrap:anywhere;margin:6px 0}
+    @media(max-width:680px){.phoneGrid{grid-template-columns:100%}.phoneRows{height:130px}}
     #main-radio-chat, #main-radio-chat *, [id^="radio-chat-"], [id^="radio-chat-"] *,
     .swd-extra pre, .swd-extra pre *, #cpr-desc, #cpr-desc * { -webkit-user-select:text; user-select:text; cursor:text; }
     #cpr-desc { white-space:pre-wrap; }
@@ -361,7 +375,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="profiles.js?v=8.12.1-sis5"></script>
     <script src="jrg-abakus-index.js?v=8.10.6"></script>
-    <script src="script.js?v=8134"></script>
+    <script src="script.js?v=8135"></script>
 <script src="multiplayer.js?v=8122"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
