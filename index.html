@@ -124,6 +124,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
                     Zgłoszenie pożaru sadzy w przewodzie kominowym budynku mieszkalnego jednorodzinnego.
                 </div>
                 <div style="display: flex; gap: 4px; justify-content: flex-end;">
+                    <button id="line112" hidden class="btn-win" onclick="openSwdPhone(currentLine112()?.key)">Rozmowa 112</button>
                     <button class="btn-win" onclick="minimizeCPR()">Minimalizuj</button>
                     <button class="btn-win" style="font-weight: bold; background: #e2f0d9;" onclick="acceptCPRToEvent()">Otwórz w nowej karcie zdarzenia ➔</button>
                 </div>
@@ -355,7 +356,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="profiles.js?v=8.12.1-sis5"></script>
     <script src="jrg-abakus-index.js?v=8.10.6"></script>
-    <script src="script.js?v=8124"></script>
+    <script src="script.js?v=8131"></script>
 <script src="multiplayer.js?v=8122"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
