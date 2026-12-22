@@ -3770,7 +3770,6 @@ async function triggerArrivalRadioReport(ev, vehicle) {
         ev.recognitionVehicleId = vehicle.id;
     }
 
-    releaseDetail112(ev);
     ev.recognitionPending = false;
     ev.recognitionReported = true;
     ev.recognitionAt = Date.now();
@@ -3799,6 +3798,8 @@ async function triggerArrivalRadioReport(ev, vehicle) {
         ev.falseAlarmDetected = true;
         ev.resolution = 'Alarm fałszywy';
         ev.remainingSeconds = Math.min(Math.max(15, Number(ev.remainingSeconds) || 30), 30);
+    } else if(ev.recon814){
+        reportText=[ev.recon814,peopleReport(ev),radioNeeds(ev)].filter(Boolean).join(' ');
     } else if(alternateFinding(ev)){
         reportText=findingReport(ev);
         if(/przypalona potrawa/i.test(ev.finding.report)){
@@ -7382,13 +7383,13 @@ function serviceSummary(ev){
 
 // Służby współdziałające. Czasy w sekundach symulacji wyjazdu.
 const serviceTypes={
- wopr:['WOPR',45,105,/zalew zemborzycki/],
- generator:['Agregat z gminy',75,160,/potrzebny agregat/],
- bags:['Worki z piaskiem',60,140],
  prm:['ZRM',45,109],police:['Policja',35,84],gas:['Pogotowie gazowe',60,149,/wyciek gazu|zapach gazu|skrzynki gazowej/],
  energy:['Pogotowie energetyczne',55,139,/linia energet|slup.{0,15}energet|transformator/],
  waterworks:['Pogotowie wodociągowe',55,120,/wodociag|pekniecie rury/],
  municipal:['Straż Miejska',50,130],building:['Nadzór Budowlany',75,160,/zawal|nosn|konstrukcj.{0,25}(dach|komin|budyn)|pozar (dachu|wiezby|budynku)|uderz.{0,40}(budyn|scian)|osuniecie strop/],
+ wopr:['WOPR',45,105,/zalew zemborzycki/],
+ generator:['Agregat z gminy',75,160,/potrzebny agregat/],
+ bags:['Worki z piaskiem',60,140],
  road:['Zarządca drogi',50,110,/plama oleju|uszkodz.{0,18}(barier|jezdn)|ladunek.{0,40}jezdn/],
  rail:['Straż Ochrony Kolei',45,115,/przejazd.{0,10}kolej|na torach|pociag/],
  forest:['Straż Leśna',55,130,/pozar.{0,28}(lasu|lesn|mlodnik)|poszukiwan.{0,55}lesn/],
@@ -7514,6 +7515,7 @@ function landing(d){
 function landingDescription(){return (getSimulationClockParts().phase==='Noc'?'Dyspozytor medyczny prosi o nocne zabezpieczenie lądowania LPR – Ratownik 7. ':'Zabezpieczenie lądowania LPR – Ratownik 7. ')+causes[Math.floor(Math.random()*causes.length)]}
 function landingReason(d){return d.split('Ratownik 7. ')[1]||'Zgłoszenie medyczne.'}
 function quickRecon(e){
+ if(e.recon814&&!e.falseAlarmCandidate)return e.reconReport||'Jesteśmy na miejscu. Trwa rozpoznanie.';
  if(!e.falseAlarmCandidate&&!e.finding&&!e.reconReport&&object813(e))return object813(e);
  if(e.finding)return findingReport(e);
  if(e.initialObservation&&!e.reconReport)return e.initialObservation;
@@ -7947,7 +7949,7 @@ function swdPhoneCommand(q){
   if(c.source==='back112'){
    c.received112=true;
    const event=events.find(x=>x.id===c.id);
-   if(event){event.cprUpdate=c.detail;releaseDetail112(event);event.radioLogs??=[];event.radioLogs.push('<div style="color:#76dcff">'+getSimulationTimeOnly()+' CPR • '+c.detail.replace(/[<>&]/g,' ')+'</div>');}
+   if(event){recordUpdate112(event,c);}
   }
   c.logs.push(c.label+': '+(c.opening|| (c.source==='monitoring'?'Dzień dobry, dzwonię w sprawie alarmu. Sprawdziliśmy obiekt, nie ma oznak pożaru ani innych zagrożeń.':'Słucham, w czym mogę pomóc?')));
  }else if(q.op==='phoneEnd'){
@@ -9885,7 +9887,7 @@ async function scheduleCeremony(plan){
 
 // Wynik zostaje na karcie przez całą akcję. Klasyfikację zmienia dyspozytor.
 function alternateFinding(e){
- if(e.findingChecked||['train','river','generator','lake','ecall','blackout','mains','pv','ev'].includes(e.dispatchKind))return e.finding;
+ if(e.recon814||e.findingChecked||['train','river','generator','lake','ecall','blackout','mains','pv','ev'].includes(e.dispatchKind))return e.finding;
  e.findingChecked=true;
  if(e.plannedOuting||e.regionalTrip||e.falseAlarmCandidate||monitoringCall(e)||landing(e.desc)||e.people?.injured||e.people?.dead||e.preArrivalGrowth)return;
  const d=normalizeRadioText(e.desc);
@@ -10624,7 +10626,7 @@ function brief112(c){
  const raw=String(c.desc||'').replace(/^\s*\/rozmowa trwa\/\s*/i,'').trim();
  const first=raw.split(/[,;!?\n]|\.(?:\s|$)/)[0].trim();
  const n=normalizeRadioText(first);
- const say=s=>'/rozmowa trwa/ '+s.replace(/[.,!?;\s]+$/,'')+'.';
+ const say=s=>'/Rozmowa trwa/ '+s.replace(/[.,!?;\s]+$/,'')+'.';
  if(c.type==='P'&&!/^(?:widac |zgloszono |silne |geste |gesty |czarny |wyczuwalny )?(?:dym|zadym|zapach|podejrze|mozliw|prawdopodob|cos sie|brak|nie )/.test(n)){
   const fire=n.replace(/^(?:(?:zgloszono|zgloszenie|widoczny|rozwiniety|duzy|maly) )*(?:pozar(?:u)?|pali sie|pala sie|plonie|plona) /,'');
   if(fire!==n){
@@ -10660,7 +10662,7 @@ function brief112(c){
 }
 function open112(c){
  const desc=c.desc,place=c.city+', '+c.street;
- c.desc=brief112(c);c.scenario=true;c.openLine=true;
+ c.desc=c.brief814?'/Rozmowa trwa/ '+c.brief814:brief112(c);c.scenario=true;c.openLine=true;
  const phone=operationalPhone('line112','Zgłaszający • '+c.id,'',null,{
   status:'active',ref112:c.id,detail:desc,place,until112:Date.now()+45000,update112:Date.now()+18000,
   fire112:c.type==='P',logs:['CPR • '+place+' • '+c.desc,'Możesz zadawać pytania zgłaszającemu.']
@@ -10689,15 +10691,14 @@ function tick112(now=Date.now()){
     {ref112:c.ref112,place:c.place,detail:details});
  }
 }
-function releaseDetail112(e){
- if(!e.pendingDetail112)return;
- if(e.desc===e.originalBrief){
-  e.desc=e.pendingDetail112;
-  e.revision=(e.revision||0)+1;
- }
- delete e.pendingDetail112;
+function recordUpdate112(e,c){
+ if(e.cprUpdate===c.detail)return;
+ e.cprUpdate=c.detail;
+ e.radioLogs??=[];
+ e.radioLogs.push('<div style="color:#76dcff">'+getSimulationTimeOnly()+' CPR • '+c.detail.replace(/[<>&]/g,' ')+'</div>');
 }
 function bindDispatch(e,p){
+ if(p.recon814)e.recon814=p.recon814;
  e.cprRef=p.id;e.dispatchKind=p.dispatchKind;e.chain=p.chain;e.repeatNo=p.repeatNo;
  if(p.repeatNo){e.monitoringAlarm=true;e.falseAlarmCandidate=true;}
  if(p.openLine){
@@ -10705,10 +10706,9 @@ function bindDispatch(e,p){
    c.id=e.id;
    if(c.source==='line112'){
     e.originalBrief=p.desc;
-    if(e.desc===p.desc)e.pendingDetail112=c.detail;
     if(c.progress112&&c.fire112)e.preArrivalGrowth=true;
    }
-   if(c.source==='back112'&&c.received112){e.cprUpdate=c.detail;releaseDetail112(e);}
+   if(c.source==='back112'&&c.received112){recordUpdate112(e,c);}
   }
  }
 }
@@ -10848,13 +10848,14 @@ function enrich813(c){
   else if(urban&&r>=.35&&r<.37)variant813(c,'mains','Inne MZ','Awaria magistrali wodociągowej. Woda zalewa ulicę, spadek ciśnienia w okolicy.','Pogotowie wodociągowe');
  }
  if(!c.dispatchKind&&/kolej|pociag|na torach/.test(normalizeRadioText(c.desc))){c.dispatchKind='train';c.caller='Maszynista';}
+ if(!c.dispatchKind&&normal&&!isRoadCall(c)&&!trafficScene(c)&&Math.random()<.38)chooseLocal814(c,s,clock);
 }
 function startMains813(e){
  regional.mains813={lat:e.lat,lng:e.lng,until:simClockSeconds+10800};
  operationalPhone('field813','Pogotowie wodociągowe','Awaria w rejonie '+getSafePlace(e)+'. Ograniczona wydajność hydrantów w promieniu 2 km. Przewidywany koniec naprawy '+formatGameTime(regional.mains813.until)+'.',e.id);
 }
 function init813(e){
- const n=normalizeRadioText(e.pendingDetail112||e.desc);
+ const n=normalizeRadioText(e.desc);
  const x=e.field813={start:simClockSeconds};
  if(e.dispatchKind==='blackout'){
   const p=nearAddress(e),q=nearAddress(e,true);
@@ -11089,4 +11090,53 @@ function field813(e){
    (x.estimate==null||Math.abs(x.estimate-finish)>=600)){
   actionReport(e,(x.estimate?'Korekta czasu. ':'')+estimate813(e));x.estimate=finish;
  }
+}
+
+// Zgłoszenie, szczegóły od świadka, rozpoznanie.
+const localCases814=[
+ ['miasto','dom','Balkon','Pali się balkon.','Sąsiad widzi ogień na drugim piętrze od podwórza. Nie wie, czy ktoś jest w mieszkaniu.','Palą się przedmioty na balkonie. Sprawdzamy mieszkanie i balkon powyżej.'],
+ ['miasto','dom','Klatka schodowa','Dymi się szafka licznikowa.','Szafka jest na półpiętrze. W kilku mieszkaniach zgasło światło.','Źródło zadymienia w szafce na klatce schodowej. Sprawdzamy instalację.'],
+ ['miasto','dom','Piwnica','Dym wychodzi z okna piwnicy.','Okno od parkingu. Wejście do piwnicy przez drugą klatkę.','Zadymiony korytarz piwniczny. Sprawdzamy komórki lokatorskie.'],
+ ['miasto','inne','Winda','Winda stanęła między piętrami.','W środku ojciec z dzieckiem. Sąsiad rozmawia z nimi przez drzwi.','Kabina zatrzymała się między piętrami. Mamy kontakt z obiema osobami.'],
+ ['miasto','bud','Elewacja','Tynk spada na chodnik.','Odłamki leżą przed wejściem do klatki.','Odspojony tynk nad wejściem. Zabezpieczamy przejście.'],
+ ['miasto','inne','Mieszkanie','Włączyła się czujka czadu.','Lokatorzy wyszli na zewnątrz. Przed alarmem używali piecyka w łazience.','Mieszkańcy czekają przed budynkiem. Sprawdzamy lokal i mieszkania sąsiednie.'],
+ ['handel','lokal','Sklep','Dymi się lada chłodnicza w sklepie.','Obsługa wyprowadziła klientów. Dym wydobywa się spod urządzenia przy kasach.','Zadymienie przy ladzie na sali sprzedaży. Kontrolujemy zaplecze sklepu.'],
+ ['handel','lokal','Lokal gastronomiczny','Pali się okap w lokalu.','Pracownik widzi też dym przy wylocie wentylacji na elewacji.','Pożar w obrębie okapu. Sprawdzamy przewód wentylacyjny.'],
+ ['handel','inne','Parking','Dziecko zatrzasnęło się w samochodzie.','Opiekun stoi przy aucie. Kluczyki zostały w środku, dziecko reaguje na głos.','Jesteśmy przy pojeździe. Mamy kontakt z opiekunem, trwa otwieranie auta.'],
+ ['noc','odpady','Wiata','Pali się wiata śmietnikowa.','Ogień widać od parkingu. Obok stoją dwa samochody.','Płoną pojemniki pod wiatą. Kontrolujemy zaparkowane obok pojazdy.'],
+ ['noc','dom','Mieszkanie','Za drzwiami słychać czujkę dymu.','Sąsiad puka do mieszkania na parterze. Nikt nie odpowiada, czuć spaleniznę.','Potwierdzam alarm w lokalu na parterze. Ustalamy możliwość wejścia.'],
+ ['wieś','gosp','Przybudówka','Pali się przybudówka.','Płomienie pod okapem od strony sadu. Przybudówka przylega do garażu.','Pożar przybudówki. Sprawdzamy dach przyległego garażu.'],
+ ['wieś','gosp','Warsztat','Pali się warsztat na podwórzu.','Właściciel wyszedł na zewnątrz. Wjazd drugą bramą za domem.','Ogień obejmuje stanowisko robocze. Kontrolujemy część magazynową.'],
+ ['wieś','zwierzę','Obora','Krowa wpadła do kanału w oborze.','Zwierzę nie może wyjść. Gospodarz czeka przy bramie.','Zwierzę uwięzione w kanale. Uzgadniamy z gospodarzem dostęp do obory.'],
+ ['wieś','chem','Gospodarstwo','Z ciągnika wycieka paliwo.','Olej napędowy płynie z podwórza w stronę rowu przy bramie.','Wyciek przy zbiorniku ciągnika. Sprawdzamy, czy paliwo przedostało się do rowu.'],
+ ['wieś','bud','Stodoła','Zawaliła się część stropu w stodole.','Właściciel widzi zawalony strop nad przejazdem. Nie potrafi ocenić reszty budynku.','Uszkodzony strop nad przejazdem. Ograniczyliśmy dostęp do budynku.'],
+ ['lato','gosp','Wiata','Dymi się prasa do słomy.','Maszyna stoi pod wiatą obok bel słomy. Dym widać przy kole.','Zadymienie w rejonie koła prasy. Sprawdzamy sąsiednie bele.'],
+ ['mróz','inne','Budynek','Pękła rura w pustym lokalu.','Woda wypływa spod drzwi, właściciel jest poza miejscowością.','Wyciek z instalacji wodnej. Ustalamy dostęp do zaworu z zarządcą.'],
+ ['śnieg','pogoda','Budynek','Sople wiszą nad wejściem.','Jeden fragment lodu spadł już na schody.','Nawis lodowy bezpośrednio nad drzwiami. Zabezpieczamy dojście do budynku.'],
+ ['chłód','dom','Kotłownia','Dym wydostaje się z kotłowni.','Po rozpaleniu w piecu dym pojawił się też na korytarzu.','Zadymienie w kotłowni. Sprawdzamy przewód dymowy i pozostałe pomieszczenia.'],
+ ['wiosna','inne','Ogród','Uszkodzona rura gazowa w ogrodzie.','Z wykopu przy ogrodzeniu słychać syk, pracownicy odeszli od wykopu.','Uszkodzenie przyłącza w wykopie. Potrzebne pogotowie gazowe.'],
+ ['jesień','inne','Ogród','Mężczyzna utknął na drabinie.','Podczas zbioru owoców stopa zaklinowała mu się między szczeblami.','Mamy kontakt z mężczyzną. Przygotowujemy sprowadzenie na ziemię.'],
+ ['wiatr','pogoda','Dach','Blacha zwisa z dachu.','Arkusz trzyma się tylko z jednej strony. Pod nim jest wejście do budynku.','Luźny fragment pokrycia nad wejściem. Zabezpieczamy przejście.'],
+ ['wiatr','pogoda','Drzewo','Konar spadł na samochód.','Według właściciela auto było puste. Drugi konar wisi nad autem.','Konar opiera się o dach pojazdu. Sprawdzamy pozostałą część drzewa.'],
+ ['deszcz','pogoda','Piwnica','Woda wlewa się przez okno piwnicy.','W piwnicy woda po kostki. Właściciel czeka od strony podwórza.','Woda napływa przez zagłębienie przy oknie. Sprawdzamy sąsiednie pomieszczenia.'],
+ ['garaż','pogoda','Garaż podziemny','Woda zalewa garaż podziemny.','Nie działa pompa przy zjeździe. Woda dotarła do pierwszego rzędu aut.','Zalany dolny poziom garażu. Administrator sprawdza pompownię.'],
+ ['przepust','pogoda','Przepust','Woda przelewa się przez drogę.','Przepust przy posesji jest niedrożny. Woda płynie w stronę domu.','Przepust zatkany gałęziami. Sprawdzamy sąsiednie posesje.']
+];
+function chooseLocal814(c,season,clock){
+ const weather=String(currentWeather.condition||'').toLowerCase();
+ const city=/^(Lublin|Bychawa|Bełżyce)$/.test(c.city),day=clock.hour>=7&&clock.hour<21;
+ const rain=/deszcz|ulew|burz/.test(weather),calm=!isStormWeather();
+ const eligible={miasto:city&&calm,wieś:!city&&calm,handel:city&&day&&calm,noc:city&&!day&&calm,
+  wiatr:/wiatr|wichur|burz/.test(weather),deszcz:rain,garaż:city&&rain,przepust:!city&&rain,
+  mróz:season==='Zima'&&currentWeather.temperature<=0,śnieg:season==='Zima'&&/śnieg|śnieży|marzn/.test(weather)&&currentWeather.temperature<=0,
+  chłód:['Zima','Jesień'].includes(season)&&currentWeather.temperature<10,
+  lato:season==='Lato'&&!city&&day&&calm&&!rain,wiosna:season==='Wiosna'&&calm&&day,jesień:season==='Jesień'&&calm&&day};
+ const codes={dom:'P - Obiekty mieszkalne',gosp:'P - Obiekty gospodarcze i inne rolnicze',lokal:'P - Instytucje, obiekty użyteczności publicznej',odpady:'P - Śmietniska, wysypiska',inne:'Inne MZ',bud:'MZ - Budowlane',chem:'MZ - Chemiczne',zwierzę:'MZ - Zwierzęta',pogoda:'MZ - Atmosferyczne'};
+ const history=regional.recent814??=[];
+ const pool=localCases814.filter(([key,code,site,brief,detail])=>eligible[key]&&!history.includes(brief)&&
+   (codes[code].startsWith('P -')?'P':'MZ')===c.type&&incidentMatchesWeather({desc:brief+' '+detail,site,subtype:codes[code]},season));
+ if(!pool.length)return;
+ const [,code,site,brief,detail,recon]=outingPick(pool),subtype=codes[code],desc=brief+' '+detail;
+ history.push(brief);if(history.length>6)history.shift();
+ Object.assign(c,dispatchLocation({site,subtype,desc},desc,'',''),{scenario:true,subtype,desc,brief814:brief,recon814:recon,caller:generateRandomPolishCaller()});
 }
