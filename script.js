@@ -1394,7 +1394,7 @@ function stormParameters(roll=Math.random(),lengthRoll=Math.random()){
 }
 function weatherDraw(season,windowOpen,roll,hour=getSimulationClockParts().hour){
     if(season==='Lato'){
-        const chance=hour < 7 ? 0.25 : hour < 12 ? 0.10 : hour < 16 ? 0.20 : hour < 22 ? 0.35 : 0.30;
+        const chance=(hour >= 15 || hour < 7) ? 0.40 : hour < 12 ? 0.10 : 0.20;
         if(roll<chance)return 'burza';
         if(!windowOpen)return null;
         return roll<chance+.08?'wiatr':roll<chance+.16?'deszcz':null;
