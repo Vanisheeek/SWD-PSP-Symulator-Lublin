@@ -28,6 +28,7 @@ const acceptedLocations=new Map();
 async function engineCommand(q) {
   const result=await applyCommand6(q);
   fleetLog6();
+  track8();
   return result;
 }
 async function applyCommand6(q) {
@@ -40,7 +41,7 @@ async function applyCommand6(q) {
  checkCommand(staffLimit(u)&&v&&!withdrawn(v)&&!gearKind(v)&&v.status==='green'&&!staffBusy(u.name).has(v.id),"Zastęp niedostępny do edycji.");
  const max=v.staffCapacity||staffCrew(v);checkCommand(Number.isInteger(q.crew)&&q.crew>=1&&q.crew<=max,"Nieprawidłowa obsada.");v.staffCapacity=max;v.obsada=q.crew;return;
  }
-    case 'phoneDial':{const key=callStation(q);dialDelay(swdPhoneCalls.find(x=>x.key===key),q);return key;}
+    case 'phoneDial':{const prior=swdPhoneCalls.find(x=>x.key===q.key&&x.source==='ewid8'&&x.status==='ended');if(prior)return ewCall8(events.find(x=>x.id===prior.id),true,q.operator);const key=callStation(q);dialDelay(swdPhoneCalls.find(x=>x.key===key),q);return key;}
     case 'phoneAid':return await decideAid(q);
     case 'phoneService':{swdPhoneCommand(q);dialDelay(swdPhoneCalls[0],q);return swdPhoneCalls[0].key;} case 'phonePass': case 'phonePad': case "phoneAccept": case "phoneCancel813": case "phoneEnd": case "phoneMessage": return swdPhoneCommand(q);
     case "ewid":return recordEwid(ev,q);
@@ -669,40 +670,40 @@ async function changeAssignment(source,v,n){
 }
 
 function recordEwid(e,q){
-  checkCommand(e&&e.type!=='PZR','Nie znaleziono karty zdarzenia.');
-  checkCommand(q.version===(e.ewid?.version||0),'Meldunek zmienił inny dyspozytor. Otwórz EWID ponownie.');
-  const report={version:q.version+1,history:[...(e.ewid?.history||[])],unlocked:!!e.ewid?.unlocked};
-  const user=clean(q.operator,250);
-  const record=(field,before,after)=>report.history.push({time:Date.now(),user,field,before,after});
-  if(q.unlock){
-    checkCommand(q.canUnlock===true&&ewidLocked(e),'Brak uprawnień lub meldunek jest odblokowany.');
-    report.unlocked=true;
-    if(e.ewid?.data)report.data=e.ewid.data;
-    record('Blokada edycji',true,false);
-  }else{
-    checkCommand(!ewidLocked(e),'Minęło 7 dni. Wymagane odblokowanie przez administratora.');
-    const d=q.data,prev=ewidValues(e);
-    checkCommand(d&&typeof d.partial==='boolean'&&typeof d.rescue==='boolean'&&ewidCauses.includes(d.cause));
-    checkCommand(d.partial||e.status==='FINISHED','Przed zakończeniem działań zapisz meldunek częściowy.');
-    checkCommand(d.partial||clean(d.actions).trim(),'Uzupełnij opis działań ratowniczych.');
-    const money=x=>{
-      const value=clean(x,24).trim().replace(',','.');
-      checkCommand(!value||/^\d{1,10}(?:\.\d{1,3})?$/.test(value),'Podaj kwotę nieujemną w tys. zł.');
-      return value?String(Number(value)):'';
-    };
-    report.data={partial:d.partial,rescue:ewidType(e)==='MZ'?d.rescue:ewidType(e)==='P',cause:d.cause,
-      loss:money(d.loss),saved:money(d.saved),actions:clean(d.actions).trim(),owner:clean(d.owner,120).trim()};
-    for(const [k,label] of Object.entries(ewidLabels)){
-      if(prev[k]!==report.data[k]||(!e.ewid?.data&&k==='partial'))record(label,e.ewid?.data?prev[k]:'',report.data[k]);
-    }
-    if(!report.data.partial&&prev.partial){
-      logToMainRadio('SKKW PSP Lublin ➔ SKKM PSP Lublin','Meldunek EWID nr '+ewidNumber(e)+' przyjęty.','#72ff83',true,true);
-    }else if(report.data.partial&&!prev.partial){
-      e.ewidDue=simClockSeconds+600;e.ewidWarnings=0;
-    }
-  }
-  e.ewid=report;
-  return report;
+ checkCommand(ewEligible8(e),'Brak karty.');
+ checkCommand(q.version===(e.ewid?.version||0),'Zmieniono meldunek. Wczytaj bieżącą wersję.');
+ const user=clean(q.operator||'SKKM',250);
+ if(q.unlock){
+  checkCommand(q.canUnlock===true&&ewidLocked(e),'Wymagany administrator.');
+  ewLog8(e,user,'Blokada',true,false);e.ewid.unlocked=true;e.ewid.version++;return e.ewid;
+ }
+ checkCommand(!ewidLocked(e),'Po 7 dniach wymagane odblokowanie.');
+ if(e.status==='FINISHED'&&!e.hold8)ewidFinish(e);
+ const f=e.flow8,state=ewState8(e);
+ checkCommand(state!=='kw'&&state!=='fix','Poczekaj na odpowiedź.');
+ if(q.action==='reject'){
+  const reason=clean(q.reason,400).trim();
+  checkCommand(reason&&['review','change'].includes(state)&&f.vehicle&&!f.osp,'Podaj powód zwrotu do JRG.');
+  ewStage8(e,'fix',user,reason);f.due=simClockSeconds+600;return e.ewid;
+ }
+ const final=q.action==='approve';
+ checkCommand(['approve','partial','save'].includes(q.action)&&q.data,'Wybierz rodzaj zapisu.');
+ const d={partial:!final,rescue:ewidType(e)==='MZ'?!!q.data.rescue:ewidType(e)==='P'};
+ for(const k of Object.keys(ewidLabels))if(!Object.hasOwn(d,k))d[k]=clean(q.data[k]??'',k==='actions'?5000:1000).trim();
+ if(final){
+  checkCommand(f&&['desk','review','change'].includes(state)&&(!f.osp||f.received),'Najpierw odbierz meldunek jednostki.');
+  const problems=ewCheck8(e,d).errors;
+  checkCommand(!problems.length,problems.join('\n'));
+  checkCommand(state!=='change'||d.remarks&&d.remarks!==f.oldReply,'Wpisz wynik weryfikacji w polu Uwagi (34).');
+ }
+ const old=e.ewid?.data||{};
+ for(const [k,label] of Object.entries(ewidLabels))if(d[k]!==old[k])ewLog8(e,user,label,old[k]??'',d[k]);
+ ewLog8(e,user,'Zapis',ewidStatus(e),final?'Końcowy':q.action==='partial'?'Częściowy':'Roboczy');
+ e.ewid.data=d;e.ewid.author=user;
+ if(final){ewStage8(e,'kw',user);f.due=simClockSeconds+300;}
+ else if(state==='done')ewStage8(e,'review',user,'Ponowna edycja');
+ else e.ewid.version++;
+ return e.ewid;
 }
 
 // Rozmowa imienna: kontekst osobny dla sesji i kanału, bez zmiany dyspozycji.

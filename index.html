@@ -30,13 +30,14 @@
 @media print{body:has(#dutySheet)>:not(#dutySheet),#dutySheet nav{display:none!important}
 html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;overflow:visible!important;display:block!important;height:auto!important;width:auto!important;box-shadow:none;padding:0}
 #dutySheet tr{break-inside:avoid}#dutySheet h3{break-after:avoid}}
+.top-menu{flex-wrap:wrap;row-gap:2px} #ewid-panel,.swd-extra{margin:auto;box-sizing:border-box} #ewid-panel section[hidden]{display:none} #ewid-panel button:disabled{opacity:.55} #ewid-panel input,#ewid-panel textarea{user-select:text}
 </style></head><body>
 
     <div class="top-menu">
         <div class="menu-item">System</div>
         <div class="menu-item" onclick="switchMainView('table')">Widok</div>
         <div class="menu-item" onclick="openReportsModal()">Rejestr Wyjazdów</div>
-        <div class="menu-item">Ewid</div>
+        <div class="menu-item">Ewid</div><div class="menu-item" onclick="desk8()">Karty</div><div class="menu-item" onclick="catalogue8()">Monitoring</div>
         <div class="menu-item" onclick="openSiSModal()">Siły i środki</div>
         <div class="menu-item" onclick="switchMainView('map')">Mapy</div>
         <div class="menu-item" onclick="switchMainView('table')">Podział Bojowy</div>
@@ -139,7 +140,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
                     <b>Zgłaszający:</b> <span id="cpr-caller">Jan Kowalski (tel. 601-234-567)</span>
                 </div>
                 <div class="form-title">Treść powiadomienia:</div>
-                <div id="cpr-desc" style="padding: 6px; background: #f9f9f9; border: 1px solid #ccc; font-style: italic; margin-bottom: 8px;">
+                <button hidden id="dup8" style="color:#940000;white-space:normal;width:100%;padding:5px"></button><div id="cpr-desc" style="padding: 6px; background: #f9f9f9; border: 1px solid #ccc; font-style: italic; margin-bottom: 8px;">
                     Zgłoszenie pożaru sadzy w przewodzie kominowym budynku mieszkalnego jednorodzinnego.
                 </div>
                 <div style="display: flex; flex-wrap:wrap; gap: 4px; justify-content: flex-end;">
@@ -234,7 +235,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
                                     <input type="text" id="inp-ev-region" readonly style="background: #eee;">
                                 </div>
                                 <div class="form-group" style="margin-top: 4px;">
-                                    <label>Adres:</label>
+                                    <label>Adres: <button hidden type="button" style="color:#970000" id="dupCard8"></button></label>
                                     <input type="text" id="inp-ev-street" placeholder="Ulica / Nr budynku">
                                 </div>
                                 <div class="form-row" style="margin-top: 4px;">
@@ -378,7 +379,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="profiles.js?v=8.12.1-sis5"></script>
     <script src="jrg-abakus-index.js?v=8.10.6"></script>
-    <script src="script.js?v=8136"></script>
+    <script src="script.js?v=8140"></script>
 <script src="multiplayer.js?v=8122"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
