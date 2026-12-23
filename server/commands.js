@@ -104,6 +104,25 @@ async function applyCommand6(q) {
       if(q.text==='__SWD_ACK__'&&q.op==='radio'&&ev.enRouteQuestion&&Date.now()-ev.enRouteQuestion.askedAt<180000){
         throw Error('Zastęp zadał pytanie. Wpisz odpowiedź radiową lub wybierz ją w oknie radia.');
       }
+      // Samo wywołanie wymaga nawiązania łączności. Potwierdzenia losujemy dopiero po meldunku.
+      if(q.text==='__SWD_ACK__'){
+        const main=q.op==='main',key=main?'main':'event:'+ev.id;
+        const id=radioLastSender.get(key)?.id;
+        if(main&&regional.inspections?.rows.some(r=>r.state==='check'&&r.dialog==='call'&&r.car===id)){
+          if(inspectionExchange('Zgłaszam się.'))return null;
+        }
+        if(id&&pendingRadioCalls?.get(key)?.items[0]?.id===id&&acceptPendingRadio(key,'Zgłaszam się.')){
+          return {last:id,until:Date.now()+120000};
+        }
+        if(main&&id){
+          const prep=[...ospDispatchQuestions.values()].find(x=>x.stage==='call'&&x.v.id===id&&x.v.phase==='PREP'&&x.ev.status==='ACTIVE'&&x.ev.vehicles.includes(x.v));
+          const moving=events.some(e=>e.status==='ACTIVE'&&e.vehicles.some(v=>v.id===id&&v.phase==='TRAVEL'&&v.address6?.stage===1&&v.address6.until>Date.now()));
+          if(prep||moving){
+            const reply=ospLocation81(q,'Zgłaszam się.',ev);
+            if(reply!==undefined)return reply;
+          }
+        }
+      }
       const text=q.text==='__SWD_ACK__'?quickRadioAck():clean(q.text),call=paMatch(text,q.pa);
       if(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?1 10(?: |$)/.test(normalizeRadioText(text)))return null;
       swdPhoneTick();
