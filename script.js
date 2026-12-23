@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.14.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.14.1 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -1941,7 +1941,7 @@ function repeatOspDispatch(q) {
     if(q.stage==='call') ospDispatchSay(q,`${ospCall(q.unit)}.`);
     else if(q.stage==='offer') ospDispatchSay(q,q.offer && ospExtraAvailable(q.offer)?`Mamy obsadę na dwa samochody, możemy wyjechać ${ospInstrument(q.v)} i ${ospInstrument(q.offer)}?`:'Czy wyjeżdżać tylko jednym samochodem?');
     else {
-        const question = q.question ||= Math.random()<0.5?'Gdzie mamy się udać?':'Jaka dyspozycja?';
+        const question = q.question ||= 'Potwierdź proszę adres zdarzenia.';
         ospDispatchSay(q,q.contactEstablished ? question : `${ospCall(q.unit)}, ${question.charAt(0).toLowerCase()+question.slice(1)}`);
     }
 }
@@ -2321,7 +2321,11 @@ async function answerMainRadioOspCall(message, unit, selectedVehicle, alias) {
             .filter(v => normalizeRadioText(v.unitName) === normalizeRadioText(unit.name))
             .map(v => `Zdarzenie ${ev.id}, ${getSafePlace(ev)}, status ${v.phase || 'nieustalony'}, pojazd ${v.id}`)
     );
-    const isDispatch = /udaj|jedz|zadyspon|dysponuj|wyjazd|udac sie|uda[cć] sie|alarmowac|alarmujcie|do zdarzenia|wyjezdzaj/.test(normalizedMessage);
+    const locationOnly=/\b\d+[a-z]?\b/.test(normalizedMessage)&&/\b(?:pozar\w*|pali sie|koliz\w*|wypad\w*|zadym\w*|zalani\w*|wyciek\w*|traw\w*)\b/.test(normalizedMessage)&&!message.includes('?')&&!/\b(?:ile|gdzie|kiedy|czy|jaki|marka|podaj)\b/.test(normalizedMessage);
+    if(locationOnly&&!activeEvent){
+        logToMainRadio(radioVehicleLabel(vehicle.id)+' ➔ '+currentCountyCallsign,'Powtórz, do którego zastępu kierujesz dyspozycję?','#ffcc00',true,true);return;
+    }
+    const isDispatch = locationOnly||/udaj|jedz|zadyspon|dysponuj|wyjazd|udac sie|uda[cć] sie|alarmowac|alarmujcie|do zdarzenia|wyjezdzaj/.test(normalizedMessage);
     const isPSP = /JRG|KP PSP|KM PSP/i.test(String(unit.name || ''));
     const recentMainHistory = mainRadioLogs.slice(-8).map(line => String(line).replace(/<br\s*\/?\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).join('\n').slice(-1400);
     const vehicleStatus = activeAssignments.filter(x => x.includes(vehicle.id)).join('; ') || 'Brak aktywnego przypisania dla tego pojazdu.';
@@ -5588,6 +5592,12 @@ function runSimulationTick() {
                         v.prepTime=0;
                         const ospUnit = unitsOSP.find(u => u.name === v.unitName && u.vehicles.some(unitVehicle => unitVehicle.id === v.id));
                         const refusalReason = ospUnit && v.pzrEventId == null && !v.confirmedOspCrew ? getOspTurnoutRefusal(ospUnit, v) : null;
+                        if(question?.v===v){
+                            if(!refusalReason&&['call','address'].includes(question.stage)){
+                                v.address6={stage:question.contactEstablished?2:1,until:Date.now()+65000,fromPrep:true};
+                            }
+                            ospDispatchQuestions.delete(v.unitName);
+                        }
                         if (refusalReason) {
                             // Przy odmowie z powodu zbyt małej obsady zapisujemy faktycznie zebraną,
                             // niepełną liczbę osób; przy braku kierowcy/dowódcy pozostaje liczba zebranej załogi.
@@ -11948,7 +11958,7 @@ function radioJobs6(e){
  if(e.status!=='ACTIVE')return;
  for(const v of e.vehicles){
   if(v.address6&&(v.phase!=='TRAVEL'||v.detachedReturn||v.address6.until<=Date.now())){
-   if(v.phase==='TRAVEL'&&!v.detachedReturn)logToMainRadio(radioVehicleLabel(v.id)+' ➔ '+currentCountyCallsign,ospRadioName({name:v.unitName}).slice(4)+', wyjazd – '+ospDestination6(e)+'.','#ffcc00',true,true,true);
+   if(v.phase==='TRAVEL'&&!v.detachedReturn&&!v.address6.fromPrep)logToMainRadio(radioVehicleLabel(v.id)+' ➔ '+currentCountyCallsign,ospRadioName({name:v.unitName}).slice(4)+', wyjazd – '+ospDestination6(e)+'.','#ffcc00',true,true,true);
    delete v.address6;
   }
   if(!v.order6&&!v.report6)continue;
