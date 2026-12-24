@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.15.2 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.15.3 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -2272,6 +2272,7 @@ function isSimpleRadioCall(message) {
 }
 function isCrewRadioQuestion(message) {
     const q = normalizeRadioText(message);
+    if(!/obsad|ratownik|strazak|ilu was|ile was|w jakim skladzie/.test(q)&&/poszkod|rann|ofiar|ewaku|uwiez|zakleszcz|zagin|zgon|nieprzytom|zastep|pojazd|w budynku|w mieszkaniu/.test(q))return false;
     return /\b(?:obsad\w*|ilu\s+(?:was|macie|jest|ratownik\w*|strazak\w*|jedzie\w*|wyjech\w*)|ile\s+(?:osob\w*|ratownik\w*|strazak\w*|was)|w\s+jakim\s+skladzie|w\s+ilu|ileosob)\b/.test(q);
 }
 function crewRadioReply(vehicle) {
@@ -5474,8 +5475,10 @@ function emitDepartureGroup(ev, group) {
       const send=answered=>{
         const active=group.filter(v=>ev.vehicles.includes(v)&&v.phase==='TRAVEL'&&!v.detachedReturn);
         if(ev.status!=='ACTIVE'||!active.length)return;
-        const body=departure84(ev,active,osp,active.length===group.length?equipment:active.filter(x=>x.gear).map(x=>x.id+' – '+x.gear.name).join(', '));
-        logToMainRadio(active[0].id+' ➔ '+currentCountyCallsign,body,'#7CFC00',true,true,!answered);
+        const gear=active.filter(x=>x.gear).map(x=>(active.length>1?x.id.replace('[L]','-')+' ':'')+'z '+(x.gear.kind==='boat'?'łodzią':x.gear.kind==='container'?'kontenerem':'przyczepą')+(x.gear.name?' ('+x.gear.name+')':'')).join(', ');
+        const body=departure84(ev,active,osp,gear);
+        const reporting=active.find(v=>v.id===senderId)||active[0];
+        logToMainRadio(reporting.id+' ➔ '+currentCountyCallsign,body,'#7CFC00',true,true,!answered);
       };
       if(osp&&group.length===1&&first.alert83?.confirmed)send(false);
       else queueRadioCall('main',senderId,send,osp&&group.length===1&&first.alert83?{e:ev,v:first,depart:true}:null);
@@ -10035,7 +10038,7 @@ function fieldMessages(e){
    if(isRoadCall(e))choices.push([x,'road','Zabezpieczcie dojazd od waszej strony.','Przyjąłem, zabezpieczamy dojazd.']);
    if(/^S[HD]/i.test(x.name))choices.push([x,'lift','Potwierdź możliwość rozstawienia sprzętu.','Sprawdzamy miejsce do rozstawienia.']);
    if(x.gear)choices.push([x,'gear','Potwierdź dostarczenie sprzętu.','Na miejscu, mamy '+x.gear.name+'.']);
-   choices.push([x,'crew','Podaj swoją obsadę.',crewRadioReply(x)],[x,'ready','Zgłoście gotowość do kolejnego zadania.','Jesteśmy na miejscu, czekamy na polecenia.']);
+   choices.push([x,'ready','Zgłoście gotowość do kolejnego zadania.','Jesteśmy na miejscu, czekamy na polecenia.']);
   }
  }
  const pair=outingPick(choices.filter(x=>!talk.used.includes(x[1])));if(!pair)return;
@@ -12246,25 +12249,13 @@ function ospDeparture85(e,group,osp,equipment=''){
  ospDeparture85.last=ending;
  return 'Lublin 998, '+ospRadioName(osp)+', wyjazd '+kind+ending+(equipment?', '+equipment:'')+'.';
 }
-function departure84(e,group,osp,equipment){
+function departure84(e,group,osp,equipment=''){
  if(osp)return ospDeparture85(e,group,osp,equipment);
- const speaker=osp?ospRadioName(osp).slice(4):group.map(v=>v.id.replace('[L]','-')).join(' i ');
- const names=group.map(v=>{
-  const car=osp?.vehicles.find(x=>x.id===v.id)||v;
-  if(/^GL(?:BM|M)/i.test(car.name))return 'lekkim';
-  if(!ospVehicleKind(car))return '';
-  const word=ospInstrument(car);
-  return word===car.id||word===ospVehicleBrand(car)?'':word;
- });
- const pair={'średnim':'dwoma średnimi','ciężkim':'dwoma ciężkimi','lekkim':'dwoma lekkimi'};
- const kind=names.length===2&&names[0]===names[1]?pair[names[0]]:names.every(Boolean)&&names.length<=2?names.join(' i '):'';
- const detail=kind&&(group.length>1||Math.random()<.55)?' '+kind:group.length>1&&osp?' w sile '+group.length+' zastępów':'';
- const place=ospDestination6(e);
- const variants=['wyjazd'+detail,'zgłaszam wyjazd'+detail,'wyjeżdżamy'+detail+' zgodnie z kartą','wyjazd'+detail+' zgodnie z dyspozycją','wyjeżdżamy'+detail+' do zdarzenia'];
- if(place)variants.push('wyjazd'+detail+', '+place,'wyjeżdżamy'+detail+', '+place);
- const line=outingPick(variants.filter(x=>x!==departure84.last));
- departure84.last=line;
- return speaker+', '+line+(equipment?', '+equipment:'')+'.';
+ const ids=group.map(v=>v.id.replace('[L]','-'));
+ const speaker=ids.length===1?ids[0]:ids.slice(0,-1).join(', ')+' i '+ids.at(-1);
+ const verb=outingPick(['wyjazd',ids.length===1?'zgłaszam wyjazd':'zgłaszamy wyjazd','wyjeżdżamy']);
+ const place=e.city&&(!e.search||e.search.fixed)?', '+getSafePlace(e):'';
+ return speaker+', '+verb+' do zdarzenia'+place+(equipment?', '+equipment:'')+'.';
 }
 
 function cprServices83(c){
