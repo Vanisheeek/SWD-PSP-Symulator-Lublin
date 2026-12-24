@@ -76,6 +76,7 @@ async function applyCommand6(q) {
       );
       const data = currentCPRData;
       if (q.op === "accept") {
+        cprServices83(data);
         if(q.attach6!=null){
           const site=events.find(e=>e.id===q.attach6&&e.status==='ACTIVE'&&e.type!=='PZR'&&!e.plannedOuting&&!e.regionalTrip);
           checkCommand(site,'Karta już nie jest aktywna.');
@@ -364,7 +365,7 @@ function paAvailable(v){
   return !isVehicleInCombatAction(v.id)&&(v.status==='green'&&!getActivePzrForVehicle(v.id)||!!getReturningVehicleState(v.id));
 }
 function paMatch(text,context){
-  const n=normalizeRadioText(text);
+  const n=normalizeRadioText(text).replace(/^(?:dla |wywoluje )/,'').replace(/^(?:pa )?((?:30)?[2-6]) l 10\b/,'$1 10');
   const m=n.match(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?([2-6]) ?10(?: dla (?:lublin )?(?:998|98))?(?: |$)/);
   if(m)return {number:+m[1],rest:n.slice(m[0].length)};
   if(context&&context.until>=Date.now()&&context.until<=Date.now()+125000&&/^[2-6]$/.test(String(context.number))&&(radioLinkTest(n)||/^(ile |kto |jaka |jaki |czy |macie |kiedy |co macie|dacie |kogo )/.test(n)))return {number:Number(context.number),rest:n};
@@ -405,7 +406,9 @@ function paVehicles(unit,n){
   const list=unit.vehicles.filter(v=>!withdrawn(v)),fire=list.filter(v=>/^G(?:C|L)?BA/i.test(v.name));
   const result=[];
   const add=(re,pick)=>{if(re.test(n))result.push(pick)};
-  add(/\bpierwsz/,fire[0]);
+  const first=fire.find(v=>/^(?:302|303)\[L\]25$/.test(v.id));
+  if(first)fire.unshift(...fire.splice(fire.indexOf(first),1));
+  add(/\bpierwsz|(?:^| )1 (?:wyjazd|rzut)/,fire[0]);
   add(/\bdrug(?:i|a)/,fire[1]);
   add(/\bsredni/,list.find(v=>/^GBA/i.test(v.name)));
   add(/\bciezk/,list.find(v=>/^GCBA/i.test(v.name)));
@@ -467,10 +470,24 @@ async function paExchange(q,text,call){
   if(!unit)return pending('Nie odnaleziono jednostki.');
   if(radioLinkTest(rest))return pending(linkTestReply());
   if(!rest||/^(?:zglos sie|zglaszaj sie|odbior|tu (?:998|98))$/.test(rest))return pending(pa+', zgłaszam się.');
+  const short=number+'-10';
+  if(/\b(?:doszlo|doszla|doszly|doszllo|doszlo wam|wplynelo|macie (?:karte|formatke|zgloszenie|zdarzenie)|dostaliscie|otrzymaliscie|przyjeliscie)\b/.test(rest)&&!/dysponuj|wyslij|wyjedz|alarmuj/.test(rest)){
+   const cards=events.filter(e=>e.status==='ACTIVE'&&!e.plannedOuting&&e.vehicles.some(v=>v.unitName===unit.name&&!v.detachedReturn&&['PREP','TRAVEL','ONSITE'].includes(v.phase)));
+   const ref=rest.match(/(?:id|kart\w*|zdarzeni\w*) (?:nr )?(\d+)\b/)?.[1];
+   const event=ref?cards.find(e=>e.id===+ref):cards.find(e=>e.id===q.id)||cards.at(-1);
+   if(!event)return pending(short+', nie mamy jeszcze dyspozycji. Podaj skład i numer karty.');
+   const fleet=event.vehicles.filter(v=>v.unitName===unit.name&&!v.detachedReturn&&['PREP','TRAVEL','ONSITE'].includes(v.phase));
+   const stage=fleet.some(x=>x.phase==='PREP')?outingPick(['doszło, alarmujemy.','mamy kartę, ogłaszam alarm.']):fleet.some(x=>x.phase==='TRAVEL')?'doszło, zastęp już w drodze.':'zastęp jest już na miejscu.';
+   return pending(short+', '+stage);
+  }
+  if(/pierwsz/.test(rest)&&/kto|ktory|jaki|czym|co macie|co jest/.test(rest)&&!/dysponuj|wyslij|wyjedz/.test(rest)){
+   const first=paVehicles(unit,'pierwszy')[0];
+   return pending(first?'Pierwszy wyjazd '+first.id+(paAvailable(first)?', dostępny.':', obecnie zajęty lub niedostępny.'):'Brak pojazdu pierwszowyjazdowego.');
+  }
   const info=paInfo(unit,number,rest);if(info)return pending(info);
   const vehicles=paVehicles(unit,rest);
   if(!vehicles.length||vehicles.includes(undefined))return pending('Powtórz skład wyjazdu. Podaj pojazdy z naszej JRG.');
-  const ev=paEvent(rest,q);
+  const ev=paEvent(rest.replace(/\b1 (wyjazd|rzut)/,'pierwszy $1'),q);
   if(!ev)return pending('Nie mam jednoznacznego adresu. Powtórz skład i numer zapisanej karty.');
   const busy=vehicles.filter(v=>!paAvailable(v));
   if(busy.length)return pending(busy.map(v=>v.id).join(', ')+' niedostępny. Powtórz skład wyjazdu.');
@@ -539,7 +556,7 @@ function dispatchLine(channel,from,to,body,sk){
 function radioRecallOrder(q,text,selected){
  const n=normalizeRadioText(text), channel=q.op==='radio'?selected:null;
  if(text.includes('?')||/\b(?:czy|moge|mozna|mozemy|powinnismy|nie|zawrocic|wrocic)\b/.test(n))return;
- if(!/\b(?:zawroc|zawroccie|zawracaj|zawracajcie|zwrot do koszar|wracaj|wracajcie|wroc|wroccie|odwoluje dyspozycje|powrot do (?:koszar|bazy|remizy|jednostki))\b/.test(n))return;
+ if(!/\b(?:zawroc|zawroccie|zawracaj|zawracajcie|zwrot do koszar|wracaj|wracajcie|wroc|wroccie|odwoluje dyspozycje|(?:odwoluje|odwolac|anuluje|przerwac|przerwij|odwolaj) (?:alarmowanie|alarm|wyjazd|selekty?)|pozostancie w remizie|powrot do (?:koszar|bazy|remizy|jednostki))\b/.test(n))return;
  const pool=events.filter(e=>e.status==='ACTIVE'&&(!channel||channel===e))
    .flatMap(e=>e.vehicles.filter(v=>!v.detachedReturn&&['PREP','TRAVEL','ONSITE'].includes(v.phase)).map(v=>({e,v})));
  const candidates=pool.filter(({v})=>{
@@ -912,6 +929,13 @@ function contextRadioAnswer(q,text,selected){
    const status=crewFacts5(asked,reporter,n);
    if(status)return say(asked,reporter,status);
  }
+ if(reporter&&asked.enRouteQuestion.flat83&&!text.includes('?')&&/lokal|mieszkan|pietr|parter|klatk|brak danych|nie wiemy|nie ma informacji|ustalam|sprawdzam|^\d+$/.test(n)){
+   if(/ustalam|sprawdzam/.test(n))return say(asked,reporter,'Przyjąłem, czekam na dane od zgłaszającego.');
+   asked.enRouteInfo=text;delete asked.enRouteQuestion;
+   const unknown=/brak|nie wiem|nie ma/.test(n);
+   if(!unknown)asked.flatNote83=text.slice(0,200);
+   return say(asked,reporter,unknown?'Przyjąłem, ustalimy lokal na miejscu.':'Przyjąłem, '+text.replace(/[.!]+$/,'')+'.');
+ }
  if(reporter&&asked.enRouteQuestion.location&&!text.includes('?')&&!/^(?:odwol|zawroc|zmiana dyspozycji|przedyspon|ile |co |czy |gdzie |jak |kiedy )/.test(n)){
    if(/sprawdzam|ustalam|chwile/.test(n)||radioAck(text))return say(asked,reporter,'Czekamy na potwierdzenie lokalizacji.');
    asked.confirmedAccess=text.slice(0,200);asked.enRouteInfo=asked.confirmedAccess;delete asked.enRouteQuestion;
@@ -1139,7 +1163,7 @@ function setReport6(v,timer,main){
 function ospLocation81(q,text,selected){
  const channel=q.op==='radio'?selected:null,key=channel?'event:'+channel.id:'main';
  const n=normalizeRadioText(text),now=Date.now();
- if(!n||text.includes('?')||/\b(?:gdzie|ile|kto|czy|kiedy|podaj|zawroc\w*|odwol\w*|przedyspon\w*|wszystki\w*|status|obsad\w*|drugim|dwoma|dojazd|wjazd|zmiana dyspozycji|za \d+ minut\w*)\b/.test(n))return;
+ if(!n||text.includes('?')||/\b(?:mieszkanie|pietro|lokal|klatka|gdzie|ile|kto|czy|kiedy|podaj|zawroc\w*|odwol\w*|przedyspon\w*|wszystki\w*|status|obsad\w*|drugim|dwoma|dojazd|wjazd|zmiana dyspozycji|za \d+ minut\w*)\b/.test(n))return;
  const ack=radioAck(text)||/^(?:zglaszam sie|slucham|nadaj|nadawaj|mow|jestem)$/.test(n);
  const incident=/\b(?:pozar\w*|pali sie|wypad\w*|koliz\w*|zadym\w*|zalani\w*|drzew\w*|wyciek\w*|plam\w*|alarm\w*|szerszen\w*|gniazdo|traw\w*|pomoc|adres)\b/.test(n);
  if(!ack&&!incident&&!/\d/.test(n)&&!ospDispatchQuestions.size&&!events.some(e=>e.vehicles.some(v=>v.address6)))return;

@@ -80,7 +80,7 @@ function swdFrame(json) {
   const prev=new Map(old.events.map(ev=>[ev.id,ev]));
   for (const ev of events) {
     const before = prev.get(ev.id);
-    if (before && (ev.radioLogs?.length || 0) > (before.radioLogs?.length || 0))
+    if (before && radioReady83(ev) && (!radioReady83(before)||(ev.radioLogs?.length || 0) > (before.radioLogs?.length || 0)))
       showIncomingEventRadio(ev.id);
   }
   if (!events.some((e) => e.id === selectedEvIdForRadio) && events.length)
