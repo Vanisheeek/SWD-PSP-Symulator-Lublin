@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.15.1 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.15.2 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -1893,6 +1893,7 @@ function minimizeMainRadio() {
 function radioTransmission(message) {
     let body=String(message||'').trim().replace(/(?:[,;]?\s*(?:bez odbioru|odbiór|odbior)[.!]?)$/i,'').trim();
     if(!body)return 'Zgłaszam się.';
+    if(/^Lublin 998, OSP .+?, wyjazd /i.test(body))return body;
     // Kryptonim stanowiska zostaje w pierwszym wywołaniu jednostki.
     if(!/^(?:Lublin\s+)?(?:998|98)[, ]+(?:dla|zgłoś się dla)\s/i.test(body)){
         body=body.replace(/^(?:(?:Lublin\s+)?(?:998|98)[\s,.:;!–-]+)+/i,'');
@@ -2064,6 +2065,8 @@ function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = tru
     messageText = String(messageText).replace(/\bBez odbioru[.!]?/gi, '').trim();
     const recipient = String(callsign).split(' ➔ ')[1];
     if ((recipient === currentCountyCallsign && sender !== currentCountyCallsign) || (incoming && (!recipient || recipient === 'SKKM'))) {
+        if(osp&&incoming&&/^(?:wyjeżdżamy|wyjazd)(?: (?:lekkim|średnim|ciężkim),?)? zgodnie z (?:kartą|dyspozycją)[.!]?$/i.test(messageText))
+          messageText=ospDeparture85(null,[incoming],osp);
         messageText = radioTransmission(messageText);
         if(opening && !/^(?:Lublin )?(?:998|98)\b/i.test(messageText)) messageText=(/wyjazd|wyjeżdż/i.test(messageText)?outingPick(['Lublin 998','Lublin 98']):osp?ospStation7():currentCountyCallsign)+', '+messageText;
     }
@@ -12024,7 +12027,7 @@ function radioJobs6(e){
  if(e.status!=='ACTIVE')return;
  for(const v of e.vehicles){
   if(v.address6&&(v.phase!=='TRAVEL'||v.detachedReturn||v.address6.until<=Date.now())){
-   if(v.phase==='TRAVEL'&&!v.detachedReturn&&!v.address6.fromPrep)logToMainRadio(radioVehicleLabel(v.id)+' ➔ '+currentCountyCallsign,ospRadioName({name:v.unitName}).slice(4)+', wyjazd – '+ospDestination6(e)+'.','#ffcc00',true,true,true);
+   if(v.phase==='TRAVEL'&&!v.detachedReturn&&!v.address6.fromPrep)logToMainRadio(radioVehicleLabel(v.id)+' ➔ '+currentCountyCallsign,ospDeparture85(e,[v],unitsOSP.find(u=>u.vehicles.some(x=>x.id===v.id))||{name:v.unitName,vehicles:[v]}),'#ffcc00',true,true,true);
    delete v.address6;
   }
   if(!v.order6&&!v.report6)continue;
@@ -12217,7 +12220,34 @@ function crewStatus84(e,v){
  if(v.phase==='DONE'&&v.base83===false)return 'Na zabezpieczeniu rejonu';
  return phases8[v.phase]||v.phase;
 }
+function ospDeparture85(e,group,osp,equipment=''){
+ const words=group.map(v=>{
+  const car=osp.vehicles.find(x=>x.id===v.id)||v;
+  const name=String(car.name||'').trim();
+  if(/^GL(?:BM|M)/i.test(name))return 'lekkim';
+  if(/SLBus/i.test(name))return 'busem';
+  if(/SLRr/i.test(name))return 'rozpoznawczym';
+  if(/SCCn/i.test(name))return 'cysterną';
+  if(/SLOp/i.test(name))return 'operacyjnym';
+  if(/SLKw/i.test(name))return 'kwatermistrzowskim';
+  if(/Peugeot Boxer/i.test(name))return 'Peugeotem Boxerem';
+  return ospInstrument(car);
+ });
+ const pair={'średnim':'dwoma średnimi','ciężkim':'dwoma ciężkimi','lekkim':'dwoma lekkimi'};
+ const kind=words.length===2&&words[0]===words[1]&&pair[words[0]]||
+    (words.length>1?words.slice(0,-1).join(', ')+' i '+words.at(-1):words[0]);
+ const variants=[' zgodnie z kartą',' zgodnie z dyspozycją'];
+ if(e?.city&&!e.highway&&(!e.search||e.search.fixed)){
+  variants.push(', '+e.city);
+  const address=getSafePlace(e);
+  if(address!==e.city)variants.push(', '+address);
+ }
+ const ending=outingPick(variants.filter(x=>x!==ospDeparture85.last));
+ ospDeparture85.last=ending;
+ return 'Lublin 998, '+ospRadioName(osp)+', wyjazd '+kind+ending+(equipment?', '+equipment:'')+'.';
+}
 function departure84(e,group,osp,equipment){
+ if(osp)return ospDeparture85(e,group,osp,equipment);
  const speaker=osp?ospRadioName(osp).slice(4):group.map(v=>v.id.replace('[L]','-')).join(' i ');
  const names=group.map(v=>{
   const car=osp?.vehicles.find(x=>x.id===v.id)||v;
