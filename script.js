@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.15.3 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.16.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -3439,6 +3439,7 @@ function evaluateTacticalForces(ev) {
     const text = ((ev.desc || "") + " " + (ev.subtype || "")).toLowerCase();
     const vehicles = (ev.vehicles || []).filter(v=>!v.awaitAlarm&&!['DONE','RETURN'].includes(v.phase)&&!v.reliefFor&&!v.detachedReturn&&!v.dutyOfficer&&!v.refusalReason);
     if(ev.finding)return {sufficient:vehicles.length>0,reason:ev.finding.report};
+    if(case86(ev))return force86(ev,vehicles.filter(x=>!gearKind(x)).length);
     const totalCount = vehicles.length;
     const hasJRG = vehicles.some(v => v.unitName && v.unitName.includes("JRG"));
     const onlyOSP = totalCount > 0 && !hasJRG;
@@ -6277,6 +6278,7 @@ function processIncidentDevelopment(ev) {
     if(ev.awaitingProvince||ev.closure||ev.finding)return;
     if(ev.plannedOuting||ev.type==='PZR'||ev.regionalTrip||ev.falseAlarmDetected)return;
     operationalCalls(ev);extraOspTick(ev);
+    if(case86(ev))return; // Postęp tych zdarzeń obsługuje fieldMessages.
     gearKdrTick(ev);
     if(!ev.plannedOuting && ev.type==='P' && !ev.monitoringAlarm && !ev.firstArrived && /traw|las|pol|budyn|mieszkan/i.test(normalizeRadioText(ev.desc))) {
         if(ev.preArrivalStart==null) ev.preArrivalStart=simClockSeconds;
@@ -6587,7 +6589,7 @@ async function sendOspAlarm(){
  const selected83=new Set();
  for(const v of ev.vehicles.filter(v=>v.phase==='PREP'&&!v.awaitAlarm&&chosen.some(c=>c.value===v.id))){
    delete v.alarmQuestionAt;
-   if(!v.alert83)v.alert83={elapsed:0,early:!selected83.has(v.unitName)&&Math.random()<.30};
+   if(!v.alert83)v.alert83={elapsed:0,early:!selected83.has(v.unitName)&&Math.random()<.10};
    selected83.add(v.unitName);
  }
  if(ospAlarmMode==='digitex'){const batch=[];for(const c of chosen){const v=ev.vehicles.find(x=>String(x.id)===String(c.value)&&x.phase!=='DONE'&&!x.detachedReturn);if(v&&!v.digitexSent){v.digitexSent=true;batch.push(v);}}if(batch.length)playOspAlarmRepeated(batch);}if(ospAlarmMode==='eremiza'){let sent=false;for(const c of chosen){if(ev.vehicles.some(v=>String(v.id)===String(c.value))) {for(const v of ev.vehicles.filter(x=>x.unitName===c.dataset.unit&&!x.detachedReturn&&x.phase!=='DONE')){v.eremizaInformed=true;delete v.alarmQuestionAt;}const q=ospDispatchQuestions.get(c.dataset.unit);if(q&&q.ev===ev&&q.stage!=='offer')ospDispatchQuestions.delete(c.dataset.unit);sent=recordEremiza(ev,c.dataset.unit,c.value,form)||sent;}}if(sent)playEremizaAlarm();}saveSimulationState();renderOspAlarm();}catch(e){console.error(e);alert('Nie udało się zakończyć alarmowania. Sprawdź kartę zdarzenia.');}finally{ospAlarmBusy=false;btn.disabled=false;}
@@ -6703,6 +6705,7 @@ const dispatchScenarios = [
     return {group,site,desc,brief,detail,subtype};
 });
 function isRoadCall(item){
+    if(item.case86)return item.case86===17;
     return item.group ? item.group==='D' : /wypadek|kolizja|drogowe|jezdni|na drodze|zderzenie|dachowa|potrącen|pas ruchu|poboczu/i.test(item.subtype+' '+item.desc);
 }
 function expandScenario(item,road){
@@ -6797,6 +6800,7 @@ function gearQuestion(q,e){
     return gearAnswer(e,key,true);
 }
 function detailedSupport(e,vehicles){
+    if(case86(e))return force86(e,vehicles.length).reason;
     if(grassWork(e))return grassStaff(e,vehicles).reason;
     const text=normalizeRadioText(e.desc+' '+(e.subtype||''));
     const count=vehicles.length, jrg=vehicles.some(x=>/JRG/.test(x.unitName));
@@ -6838,6 +6842,11 @@ function radioNeeds(ev){
     const forceReply=!sufficient?detailedSupport(ev,vehicles):gear||request?'':enRoute?
         'Po dojeździe zadysponowanych zastępów siły i środki będą wystarczające.':'Siły wystarczające.';
     const replies=[request,forceReply,gear];
+    if(case86(ev)){
+      const missing=neededServices(ev);
+      if(missing.length)replies.push(serviceCall(missing));
+      return replies.filter(Boolean).join(' ');
+    }
     if(/na miejscu ZRM i Policja/i.test(d)) return replies.filter(Boolean).join(' ');
     if(/na miejscu ZRM|pomoc .*ZRM|pomoc ZRM|pod opieką ZRM/i.test(d)) replies.push('ZRM na miejscu.');
     else if(ev.people?.injured && !serviceDone(ev,'prm') && !ev.serviceArrivals?.prm) replies.push(ev.services?.prm?'Czekamy na ZRM.':'Potrzebny ZRM.');
@@ -7146,6 +7155,8 @@ const specialistGroups={
 };
 function suggestedGroup(ev){
     if(ev.falseAlarmCandidate||ev.falseAlarmDetected||ev.plannedOuting||ev.type==='PZR')return '';
+    if(ev.case86===28)return 'height';
+    if([25,34,35].includes(ev.case86))return 'chem';
     const d=normalizeRadioText(ev.desc);
     if(/chemikali|chemiczn|niebezpieczn.{0,12}substanc|substancj.{0,10}niebezpieczn|substancj.{0,30}(drazni|nieznan|toksycz|zrac)|nieznan.{0,20}substanc|amoniak|chloru|rozszczeln.{0,30}cystern|cystern.{0,35}wyciek|kwasu|oparow|substancj.{0,30}ropopochodn.{0,40}(wod|cieku)/.test(d)||/zagrożenie chemiczne/i.test(ev.subtype))return 'chem';
     if(/tonac|tonie|osob.{0,24}do wody|pod woda|lodzi ratowniczej/.test(d))return 'water';
@@ -7463,6 +7474,7 @@ const serviceTypes={
 };
 function emptyServices(){return Object.fromEntries('prm police gas energy waterworks municipal building road rail forest vet environment tow lpr wopr generator bags'.split(' ').map(k=>[k,false]))}
 function neededServices(e){
+ if(case86(e))return case86(e).services.filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&!serviceDone(e,k));
  const q=normalizeRadioText(e.desc);
  return Object.keys(serviceTypes).filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&(serviceTypes[k][3]?.test(q)||k==='lpr'&&e.people?.critical)).slice(0,3);
 }
@@ -9993,6 +10005,7 @@ function witnessClarify(e,p){
  return answers[(p.turn-1)%answers.length];
 }
 function stageList(e){
+ if(case86(e))return [case86(e).first,case86(e).last];
  const n=normalizeRadioText(e.desc+' '+e.subtype);
  if(accessJob(e))return ['Sprawdzamy możliwość wejścia do mieszkania.','Uzyskaliśmy dostęp do lokalu.','Kończymy sprawdzanie mieszkania.'];
  if(e.type==='P'){
@@ -10010,6 +10023,7 @@ function stageList(e){
  return ['Zabezpieczyliśmy miejsce działań.','Sprawdzamy, czy zagrożenie zostało usunięte.'];
 }
 function patientWaiting(e){
+ if([11,12,13,19,21,24,28,35].includes(e.case86))return (e.steps?.next||0)<2;
  const n=normalizeRadioText(e.desc);
  return (accessJob(e)&&!e.accessMade)||(isRoadCall(e)&&/zakleszcz|uwiez/.test(n)&&!/brak zakleszcz|bez zakleszcz/.test(n)&&!e.freed);
 }
@@ -10748,6 +10762,7 @@ function nearAddress(e,different=false){
  return {street:prgAddress(a),lat:a[2],lng:a[3]};
 }
 function prepareLocation(c,approach){
+ if(c.case86)return;
  if(landing(c.desc)||/punkt dojazdu do terenu|monitoring|alarm z monitor|policja prosi/i.test(c.desc)||!c.street)return;
  const roll=Math.random();
  if(roll>=(c.isExpressway ? .35 : .13))return;
@@ -11397,6 +11412,7 @@ function enRouteFacts(e,v){
 
 // 8.13 • rozmowy CPR i rozwój sytuacji. Terminy połączeń w ms, zdarzenia w sekundach gry.
 function brief112(c){
+ if(case86(c))return "/Rozmowa trwa/ "+case86(c).brief;
  // Oddziel fakty bez rozcinania nazw ulic, numerów pięter, inicjałów ani wartości dziesiętnych.
  const raw=String(c.desc||'').replace(/^\s*\/rozmowa trwa\/\s*/i,'').trim();
  const parts=raw.replace(/(?<![\p{L}\d])((?:ul|al|pl|os|gm|dr|prof|św|ks|gen|im|mjr|nr|ok|godz|woj|pow|m|np|tj|km|tys)|[A-ZĄĆĘŁŃÓŚŹŻ]|\d+(?=\.\s*(?:piętr|pietr|kondygn)))\.(?=\s+\S)/giu,'$1\uE000')
@@ -11512,7 +11528,14 @@ function recordUpdate112(e,c){
  e.radioLogs.push('<div style="color:#76dcff">'+getSimulationTimeOnly()+' CPR • '+c.detail.replace(/[<>&]/g,' ')+'</div>');
 }
 function bindDispatch(e,p){
- if(p.recon814)e.recon814=p.recon814;
+ if(case86(p)){
+  if(p.city===e.city&&prgAddressNorm(p.street)===prgAddressNorm(e.street)&&p.type===e.type){
+   const row=case86(p);
+   e.case86=row.id;e.recon814=row.recon;e.storyChecked=true;
+   e.people={injured:row.patients,dead:0,critical:row.id===21};
+   e.remainingSeconds=90*row.count+Math.floor(Math.random()*60);
+  }
+ }else if(p.recon814)e.recon814=p.recon814;
  e.cprRef=p.id;e.dispatchKind=p.dispatchKind;e.chain=p.chain;e.repeatNo=p.repeatNo;
  if(p.repeatNo){e.monitoringAlarm=true;e.falseAlarmCandidate=true;}
  if(p.openLine){
@@ -11669,7 +11692,10 @@ function enrich813(c){
   else if(urban&&r>=.35&&r<.37)variant813(c,'mains','Inne MZ','Awaria magistrali wodociągowej. Woda zalewa ulicę, spadek ciśnienia w okolicy.','Pogotowie wodociągowe');
  }
  if(!c.dispatchKind&&/kolej|pociag|na torach/.test(normalizeRadioText(c.desc))){c.dispatchKind='train';c.caller='Maszynista';}
- if(!c.dispatchKind&&normal&&!isRoadCall(c)&&!trafficScene(c)&&Math.random()<.38)chooseLocal814(c,s,clock);
+ if(!c.dispatchKind&&normal&&!isRoadCall(c)&&!trafficScene(c)){
+  if(!c.monitoringAlarm&&!c.search&&!c.chain&&!isStormWeather()&&!activeWeatherEpisode&&Math.random()<.24&&choose86(c,clock))return;
+  if(Math.random()<.38)chooseLocal814(c,s,clock);
+ }
 }
 function startMains813(e){
  regional.mains813={lat:e.lat,lng:e.lng,until:simClockSeconds+10800};
@@ -12262,6 +12288,7 @@ function cprServices83(c){
  if(c.services83)return c.services83;
  const choices=c.services83=[];
  if(Math.random()>=.5)return choices;
+ if(case86(c)){choices.push(...case86(c).services);return choices;}
  const n=normalizeRadioText(c.desc+' '+(c.subtype||''));
  const add=k=>{if(!choices.includes(k))choices.push(k)};
  if(/wypad|potrac|zderz|dachow|koliz|karambol|ecall|na torach|poszukiwan|zagin|samoboj|uwiez|otwarcie mieszkania|pozar.*(?:budyn|domu|mieszkan|hali|sklep)/.test(n))add('police');
@@ -12360,4 +12387,129 @@ function arrive83(ev,v,tablet){
      if(!ev.search.asked){ev.search.asked=true;actionReport(ev,'W podanym miejscu nic nie widać. Sprawdźcie lokalizację ze zgłaszającym.');}
  }else if(ev.found83){ev.remainingSeconds=Math.min(ev.remainingSeconds||12,12);incidentUpdate(ev,v,ev.reconReport,currentCountyCallsign,true);}else triggerArrivalRadioReport(ev, v);
 
+}
+
+// 8.16 • Zgłoszenia lokalne. Adres punktu spotkania nie oznacza numeru obiektu.
+const areas86={
+ blok:['Braci Wieniawskich 7','Braci Wieniawskich 12','Marii Koryznowej 4','Marii Koryznowej 8','Pana Balcera 9','Pana Balcera 12'],
+ stolarnia:['Zemborzycka 55E'],aqua:['Aleje Zygmuntowskie 4'],pralnia:['Przesmyk 7'],
+ autobus:['Plac Dworcowy 1','Al. Wincentego Witosa 32'],kompost:['Metalurgiczna 9B'],galeria:['Al. Wincentego Witosa 32','Lipowa 13'],
+ beton:['Budowlana 13'],betoniarka:['Budowlana 13'],przejazd:['Pszczela 19'],parking:['Lipowa 13'],
+ umcs:['Plac im. Marii Curie-Skłodowskiej 2'],szpital:['Dra Kazimierza Jaczewskiego 8'],
+ bocznica:['Antoniny Grygowej 32'],zuraw:['Jana Pawła II 19','Mełgiewska 74','Pana Balcera 12'],
+ sklep:['Al. Wincentego Witosa 32','Władysława Orkana 4'],piekarnia:['Koncertowa 11'],
+ zaklad:['Frezerów 9','Chemiczna 8','Metalurgiczna 24'],drewno:['Zemborzycka 55E']
+};
+const country86={
+ gospodarstwo:['Babin','Borkowizna','Bychawka Druga','Bychawka Pierwsza','Bogucin','Borzechów','Moszenki','Piotrowice Wielkie','Czółna','Krasienin','Ożarów'],
+ las:['Krężnica Jara','Prawiedniki','Zemborzyce Tereszyńskie'],
+ budowa:['Kalinówka','Motycz','Prawiedniki','Barak','Dąbrowica','Konopnica','Abramowice Kościelne']
+};
+country86.pole=country86.gospodarstwo;
+country86.dom=country86.budowa;
+areas86.osiedle=areas86.blok;
+areas86.mieszkanie=areas86.blok;
+country86.mieszkanie=country86.budowa;
+const categories86={transport:'P - Środki transportu drogowego',dom:'P - Obiekty mieszkalne',prod:'P - Obiekty produkcyjne, instalacje technologiczne',publiczny:'P - Instytucje, obiekty użyteczności publicznej',odpady:'P - Śmietniska, wysypiska',sklad:'P - Obiekty magazynowe, place składowe',inne:'Inne MZ',wypadek:'MZ - Wypadek',pomoc:'MZ - Pomoc PRM',kolej:'MZ - Kolejowe',droga:'MZ - Drogowe',chem:'MZ - Chemiczne',bud:'MZ - Budowlane'};
+const cases86=[["osiedle", "transport", "odbior", "2", "0", "Śmieciarka", "Pali się ładunek śmieciarki podczas odbioru odpadów.", "Kierowca zatrzymał pojazd przy altanie śmietnikowej.", "Dym z komory ładunkowej, kabina wolna od ognia.", "Kierowca wskazał miejsce do rozładunku, zabezpieczamy teren.", "Sprawdzamy rozłożone odpady, pojedyncze ogniska jeszcze się tlą."],
+ ["blok", "dom", "zawsze", "2", "0", "Mieszkanie", "Pali się hulajnoga ładowana w przedpokoju.", "Lokator wyszedł z mieszkania, dym na klatce.", "Pali się akumulator przy drzwiach wejściowych, mieszkańcy na zewnątrz.", "Ogień nie przeszedł na wyposażenie pokoju.", "Kontrolujemy temperaturę akumulatora i zadymienie klatki."],
+ ["blok", "dom", "zawsze", "2", "0", "Mieszkanie", "Z suszarki bębnowej w łazience wydobywa się dym.", "Domownicy opuścili lokal.", "Pali się wnętrze suszarki, zadymiony przedpokój.", "Pożar ograniczył się do urządzenia.", "Sprawdzamy zabudowę łazienki i sąsiednie pomieszczenie."],
+ ["stolarnia", "prod", "praca", "3", "0", "Stolarnia", "Dym z instalacji odciągu trocin w stolarni.", "Operator widział iskry przy filtrze.", "Tli się pył w filtrze, zadymiona część hali.", "Obsługa zatrzymała linię, sprawdzamy przebieg odciągu.", "W przewodzie znaleźliśmy jeszcze jedno ognisko żaru."],
+ ["zaklad", "prod", "praca", "3", "0", "Hala produkcyjna", "Pali się taśmociąg w hali produkcyjnej.", "Pracownicy wyszli przed bramę zakładu. Ochrona czeka przy wjeździe do strefy przemysłowej, podano punkt spotkania.", "Pożar taśmy przy napędzie, dym pod dachem hali.", "Kierownik zmiany potwierdził wyjście wszystkich pracowników.", "Sprawdzamy konstrukcję nad przenośnikiem."],
+ ["aqua", "publiczny", "sport", "3", "0", "Kompleks sportowy", "Zadymienie sauny w kompleksie sportowym.", "Obsługa wyprowadza klientów ze strefy saun.", "Nadpalona okładzina za piecem, silne zadymienie kabiny.", "Personel potwierdził opuszczenie strefy przez klientów.", "Sprawdzamy przestrzeń za drewnianą okładziną."],
+ ["pralnia", "prod", "praca", "2", "0", "Pralnia przemysłowa", "Pali się urządzenie w hali pralni.", "Dym widoczny przy wylocie wentylacji.", "Pożar wsadu suszarki przemysłowej, dym w części roboczej.", "Sprawdzamy kanał wyrzutowy i sąsiednie maszyny.", "Brak oznak przeniesienia ognia na składowaną bieliznę."],
+ ["autobus", "transport", "kurs", "2", "0", "Autobus miejski", "W autobusie zapalił się powerbank pasażera.", "Kierowca zatrzymał autobus na przystanku przy wskazanym obiekcie, pasażerowie wychodzą.", "Nadpalony plecak na tylnym siedzeniu, pasażerowie wyszli.", "Sprawdzamy tapicerkę i podłogę przy siedzeniu.", "Temperatura baterii spada, pojazd pozostaje pod kontrolą przewoźnika."],
+ ["dom", "dom", "zawsze", "2", "0", "Dom jednorodzinny", "Dym z nawiewów w domu jednorodzinnym.", "Na poddaszu słychać trzaski przy centrali rekuperacji.", "Pali się centrala wentylacyjna na poddaszu.", "Sprawdzamy przejścia kanałów przez strop.", "Ogień nie objął więźby, kontrolujemy izolację."],
+ ["kompost", "odpady", "zawsze", "3", "0", "Kompostownia", "Dym z pryzmy odpadów zielonych na kompostowni.", "Pracownik zgłasza nagrzewanie się wnętrza pryzmy. Dojazd przez bramę zakładu, zgłaszający wskaże pryzmę.", "Żar w głębi pryzmy, prawdopodobne samozagrzanie materiału.", "Operator udostępnił ładowarkę do rozgarnięcia pryzmy.", "Po rozgarnięciu widoczne kolejne gorące miejsca."],
+ ["galeria", "wypadek", "sklep", "2", "1", "Galeria handlowa", "Dłoń dziecka uwięziona w schodach ruchomych.", "Ochrona zatrzymała urządzenie i czeka przy wejściu.", "Dłoń przy dolnej płycie schodów, dziecko przytomne.", "Na miejscu jest serwisant, rodzic przy dziecku.", "Dłoń uwolniona, dziecko wymaga oceny medycznej."],
+ ["beton", "wypadek", "praca", "3", "1", "Plac rozładunkowy", "Element betonowy przygniótł pracownika podczas rozładunku.", "Poszkodowany odpowiada na pytania. Zgłaszający czeka przy wjeździe na plac rozładunkowy.", "Noga przygnieciona prefabrykatem przy naczepie.", "Kierownik placu udostępnił sprzęt do podnoszenia ładunku.", "Pracownik uwolniony, przygotowujemy przekazanie medykom."],
+ ["osiedle", "wypadek", "odbior", "2", "1", "Śmieciarka", "Pracownik uwięziony w mechanizmie śmieciarki.", "Kierowca zatrzymał zgniatarkę, mężczyzna przytomny.", "Przedramię zakleszczone przy tylnej części zabudowy.", "Przewoźnik przysłał pracownika serwisu.", "Ratownicy uwolnili rękę poszkodowanego."],
+ ["przejazd", "kolej", "zawsze", "2", "0", "Przejazd kolejowy", "Samochód między zamkniętymi rogatkami na Pszczelej.", "Kierowca i pasażerowie wyszli z auta, adres wskazuje dojazd do przejazdu.", "Auto stoi na przejeździe, ludzie są poza torowiskiem.", "Ustalamy z dyżurnym ruchu sytuację na szlaku.", "Pojazd poza przejazdem, sprawdzamy uszkodzenia z obsługą kolei."],
+ ["parking", "inne", "sklep", "1", "0", "Parking galerii", "Uszkodzony szlaban spadł na samochód przy wyjeździe.", "Ramię blokuje pas wyjazdowy.", "Ramię szlabanu opiera się o dach pojazdu, nikt nie ucierpiał.", "Ochrona kieruje samochody do innego wyjazdu.", "Ramię zabezpieczone, samochód opuścił pas wyjazdowy."],
+ ["mieszkanie", "inne", "zawsze", "1", "1", "Mieszkanie", "Potrzebna pomoc w zdjęciu obrączki ze spuchniętego palca.", "Zgłaszający nie może sam zdjąć biżuterii.", "Potwierdzam obrzęk palca, obrączka uciska dłoń.", "Przygotowujemy sprzęt do usunięcia obrączki.", "Obrączka zdjęta, kończymy interwencję."],
+ ["betoniarka", "droga", "praca", "3", "1", "Droga do zakładu", "Betonowóz przewrócił się przy wyjeździe z wytwórni.", "Z baku wycieka paliwo, kierowca poza kabiną.", "Pojazd na boku, wyciek przy poboczu, kierowca przytomny.", "Zabezpieczamy wyciek, jeden pas zajęty.", "Wyciek opanowany, do podniesienia pojazdu potrzebna pomoc drogowa."],
+ ["blok", "inne", "zawsze", "1", "0", "Budynek wielorodzinny", "Ścieki cofają się do mieszkań na parterze.", "Zalane dwie łazienki i korytarz przy piwnicy.", "Niedrożny odpływ budynku, poziom ścieków rośnie.", "Administrator sprawdza instalację z ekipą kanalizacyjną.", "Napływ ustał, sprawdzamy pomieszczenia poniżej parteru."],
+ ["gospodarstwo", "wypadek", "zboze", "3", "1", "Gospodarstwo rolne", "Noga rolnika uwięziona w podajniku ślimakowym.", "Maszyna stoi przy silosie, dojazd przez podwórze.", "Mężczyzna przytomny, noga zakleszczona w obudowie podajnika.", "Uzyskaliśmy dostęp do mechanizmu podajnika.", "Poszkodowany uwolniony, przygotowujemy go do transportu."],
+ ["pole", "chem", "oprysk", "2", "0", "Pole uprawne", "Wyciek środka ochrony roślin z opryskiwacza na polu.", "Rolnik czeka przy wjeździe na pole, numer wskazuje dojazd.", "Uszkodzony przewód opryskiwacza, skażony fragment gruntu.", "Właściciel przekazał nazwę preparatu, sprawdzamy zasięg wycieku.", "Wyciek zatrzymany, ciecz nie dotarła do rowu."],
+ ["gospodarstwo", "wypadek", "zawsze", "3", "1", "Posesja wiejska", "Nieprzytomna osoba w szambie na posesji.", "Rodzina widzi mężczyznę przez otwarty właz szamba.", "Jedna osoba wewnątrz zbiornika, utrudniony dostęp.", "Trwają działania ratownicze przy włazie.", "Poszkodowany wydobyty, prowadzimy działania medyczne."],
+ ["gospodarstwo", "wypadek", "zboze", "2", "1", "Gospodarstwo rolne", "Przenośnik zbożowy przewrócił się przy załadunku.", "Konstrukcja spadła na przyczepę, jedna osoba ranna.", "Uszkodzona podpora, operator poza maszyną, uraz barku.", "Zabezpieczamy konstrukcję opartą o przyczepę.", "Nie ma innych osób pod przenośnikiem."],
+ ["drewno", "sklad", "zawsze", "3", "0", "Plac składowy", "Dym ze składowanych zrębków drzewnych.", "Zgłaszający czeka przy drodze wjazdowej na plac. Wjazd od strony stolarni, pracownik wskaże skład.", "Tli się stos zrębków, zagrożona sąsiednia partia drewna.", "Oddzielamy palący się materiał od pozostałych zapasów.", "Kontrola temperatury wykazała żar przy spodzie stosu."],
+ ["budowa", "bud", "budowa", "3", "1", "Budowa domu", "Zawalił się szalunek na budowie domu jednorodzinnego.", "Jeden z pracowników nie może wydostać się z wykopu, adres wskazuje dojazd.", "Fragment deskowania przygniótł nogę robotnika.", "Zabezpieczamy niestabilną część szalunku.", "Pracownik uwolniony, teren pozostaje wygrodzony."],
+ ["umcs", "chem", "uczelnia", "2", "1", "Laboratorium UMCS", "Rozlano odczynnik w laboratorium chemicznym UMCS.", "Jedna osoba skarży się na pieczenie oczu, sala opuszczona. Pracownik wydziału wskaże wejście do laboratorium.", "Uszkodzone naczynie na stole laboratoryjnym, wyciek w jednej sali.", "Prowadzący przekazał kartę substancji, sprawdzamy korytarz.", "Poza laboratorium pomiary nie wykazały zagrożenia."],
+ ["szpital", "inne", "zawsze", "2", "0", "Szpital", "Awaria instalacji tlenu medycznego na oddziale.", "Personel zgłasza spadek ciśnienia w części sal. Zgłaszający wskaże pawilon przy głównym wjeździe.", "Usterka na jednej kondygnacji, personel uruchomił zasilanie rezerwowe.", "Technicy szpitala sprawdzają odcinek instalacji.", "Oddział potwierdził ciągłość zasilania pacjentów w tlen."],
+ ["bocznica", "kolej", "zawsze", "2", "0", "Bocznica kolejowa", "Wagon towarowy wykoleił się podczas manewrów na Tatarach.", "Pracownik kolei wskaże wjazd od Grygowej, adres jest punktem spotkania.", "Jeden wózek wagonu poza szynami, wagon stoi pionowo.", "Sprawdzamy ładunek wspólnie ze służbami kolejowymi.", "Nie ma wycieku, wagon pozostaje do dyspozycji kolei."],
+ ["zuraw", "pomoc", "budowa", "3", "1", "Plac budowy", "Operator zasłabł w kabinie żurawia wieżowego.", "Brygadzista czeka przy wjeździe na budowę, podano punkt spotkania.", "Operator przytomny, nie jest w stanie samodzielnie zejść.", "Ratownicy dotarli do kabiny, przygotowują ewakuację.", "Operator sprowadzony na poziom placu budowy."],
+ ["sklep", "chem", "sklep", "2", "0", "Sklep spożywczy", "Syczenie i nietypowy zapach przy ladzie chłodniczej.", "Kierownik wyprowadził klientów ze sklepu.", "Nieszczelność instalacji chłodniczej, sklep pusty.", "Serwis zlokalizował uszkodzenie na zapleczu.", "Po usunięciu nieszczelności powtarzamy pomiary."],
+ ["piekarnia", "prod", "piekarnia", "2", "0", "Piekarnia", "Pali się piec przemysłowy w piekarni.", "Pracownik zgłasza dym nad linią wypieku.", "Pożar przy komorze wypiekowej, dym w hali.", "Sprawdzamy przewód odprowadzający spaliny.", "Ogień nie przeszedł na dach piekarni."],
+ ["mieszkanie", "chem", "zawsze", "1", "0", "Mieszkanie", "Rozbito termometr rtęciowy w mieszkaniu.", "Na podłodze widoczne srebrne krople.", "Potwierdzam rozlaną rtęć w jednym pokoju.", "Sprawdzamy szczeliny podłogi przy listwie.", "Pozostałości zabezpieczone, kończymy kontrolę pomieszczenia."],
+ ["mieszkanie", "chem", "zawsze", "2", "2", "Mieszkanie", "Dwie osoby kaszlą po zmieszaniu środków czystości.", "Zgłaszający wyszli z łazienki, ostry zapach w mieszkaniu.", "Źródło oparów w łazience, obie osoby poza lokalem.", "Sprawdzamy sąsiednie mieszkania i klatkę schodową.", "Po przewietrzeniu kończymy pomiary w lokalu."],
+ ["mieszkanie", "inne", "zawsze", "2", "0", "Mieszkanie", "Słychać syk przy butli z tlenem medycznym w domu.", "Opiekun zgłasza nieszczelność przy reduktorze.", "Nieszczelność zestawu tlenowego, pacjent ma zapasowe źródło tlenu.", "Sprawdzamy pomieszczenie i kontaktujemy się z dostawcą.", "Zestaw zabezpieczony, opiekun potwierdził działanie urządzenia zapasowego."],
+ ["las", "chem", "dzien", "2", "0", "Droga przy lesie", "Porzucone pojemniki z nieznaną cieczą przy lesie.", "Jeden pojemnik przecieka, świadek czeka przy podanym adresie i wskaże drogę do lasu.", "Trzy nieopisane kanistry przy leśnym dukcie, miejscowy wyciek.", "Sprawdzamy czy ciecz przedostała się do rowu.", "Pojemniki zabezpieczone, ustalamy odbiór odpadów."],
+ ["zaklad", "chem", "praca", "3", "2", "Zakład przemysłowy", "Dwóch pracowników zasłabło podczas czyszczenia zbiornika.", "Jeden nadal w środku, drugi przy włazie. Na miejscu pokieruje ochrona, podano punkt spotkania.", "Podejrzenie zatrucia oparami, utrudniony dostęp do wnętrza.", "Ratownicy dotarli do drugiego pracownika.", "Obaj pracownicy poza zbiornikiem, trwa kontrola atmosfery w hali."]].map(([area,code,period,count,patients,site,brief,detail,recon,first,last],i)=>{
+ const subtype=categories86[code],id=i+1;
+ const services=({14:['police','rail'],17:['police','tow'],18:['waterworks'],20:['environment'],24:['building'],27:['rail'],34:['police','environment']})[id]||[];
+ if(+patients&&id!==16)services.push('prm');
+ return {id,area,subtype,type:subtype.startsWith('P -')?'P':'MZ',period,count:+count,patients:+patients,site,brief,detail,recon,first,last,services};
+});
+function time86(row,clock,weather=currentWeather){
+ const h=clock.hour,m=clock.date.getMonth()+1,d=clock.date.getDay(),day=clock.phase==='Dzień';
+ const dry=!/deszcz|burz|śnie|grad|ulew|marzn|wichur|wiatr|mżaw/i.test(weather?.condition||'');
+ const works=day&&h>=6&&h<19&&d!==0;
+ return !!({zawsze:true,dzien:day,praca:h>=6&&h<19&&d!==0,odbior:h>=6&&h<17&&d!==0,
+  sport:h>=7&&h<22,kurs:h>=5&&h<23,sklep:h>=9&&h<21&&d!==0,
+  budowa:works&&dry&&weather.temperature>0,zboze:day&&m>=7&&m<=10&&dry,
+  oprysk:day&&m>=4&&m<=9&&dry&&weather.temperature>=8&&weather.temperature<=26,
+  uczelnia:h>=8&&h<18&&d>=1&&d<=5&&m!==7&&m!==8,piekarnia:h<14||h>=21})[row.period];
+}
+function point86(row,urban){
+ const streets=urban?areas86[row.area]:country86[row.area];
+ if(!streets)return;
+ for(let i=0,start=Math.floor(Math.random()*streets.length);i<streets.length;i++){
+  const key=streets[(start+i)%streets.length],city=urban?'Lublin':key;
+  if(!Object.hasOwn(locationsDatabase,city))continue;
+  const rural=urban?null:PRG_ADDRESS_DATA[city];
+  if(!urban&&!rural?.length)continue;
+  let chosen=urban?null:outingPick(rural);
+  if(!urban&&['pole','gospodarstwo','las'].includes(row.area)){
+   // Wybieramy rozproszoną zabudowę jako punkt spotkania, nie środek pola.
+   let least=Infinity;
+   for(let j=0;j<10;j++){
+    const r=outingPick(rural);
+    let nearby=0;
+    for(const a of rural){
+     if(((a[2]-r[2])*111000)**2+((a[3]-r[3])*70000)**2<150**2)nearby++;
+     if(nearby>=least)break;
+    }
+    if(nearby<least){chosen=r;least=nearby;}
+   }
+   if(least>12)continue;
+  }
+  const street=urban?key:prgAddress(chosen);
+  const point=prgExact(city,street);
+  if(!point||!Number.isFinite(point.lat)||!Number.isFinite(point.lng))continue;
+  const jrg=getJRGForCoordinates(point.lat,point.lng);
+  if(jrg&&!events.some(e=>e.status==='ACTIVE'&&e.city===city&&e.street===street))return {...point,city,street,jrg};
+ }
+}
+function install86(c,row,pt){
+ const {site,brief,detail,subtype,type,id}=row;
+ const desc=brief+' '+detail+(row.area==='gospodarstwo'?' Numer posesji wskazuje dojazd do gospodarstwa.':'');
+ Object.assign(c,pt,dispatchLocation({site,subtype,desc},desc,'',''),{scenario:true,case86:id,type,subtype,desc,brief814:brief,recon814:row.recon,caller:generateRandomPolishCaller()});
+}
+function choose86(c,clock){
+ const urban=c.city==='Lublin',poolData=urban?areas86:country86;
+ const history=regional.recent86??=[];
+ const pool=cases86.filter(r=>r.type===c.type&&poolData[r.area]&&time86(r,clock)&&!history.includes(r.id));
+ while(pool.length){
+  const row=pool.splice(Math.floor(Math.random()*pool.length),1)[0],pt=point86(row,urban);
+  if(!pt||regional.lastPlace86===pt.city+'|'+pt.street)continue;
+  regional.lastPlace86=pt.city+'|'+pt.street;
+  install86(c,row,pt);history.push(row.id);if(history.length>8)history.shift();return true;
+ }
+ return false;
+}
+function case86(e){return cases86[e.case86-1];}
+function force86(e,n){
+ const missing=Math.max(0,case86(e).count-n);
+ return {sufficient:missing===0,reason:missing?'Proszę o '+(missing===1?'jeszcze jeden zastęp':missing===2?'jeszcze dwa zastępy':'jeszcze trzy zastępy')+'.':'Siły i środki wystarczające.'};
 }
