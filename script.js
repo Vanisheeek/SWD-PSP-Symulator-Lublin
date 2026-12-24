@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.16.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.16.1 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -2291,11 +2291,11 @@ function localRadioReply(message, vehicle) {
         if (/obsad|ratownik/.test(q)) return assignment && ['TRAVEL','ONSITE'].includes(assignment.v.phase) && assignment.v.obsada != null ? `Obsada: ${assignment.v.obsada} ratowników.` : 'Obsadę potwierdzimy po skompletowaniu zastępu.';
         if (/mark|model|samochod|pojazd|czym/.test(q)) return `Pojazd: ${vehicle.name}.`;
         if (/rozpozn|poszkodowan|sytuac/.test(q)) return assignment?.v.phase==='ONSITE' ? 'Jesteśmy na miejscu. Szczegóły przekażemy po potwierdzeniu rozpoznania.' : 'Rozpoznanie podamy po dojeździe na miejsce.';
-        if (/dojazd|daleko|kiedy|gdzie|status|wyjazd/.test(q)) return assignment ? ({PREP:'Przygotowujemy się do wyjazdu.',TRAVEL:'Jesteśmy w trakcie dojazdu.',ONSITE:'Jesteśmy na miejscu zdarzenia.'}[assignment.v.phase]||'Status do potwierdzenia.') : 'Nie mamy obecnie aktywnego przydziału do zdarzenia.';
+        if (/dojazd|daleko|kiedy|gdzie|status|wyjazd/.test(q)) return assignment ? ({PREP:'Przygotowujemy się do wyjazdu.',TRAVEL:'W drodze, dojazd za '+driveETA(assignment.v)+'.',ONSITE:'Jesteśmy na miejscu zdarzenia.'}[assignment.v.phase]||'Status do potwierdzenia.') : 'Nie mamy dyspozycji wyjazdu.';
     }
     if (/rozpozn|zameld|podaj/.test(q)) return 'Przyjąłem, przekażemy meldunek po potwierdzeniu sytuacji.';
-    if (/jedzie|jada|dojedzie|dodyspon|zwyzka/.test(q)) return pick(['Przyjąłem informację o dodatkowych siłach.','Doszło, dziękuję za informację.','Przyjąłem, będziemy uwzględniać dodatkowe zastępy.']);
-    if (/udaj|udac|jedz|wyjazd|dyspon|alarm|pozar|wypadek|kolizj|zadym|otwarcie/.test(q)) return pick(['Przyjąłem dyspozycję.','Doszło, przyjąłem lokalizację i rodzaj zdarzenia.','Zrozumiałem, przyjąłem zgłoszenie.']);
+    if (/jedzie|jada|dojedzie|dodyspon|zwyzka/.test(q)) return pick(['Przyjąłem informację o dodatkowych siłach.','Doszło, dziękuję za informację.','Przyjąłem, czekamy na dojazd.']);
+    if (/udaj|udac|jedz|wyjazd|dyspon|alarm|pozar|wypadek|kolizj|zadym|otwarcie/.test(q)) return pick(['Przyjąłem dyspozycję.','Doszło, adres mamy.','Zrozumiałem, przyjąłem zgłoszenie.']);
     return 'Proszę powtórzyć.';
 }
 async function answerMainRadioOspCall(message, unit, selectedVehicle, alias) {
@@ -3484,17 +3484,20 @@ function evaluateTacticalForces(ev) {
 
 function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null) {
     const q = String(userQuestion || '').toLocaleLowerCase('pl-PL');
+    if(vehicle&&vehicle===incidentLead(ev)){
+      const answer=proposal861(ev,normalizeRadioText(q));if(answer)return answer;
+    }
     const facts=vehicle&&radioFacts(normalizeRadioText(userQuestion),ev,vehicle);if(facts)return facts;
     const desc = String(ev.desc || '').toLocaleLowerCase('pl-PL');
     const tactical = evaluateTacticalForces(ev);
-    const isSmall = /śmietnik|kosz|szerszeni|konar|mały pożar trawy/.test(desc);
+    
     const isOnScene = vehicle?.phase === 'ONSITE';
     const prefix = `${currentCountyCallsign}, tu ${kdrCallsign}. `;
     const statusQuestion = /status|gdzie|dojazd|ile.*(minut|sekund)|kiedy|wyjazd|gotow/.test(q);
-    if (!vehicle) return `${prefix}Brak zastępu przypisanego do odpowiedzi. Bez odbioru.`;
-    if(vehicle.awaitAlarm)return 'Nie otrzymaliśmy alarmu.';if (vehicle.phase === 'PREP') return `${prefix}${vehicle.pzrEventId != null ? 'Jesteśmy na zabezpieczeniu rejonu, przygotowujemy wyjazd.' : 'Trwa alarmowanie i przygotowanie do wyjazdu.'} Dojazd i rozpoznanie zgłosimy później. Bez odbioru.`;
+    if (!vehicle) return 'Do którego zastępu wywołanie?';
+    if(vehicle.awaitAlarm)return 'Nie otrzymaliśmy alarmu.';if (vehicle.phase === 'PREP') return `${prefix}${vehicle.pzrEventId != null ? 'Jesteśmy na zabezpieczeniu rejonu, przygotowujemy wyjazd.' : 'Przygotowujemy wyjazd.'} Dam znać, jak ruszymy. Bez odbioru.`;
     if (vehicle.phase === 'RETURN') return `${prefix}Jesteśmy w drodze powrotnej, pozostało około ${formatMMSS(vehicle.returnTime)}. Bez odbioru.`;
-    if (vehicle.phase === 'DONE') return `${prefix}${vehicle.refusalReason ? 'Nie wyjechaliśmy: ' + vehicle.refusalReason : 'Zakończyliśmy przypisanie do tego zdarzenia.'} Bez odbioru.`;
+    if (vehicle.phase === 'DONE') return `${prefix}${vehicle.refusalReason ? 'Nie wyjechaliśmy: ' + vehicle.refusalReason : 'Jesteśmy już w bazie.'} Bez odbioru.`;
     if (vehicle.phase === 'TRAVEL' && statusQuestion) return `${prefix}Jesteśmy w drodze do ${getSafePlace(ev)}, przewidywany dojazd za ${driveETA(vehicle)}. Bez odbioru.`;
     if (ev.falseAlarmDetected) {
         if (/zakończ|zakoncz|odwoł|potwierd|alarm|fałsz|falsz/.test(q)) return `${prefix}Potwierdzamy, że po rozpoznaniu nie stwierdziliśmy zagrożenia. Zgłoszenie kwalifikujemy jako alarm fałszywy, prosimy o odwołanie pozostałych sił i zakończenie zdarzenia. Bez odbioru.`;
@@ -3503,33 +3506,35 @@ function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null)
     if (ev.reconReport && /rozpoznan|sytuacj|co się dzieje|co sie dzieje|jak wygląda|jak wyglada|status/.test(q)) return `${prefix}${ev.reconReport.replace(/^.*?tu [^.]+\.\s*/i, '').replace(/\bBez odbioru[.!]?/gi, '').trim()} Bez odbioru.`;
     if (/mark(a|ę)|producent|model|podwozi|samoch[oó]d|pojazd|zabudow/.test(q)) {
         const vehicleDescription = String(vehicle?.name || '').trim();
-        if (vehicleDescription) return `${prefix}Nasz pojazd to ${vehicleDescription}. Dane podajemy zgodnie z kartą pojazdu. Bez odbioru.`;
-        return `${prefix}Nie mamy potwierdzonych danych o marce i modelu pojazdu w aktualnym profilu. Bez odbioru.`;
+        if (vehicleDescription) return `${prefix}${vehicleDescription}. Bez odbioru.`;
+        return `${prefix}Sprawdzę oznaczenie i podam. Bez odbioru.`;
     }
     if (/obsad(a|ę)|ilu (jest|macie)|ile (os[oó]b|ratownik)/.test(q)) {
-        if (Number.isFinite(Number(vehicle?.obsada))) return `${prefix}W profilu naszego zastępu wpisana jest nominalna obsada ${vehicle.obsada} osób. Rzeczywisty skład zgłosimy po zebraniu załogi. Bez odbioru.`;
-        return `${prefix}Nie mamy potwierdzonej liczby osób w aktualnej obsadzie. Bez odbioru.`;
+        return crewRadioReply(vehicle);
     }
-    if (!isOnScene) return `${prefix}Nasz zastęp jest jeszcze w drodze na miejsce zdarzenia, po dojeździe przekażemy rozpoznanie. Bez odbioru.`;
+    if (!isOnScene) return `${prefix}Jeszcze w drodze. Po dojeździe podam rozpoznanie. Bez odbioru.`;
     if (ev.falseAlarmDetected && /siły|środki|srodki|dodatkow|zrm|policj/.test(q)) return `${prefix}Zagrożenia nie potwierdzono, dodatkowe siły ani służby nie są potrzebne.`;
     if (ev.recognitionPending && /siły|środki|srodki|dodatkow|zrm|policj/.test(q)) return `${prefix}Trwa rozpoznanie, zapotrzebowanie potwierdzimy po jego zakończeniu.`;
     if (/siły|środki|srodki|dodatkow|zastęp|wystarcz|wsparci/.test(q)) return `${prefix}${tactical.reason} Bez odbioru.`;
-    if (/poszkod|rann|osób|osoby|ofi(ar|er)/.test(q)) return `${prefix}Na tę chwilę nie potwierdzamy liczby osób poszkodowanych. Prowadzimy rozpoznanie i przekażemy informację po sprawdzeniu miejsca zdarzenia. Bez odbioru.`;
+    if (/poszkod|rann|osób|osoby|ofi(ar|er)/.test(q)) return ev.reconReport?(peopleReport(ev)||'Nie stwierdziliśmy poszkodowanych.'):'Sprawdzamy, za chwilę podam liczbę osób.';
     if (/zrm|pogotow|karet|medyczn/.test(q)) {
-        if (ev.serviceArrivals?.prm) return `${prefix}ZRM jest już na miejscu, dodatkowego zespołu obecnie nie potrzebujemy.`;
-        if (ev.services?.prm) return `${prefix}ZRM został zadysponowany do zdarzenia. Po rozpoznaniu przekażemy informacje o osobach poszkodowanych. Bez odbioru.`;
-        return isSmall
-            ? `${prefix}Na tę chwilę nie stwierdziliśmy potrzeby zadysponowania ZRM. Jeśli sytuacja się zmieni, niezwłocznie zgłosimy. Bez odbioru.`
-            : `${prefix}Prowadzimy rozpoznanie pod kątem osób poszkodowanych. Na tę chwilę nie potwierdzamy potrzeby ZRM. Bez odbioru.`;
+        if (ev.serviceArrivals?.prm) return 'ZRM już na miejscu.';
+        if (serviceDone(ev,'prm'))return 'ZRM zakończył działania.';
+        if (ev.services?.prm) return 'ZRM w drodze.';
+        if(ev.people?.injured)return 'Potrzebujemy ZRM. '+peopleReport(ev);
+        return ev.reconReport?'Na razie ZRM nie potrzebujemy.':'Jeszcze sprawdzamy, czy ktoś ucierpiał.';
     }
-    if (/policj|patrol/.test(q)) return ev.serviceArrivals?.police ? `${prefix}Patrol Policji jest już na miejscu, dodatkowego patrolu nie potrzebujemy.` : ev.services?.police
-        ? `${prefix}Policja została zadysponowana. Prosimy o potwierdzenie dojazdu patrolu. Bez odbioru.`
-        : `${prefix}Prosimy o zadysponowanie patrolu Policji do zabezpieczenia miejsca zdarzenia. Bez odbioru.`;
-    if (/woda|zasilan|hydrant/.test(q)) return `${prefix}Sprawdzamy możliwość zasilania wodnego na miejscu. Przekażemy meldunek po rozpoznaniu dostępnego źródła wody. Bez odbioru.`;
+    if (/policj|patrol/.test(q)) {
+        if(ev.serviceArrivals?.police)return 'Patrol na miejscu.';
+        if(serviceDone(ev,'police'))return 'Patrol już odjechał.';
+        if(ev.services?.police)return 'Czekamy na patrol.';
+        return isRoadCall(ev)||neededServices(ev).includes('police')?'Podeślij patrol do zabezpieczenia miejsca.':'Na razie patrolu nie trzeba.';
+    }
+    if (/woda|zasilan|hydrant/.test(q)) return waterGap(ev)?waterRequest(ev):ev.intake83||'Sprawdzamy zasilanie, za chwilę dam znać.';
     if (/sytuacj|rozpoznan|co się dzieje|co sie dzieje|jak wygląda|jak wyglada|status/.test(q)) return `${prefix}Prowadzimy rozpoznanie zdarzenia: ${ev.desc || 'zgłoszone zagrożenie'}. Potwierdzimy zakres zagrożenia i potrzebne siły po sprawdzeniu miejsca. Bez odbioru.`;
     if (/przyjąłem|przyjalem|zrozumiałem|zrozumialem|odbiór|odbior/.test(q)) return `${prefix}Przyjąłem. Działamy dalej. Bez odbioru.`;
-    if (/zakończ|zakoncz|opanowan|ugaszon/.test(q)) return `${prefix}Działania są w toku. Nie zgłaszamy jeszcze zakończenia; przekażemy meldunek po opanowaniu zagrożenia. Bez odbioru.`;
-    return prefix+'Powtórz pytanie, czego dokładnie potrzebujesz?';
+    if (/zakończ|zakoncz|opanowan|ugaszon/.test(q)) return ev.contained||ev.overhaul?'Sytuacja opanowana, jeszcze działamy.':ev.developmentReport||'Jeszcze działamy. Zgłoszę zakończenie.';
+    return prefix+(/dojaz|wjazd|bram/.test(q)?'Powtórz, od której strony mamy wjechać?':/zastep|wsparc|woz/.test(q)?'Pytasz o dodatkowy zastęp czy o te, które już jadą?':'Nie przyjąłem końcówki, powtórz.');
 }
 
 function createRadioWindow(evId) {
@@ -6261,6 +6266,9 @@ async function radioAnswerDelay(text,id) {
 }
 async function scheduleRadioAnswer(text,id,callback) { if(await radioAnswerDelay(text,id)) callback(); }
 function incidentUpdate(ev,v,text,recipient=currentCountyCallsign,direct=false) {
+    if(recipient!==currentCountyCallsign&&v.phase==='TRAVEL'&&ev.vehicles.some(x=>x.phase==='ONSITE'&&radioVehicleLabel(x.id)===recipient)){
+      v.contact861=ev.id;closeKnown861(ev);
+    }
     if(v.phase==='TRAVEL'&&!radioReady83(ev)&&recipient===currentCountyCallsign){
       const safe=String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       logToMainRadio(radioVehicleLabel(v.id)+' ➔ '+currentCountyCallsign,safe,'#ffcc00',true,true);
@@ -9071,8 +9079,8 @@ function extraOspTick(e){
   const car=ospExtraCandidates(q).find(x=>Number(x.obsada)>=3&&ospExtraCrew(q,x));
   if(!car)continue;
   v.secondOffer={id:car.id,until:simClockSeconds+1800};
-  if(Math.random()<.30)operationalPhone('station','Naczelnik • '+unit.name,'Mamy dodatkową obsadę na '+car.id+' do karty '+e.id+'. Możecie nas zaalarmować.',e.id);
-  else ospDispatchSay(q,ospRadioName(unit)+', zebraliśmy dodatkową obsadę. Możemy wysłać '+car.id+' w sile '+car.obsada+' osób. Wyjeżdżać?');
+  if(Math.random()<.30)operationalPhone('station','Naczelnik • '+unit.name,'Mamy jeszcze obsadę na '+car.id+'. Wysłać drugi zastęp? Chodzi o '+getSafePlace(e)+'.',e.id);
+  else ospDispatchSay(q,'Lublin 998, '+ospRadioName(unit)+'. Mamy obsadę na drugi samochód. Wysłać drugi zastęp?');
  }
 }
 function secondOspOffers(){
@@ -9442,6 +9450,7 @@ function commandTick(e){
  if(e.finding)return;
  witnessTick(e);
  if(!leader||!e.reconReport||e.closure||e.overhaul)return;
+ closeKnown861(e);
  if(e.questionEnabled==null)e.questionEnabled=Math.random()<.35;
  if(!e.questionEnabled)return;
  e.answers||=[];
@@ -9449,13 +9458,15 @@ function commandTick(e){
  if(e.answers.length>=3||e.kdrQuestion||e.enRouteQuestion&&Date.now()-e.enRouteQuestion.askedAt<180000)return;
  e.questionAt??=simClockSeconds+180;
  if(simClockSeconds<e.questionAt)return;
- const coming=active.filter(v=>v.phase==='TRAVEL'&&!v.toPoint);
+ const coming=incoming861(e);
+ const unknown=coming.filter(v=>v.reported861!==e.id&&!known861(e,v));
+ const ospUnknown=unknown.filter(ospOnCard861);
  const options=[
- ...['police','prm'].map(k=>[k,(k==='prm'?e.people?.injured>0:isRoadCall(e))&&!serviceDone(e,k)&&!e.serviceArrivals?.[k],'Potwierdź, czy '+(k==='prm'?'ZRM został już powiadomiony?':'Policja została już powiadomiona?')]),
- ['lift',coming.some(v=>/^S[HD]/i.test(v.name)),'Jaki czas dojazdu podnośnika lub drabiny?'],
- ['osp',coming.some(v=>/^OSP/.test(v.unitName)),'Która OSP do nas jedzie?'],
- ['energy',e.services?.energy&&!serviceDone(e,'energy'),'Masz już informację o odłączeniu prądu?'],
- ['count',coming.length&&!e.answers.some(a=>a.key==='osp'&&a.answer&&a.fleet===coming.map(v=>v.id).sort().join()),'Ile zastępów jeszcze do mnie jedzie?'],
+ ...['police','prm'].map(k=>[k,(k==='prm'?e.people?.injured>0:isRoadCall(e))&&!e.services?.[k]&&!serviceDone(e,k)&&!e.serviceArrivals?.[k],'Potwierdź, czy '+(k==='prm'?'ZRM został już powiadomiony?':'Policja została już powiadomiona?')]),
+ ['lift',unknown.some(v=>/^S[HD]/i.test(v.name)),unknown.some(v=>/^SH/i.test(v.name))?'Za ile dojedzie podnośnik?':'Za ile dojedzie drabina?'],
+ ['osp',ospUnknown.length&&unknown.length===coming.length&&!e.answers.some(a=>a.key==='count'&&a.answer&&a.fleet===coming.map(v=>v.id).sort().join()),'Która OSP do nas jedzie?'],
+ ['energy',!e.currentOff&&e.services?.energy&&!serviceDone(e,'energy'),'Masz już informację o odłączeniu prądu?'],
+ ['count',unknown.length&&unknown.length===coming.length&&!e.answers.some(a=>a.key==='osp'&&a.answer&&a.fleet===coming.map(v=>v.id).sort().join()),'Ile zastępów jeszcze do mnie jedzie?'],
  ['water',waterGap(e),'Jak wygląda organizacja dowożenia wody?'],
  ['cpr',e.additionalCPR?.length,'Co wynika z kolejnych zgłoszeń CPR?'],
  ...['prm','lpr','police','gas'].map(k=>[k,e.services?.[k]&&!serviceDone(e,k)&&!e.serviceArrivals?.[k],'Czy wiadomo, kiedy dotrze '+serviceTypes[k][0]+'?'])
@@ -9481,6 +9492,11 @@ function deskReadback(e,v,text){
    const eta=n.match(/\bza (\d+) (?:min\w*|m)\b/);
    const name=unitsOSP.map(ospRadioName).filter(x=>x.length>4&&(' '+n+' ').includes(' '+normalizeRadioText(x.slice(4))+' ')).sort((a,b)=>b.length-a.length)[0];
    reply='Przyjąłem, czekamy na '+(service?.[0]||name||'wsparcie')+(eta?' – za '+eta[1]+' min':'')+'.';
+ }
+ if(reply&&v.phase==='ONSITE'&&/jedzie|jada|wyslalem|wysylam|w drodze|dojedzie/.test(n)){
+  const name=mentioned861(e,n);
+  if(name)for(const car of incoming861(e))if(car.unitName===name)car.notified861=e.id;
+  closeKnown861(e);
  }
  if(reply)v.deskNote5=text.slice(0,200);
  return reply;
@@ -9553,9 +9569,9 @@ function answerKdr(e,text){
  if(pending){q.time=simClockSeconds;q.reminded=false;return {lead,reply:'Przyjąłem, czekam na potwierdzenie.'};}
  q.fleet=activeSupportVehicles(e).filter(x=>x.phase==='TRAVEL'&&!x.toPoint).map(x=>x.id).sort().join();
  q.answer=text;(e.answers||=[]).push(q);delete e.kdrQuestion;e.questionAt=simClockSeconds+480;
- const reply=none?'Przyjąłem, bez dalszego wsparcia.':deskReadback(e,lead,text)||
+ const reply=none?'Przyjąłem, bez dalszego wsparcia.':(q.key==='osp'&&contact861(e,lead,n))||deskReadback(e,lead,text)||
   (timed?'Przyjąłem, czekamy na '+(q.key==='lift'?'sprzęt wysokościowy':serviceTypes[q.key][0])+'.':
-   q.key==='energy'?'Przyjąłem informację o zasilaniu.':q.key==='count'?'Przyjąłem liczbę zastępów w drodze.':q.key==='osp'?'Przyjąłem, czekamy na wsparcie.':'Przyjąłem informację ze stanowiska.');
+   q.key==='energy'?'Przyjąłem informację o zasilaniu.':q.key==='count'?'Przyjąłem, czekamy na dojazd.':q.key==='osp'?'Przyjąłem, czekamy na wsparcie.':'Przyjąłem.');
  lead.deskNote5=text.slice(0,200);
  return {lead,reply};
 }
@@ -10046,7 +10062,9 @@ function fieldMessages(e){
  if(!talk.enabled||talk.used.length>=4||simClockSeconds<talk.at)return;
  const choices=[];
  for(const x of peers){
-  if(x.phase==='TRAVEL')choices.push([x,'eta','Jak daleko jesteście?','Do celu jeszcze około '+driveETA(x)+'.']);
+  if(x.phase==='TRAVEL'){
+    if(!known861(e,x)&&x.travelTime>0)choices.push([x,'eta','Za ile będziecie na miejscu?','Dojazd za '+eta861(x)+'.']);
+   }
   else{
    if(e.type==='P'&&/^G(C|L)?BA/.test(x.name))choices.push([x,'hose','Przygotujcie dodatkową linię gaśniczą.','Przyjąłem, przygotowujemy linię.']);
    if(isRoadCall(e))choices.push([x,'road','Zabezpieczcie dojazd od waszej strony.','Przyjąłem, zabezpieczamy dojazd.']);
@@ -11296,6 +11314,14 @@ function dispatchFacts(e,v,n){
  if(e?.correction6&&/korekt|co popraw|co zmien/.test(n))return e.correction6;
  const answer=crewFacts5(e,v,n);if(answer)return answer;
  if(!e||!v||e.plannedOuting||e.type==='PZR'||v.awaitAlarm)return '';
+ if(v.phase==='ONSITE'&&incidentLead(e)===v&&/^(?:(?:30)?[1-6] (?:l )?\d\d )?(?:i |no |a |jak tam |jak )?(?:co u was|co tam|co macie|jak sytuacja|jak tam sytuacja|jak wyglada sytuacja|sytuacja|co na miejscu|jak to wyglada|co teraz|co sie dzieje|co z pozarem)$/.test(n)){
+   if(!e.reconReport)return 'Jesteśmy na miejscu, trwa rozpoznanie.';
+   if(e.falseAlarmDetected)return 'Zagrożenia nie potwierdziliśmy.';
+   const step=e.steps?.lines?.[(e.steps?.next||0)-1];
+   if(e.contained||e.overhaul)return 'Sytuacja opanowana.'+(e.overhaul?' Trwa dogaszanie.':'');
+   if(grassWork(e))return (e.fireStage?'Ogień nadal się rozprzestrzenia. ':'Pali się trawa. ')+'Około '+grassArea(e).value+' arów. '+grassStaff(e).reason;
+   return step||e.developmentReport||e.recon814||e.reconReport;
+ }
  if(/powtorz.*(?:adres|lokalizac)|jaki adres|dokad jedzie/.test(n)&&e.confirmedAccess)return 'Przyjąłem dojazd. '+e.confirmedAccess;
  if(e.story&&/drug.*swiad/.test(n))return e.story.reports[1]+' '+(e.story.result||'Sprawdzamy informację.');
  if(v.phase==='TRAVEL'&&e.smokeSeen&&/widac|zadym|widzicie|dym/.test(n))return 'Widzimy dym z dojazdu. Źródło ustalimy na miejscu.';
@@ -11316,12 +11342,17 @@ function dispatchFacts(e,v,n){
    if(!/zastep|auto|woz|samoch|pojazd/.test(n))return 'Doprecyzuj, chodzi o drugą osobę czy drugi zastęp?';
  }
  const answers=[];
+ if(/(?:jak sytuacja|co macie|jak tam u was|co na miejscu|jak to wyglada)/.test(n)&&/poszkod|rann|ile osob|przejezd|sily|wsparc|co z droga/.test(n)){
+   const stage=e.steps?.lines?.[(e.steps?.next||0)-1];
+   const state=e.contained?'Sytuacja opanowana.':stage||e.developmentReport||e.recon814;
+   if(state)answers.push(state);
+ }
  if(e.intake83&&/hydrant|czerpania/.test(n))answers.push(e.intake83);
  if(/powiadom|jedzie|wezwa|co z |kiedy|za ile/.test(n))for(const [k,re] of [['police',/polic|patrol/],['prm',/karet|zrm|pogotowie ratunk/]])if(re.test(n))answers.push(serviceTypes[k][0]+' – '+serviceAnswer83(e,k)+'.');
  const people=/ile (?:jest |macie |tam )?(?:osob|ludzi|poszkod|rann|ofiar)|ilu (?:rann|poszkod)|bilans/.test(n);
  const forces=/jak(?:ie|ich) (?:jeszcze |dodatkowych )?(?:sil|wspar|zastep)|(?:sil|sis).*wystar|wystarcz.*sil|czego (?:wam )?potrzeb|jakiego wspar/.test(n);
  const road=/przejezd|droga (?:wolna|otwarta|zamknieta|zablokowana)|co z droga|jak (?:z )?(?:ruchem|przejazdem)|czy (?:jest )?przejazd/.test(n);
- const units=/kto (?:jeszcze )?jedzie|jakie (?:osp|jednostki|zastepy).*jed|ktore (?:zastepy|osp).*dro/.test(n);
+ const units=/kto (?:jeszcze )?jedzie|jakie (?:osp|jednostki|zastepy).*jed|ktore (?:zastepy|osp).*dro|ktor[ae] osp.*jed|ile (?:jeszcze )?zastepow.*(?:jed|drodze)|kto (?:jeszcze )?(?:do was |do ciebie )?(?:dojezdza|jedzie)/.test(n);
  if(people){
    e.focus={topic:'people'};
    answers.push(peopleReport(e)||'Nie potwierdziliśmy poszkodowanych.');
@@ -11329,9 +11360,10 @@ function dispatchFacts(e,v,n){
  if(forces)answers.push(e.contained||e.closure?'Siły na miejscu wystarczą.':reinforcementStatus(e)||supportReason(e));
  if(road)answers.push(e.roadFlow?.text||'Nie mamy jeszcze potwierdzenia przejezdności.');
  if(units){
-   const cars=activeSupportVehicles(e).filter(x=>x.phase==='TRAVEL');
+   const cars=incoming861(e).filter(x=>!n.includes('osp')||ospOnCard861(x));
+   for(const car of cars)car.reported861=e.id;
    e.focus={topic:'units',ids:cars.map(x=>x.id)};
-   answers.push(cars.length?'W drodze '+cars.map(x=>x.id+' za '+driveETA(x)).join(', ')+'.':'Żaden kolejny zastęp nie jest obecnie w drodze.');
+   answers.push(cars.length?(n.includes('ile ')?'W drodze '+cars.length+'. ':'')+cars.map(x=>(ospOnCard861(x)?ospRadioName({name:x.unitName}):x.id.replace('[L]','-'))+' za '+driveETA(x)).join(', ')+'.':'Nikt więcej nie jedzie.');
  }
  if(/swiad|relacj/.test(n)&&e.story)e.focus={topic:'witness'};
  const detail=sceneAnswer(e,n);
@@ -11344,7 +11376,7 @@ function dispatchFacts(e,v,n){
    return [...new Set(answers)].join(' ');
  }
  if(/co (?:im |wam )?(?:przekazalem|mowilem)|ostatni[aey]? (?:informacja|ustalenie)/.test(n)&&e.answers?.length){
-   const a=e.answers.filter(x=>x.answer).at(-1);if(a)return 'Na pytanie „'+a.question+'” przekazałeś „'+a.answer+'”.';
+   const a=e.answers.filter(x=>x.answer).at(-1);if(a)return 'Ostatnio podałeś: '+a.answer.replace(/[.!]+$/,'')+'.';
  }
  return '';
 }
@@ -11373,6 +11405,7 @@ function radioProgress(e){
  if(e.finding)return;
  roadProgress(e);
  if(!e.reconReport||e.closure||e.overhaul||e.contained||!incidentLead(e))return;
+ closeKnown861(e);
  const q=e.kdrQuestion;
  if(q&&!q.reminded&&simClockSeconds-q.time>=480){
   const rolling=activeSupportVehicles(e).filter(v=>v.phase==='TRAVEL');
@@ -12011,7 +12044,7 @@ function grassStaff(e,cars=activeSupportVehicles(e)){
  const left=Math.max(0,need-count),teams=Math.ceil(left/4);
  const request=['','jeden zastęp','dwa zastępy','trzy zastępy','cztery zastępy','pięć zastępów'][teams];
  const reason=teams?'Proszę dosłać jeszcze '+request+' z tłumicami.':
-  assigned.some(v=>v.phase!=='ONSITE')?'Po dojeździe zadysponowanych zastępów siły wystarczą.':'Siły na miejscu wystarczą.';
+  assigned.some(v=>v.phase!=='ONSITE')?'Po dojeździe wsparcia wystarczymy.':'Siły na miejscu wystarczą.';
  return {sufficient:!left,left,teams,reason};
 }
 function fieldCorrection6(e){
@@ -12512,4 +12545,107 @@ function case86(e){return cases86[e.case86-1];}
 function force86(e,n){
  const missing=Math.max(0,case86(e).count-n);
  return {sufficient:missing===0,reason:missing?'Proszę o '+(missing===1?'jeszcze jeden zastęp':missing===2?'jeszcze dwa zastępy':'jeszcze trzy zastępy')+'.':'Siły i środki wystarczające.'};
+}
+
+// Kontekst jest przypisany do zastępu na konkretnej karcie, nigdy do całej zmiany.
+function ospOnCard861(v){return /^\s*\.?\s*OSP\b/i.test(v.unitName||'')}
+function known861(e,v){return v.notified861===e.id||spoke861(e,v)}
+function spoke861(e,v){
+ if(v.contact861===e.id)return true;
+ if(v.phase!=='TRAVEL'||v.checked861===e.id)return false;
+ v.checked861=e.id;
+ // Również rozmowy z karty rozpoczętej przed aktualizacją.
+ const line=radioVehicleLabel(v.id)+' ➔ ';
+ if((e.radioLogs||[]).slice(-35).some(x=>x.includes(line)&&!x.includes(line+currentCountyCallsign))){
+  v.contact861=e.id;return true;
+ }
+ return false;
+}
+function incoming861(e){
+ return activeSupportVehicles(e).filter(x=>x.phase==='TRAVEL'&&!x.toPoint&&!x.staged&&!x.dutyOfficer);
+}
+function closeKnown861(e){
+ const q=e.kdrQuestion;
+ if(!q||!['osp','count','lift'].includes(q.key))return;
+ const cars=incoming861(e).filter(x=>q.key==='osp'?ospOnCard861(x):q.key==='lift'?/^S[HD]/i.test(x.name):true);
+ if(!cars.length||cars.every(v=>known861(e,v)))delete e.kdrQuestion;
+}
+function mentioned861(e,n){
+ const names=[...new Set(activeSupportVehicles(e).filter(ospOnCard861).map(x=>x.unitName))];
+ const padded=' '+n+' ';
+ // Warianty nazwy w pytaniach o kontakt, np. „ze Świdnikiem Dużym”.
+ const matches=name=>{
+  const label=normalizeRadioText(ospRadioName({name}).slice(4));
+  const parts=label.split(' ');
+  return n.split(' ').some((_,i,words)=>parts.every((part,j)=>{
+   const got=words[i+j];if(!got)return false;
+   if(got===part)return true;
+   if(part.length<3)return false;
+   const stem=part.replace(/(ie|ki|a|y|e|i)$/,'');
+   if(stem.length<2)return false;
+   return got.startsWith(stem)&&/^(?:a|em|iem|ami|ie|owi|om|ym|ym[ia]|im|im[ia]|ej|ich|ych|u|ach|kiem|kim|ka|kami)$/.test(got.slice(stem.length));
+  }));
+ };
+ return names.sort((a,b)=>b.length-a.length).find(name=>matches(name)||[ospRadioName({name}).slice(4),ospGenitive({name})].some(s=>s&&padded.includes(' '+normalizeRadioText(s)+' ')));
+}
+function eta861(v){
+ const eta=driveETA(v);
+ const parts=eta.match(/^(\d+):(\d+) min$/);
+ if(!parts)return eta;
+ const m=Number(parts[1]),s=Number(parts[2]);
+ return [m?m+' min':'',s?s+' s':''].filter(Boolean).join(' ')||'kilka sekund';
+}
+function contact861(e,v,n){
+ const name=mentioned861(e,n);
+ if(!name)return '';
+ const cars=activeSupportVehicles(e).filter(x=>x.unitName===name);
+ const here=cars.some(x=>x.phase==='ONSITE'),rolling=cars.find(x=>x.phase==='TRAVEL');
+ const label=ospRadioName({name});
+ if(here&&!rolling)return label+' jest już na miejscu.';
+ if(!rolling)return label+' jeszcze nie zgłosiła wyjazdu.';
+ const talked=spoke861(e,rolling);
+ rolling.notified861=e.id;
+ const eta=eta861(rolling);
+ return (talked?'Mamy z nimi łączność. ':'Przyjąłem. ')+label+(here?' jedzie drugim wozem, dojazd za ':' dojedzie za ')+eta+'.';
+}
+function proposal861(e,n){
+ const lead=incidentLead(e);
+ if(!lead||e.regionalTrip||e.plannedOuting||e.status!=='ACTIVE')return;
+ if(!/drug|na dwa|na 2|dwoma|dwiema|dwa |2 |jeszcze|dodatko|doslac|dosylac|podeslac|poslac|podesylac/.test(n))return;
+ if(/\b(?:nie moge|nie mam jak|nie wysylam|nie wysylaj|nie moga|nie wyjada|nie wyjedzie|nie maja|nie ma mozliwosci|nie dam rady)\b/.test(n))return;
+ const name=mentioned861(e,n),cars=activeSupportVehicles(e).filter(x=>!x.dutyOfficer&&!x.toPoint&&!x.staged);
+
+ const previous=e.proposal861;
+ const follow=previous&&previous.lead===lead.id&&simClockSeconds-previous.at<600;
+ const second=/\b(?:na (?:dwa|2|dwoch)|dwa wozy|dwoma|dwiema|dwa auta|2 (?:auta|wozy|zastepy)|drugi(?:m|ego)?|druga|drugim)\b/.test(n);
+ if(!second&&!/jeszcze (?:jeden|jeden woz|1|jakis)|dodatkow\w* (?:woz|zastep|auto)|doslac|dosylac|podeslac|poslac|podesylac/.test(n))return;
+ if(/osob|poszkod|rann|swiad|pasazer|kierowc|pacjent|karet|zrm|patrol|polic|lpr|hydrant|pietr|lokal|butl|wezy|prad|adres|pytani|meldun|minute|minut|powrot|zawroc|odwol|zwolni|przedyspon/.test(n))return;
+ if(!/potrzeba|puszczac|brac|wyjazd na dwa|ma(?:ja|m|my)? (?:jeszcze |tez |tez im |ich )?(?:wyje|jecha|posla|wysla|dyspon|rusz|dosla|podje|jechac)|wyslac|wysylac|potrzeb|przyda|dysponowac|doslac|dosylac|podeslac|poslac|podesylac|chcesz|chcecie|moze (?:jechac|wyjechac)|moga wyjechac|mozliwosc wyjazdu|puscic|niech jada czy/.test(n)&&!(follow&&/^(?:a |to )?(?:ten |tym )?drug(?:i|im|iego)(?: tez)?$/.test(n)))return;
+ if(!name&&/\bosp\b/.test(n)&&!second&&!/doslac|podeslac|poslac|wyslac|dodatko/.test(n))return;
+ const source=name||(!/\bosp\b/.test(n)&&follow?previous.name:null);
+ const same=source?cars.filter(v=>v.unitName===source):[];
+ const label=source?ospRadioName({name:source}):'';
+ e.proposal861={lead:lead.id,name:source||null,at:simClockSeconds};
+ if(source&&same.length>1&&second)return label+' ma już dwa zastępy przy tym zdarzeniu. '+(same.some(v=>v.phase==='PREP')?'Trwa jeszcze alarmowanie.':same.some(v=>v.phase==='TRAVEL')?'Czekamy na dojazd.':'Oba są na miejscu.');
+ if(e.closure||e.falseAlarmDetected||e.found83)return 'Nie, kolejnego zastępu już nie trzeba.';
+ const gap=waterGap(e,true);
+ if(gap)return 'Tak. '+waterRequest(e);
+ if(e.contained||e.overhaul||e.finding)return 'Nie, mamy sytuację opanowaną. Wystarczymy na miejscu.';
+ if(!e.reconReport)return 'Jeszcze rozpoznajemy. Za chwilę podam, czy trzeba kogoś dosłać.';
+ const pending=reinforcementStatus(e);
+ if(pending.startsWith('Nadal potrzebne')){
+   if(/drabina|ciężki/.test(pending))return 'Potrzebuję konkretnego sprzętu. '+pending.split('.')[0]+'.';
+   return 'Tak, podeślij jeszcze jeden zastęp.';
+ }
+ if(grassWork(e)){
+  const need=grassStaff(e,cars);
+  if(!need.sufficient)return need.teams===1?'Tak, niech wyjadą. Potrzebuję jeszcze jednego zastępu z tłumicami.':'Tak. '+need.reason;
+ }else if(!evaluateTacticalForces({...e,vehicles:cars}).sufficient){
+   const more=detailedSupport(e,cars);return /wystarcz|nie potrzeb/.test(more)?more:'Tak. '+more;
+ }
+ if(cars.some(v=>v.phase==='TRAVEL'||v.phase==='PREP')){
+   if(second&&same.length===1&&same[0].phase==='TRAVEL')return 'Nie, wystarczy ten, który już jedzie. Drugi niech zostanie w remizie.';
+   return 'Nie, po dojeździe zadysponowanych zastępów wystarczymy.';
+ }
+ return 'Nie, na miejscu mamy wystarczające siły.';
 }

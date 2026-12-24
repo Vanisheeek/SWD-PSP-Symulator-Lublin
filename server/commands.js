@@ -127,6 +127,10 @@ async function applyCommand6(q) {
       const text=q.text==='__SWD_ACK__'?quickRadioAck():clean(q.text),call=paMatch(text,q.pa);
       if(/^(?:(?:lublin )?(?:998|98) dla )?(?:pa |punkt alarmowy )?(?:30)?1 10(?: |$)/.test(normalizeRadioText(text)))return null;
       swdPhoneTick();
+      if(!call&&q.text!=='__SWD_ACK__'){
+        const leadAnswer=leadTraffic861(q,text,ev);
+        if(leadAnswer)return leadAnswer;
+      }
       const location81=ospLocation81(q,text,ev);
       if(location81)return location81;
       const order6=radioOrders6(q,text,ev);
@@ -970,7 +974,7 @@ function contextRadioAnswer(q,text,selected){
  const statement=!text.includes('?')&&!/^(?:(?:a|no) )?(?:jak\w*|co|kto|ile|gdzie|kiedy|czy|ktory|po co|dlaczego|podaj\w*|powtorz\w*|prosze|zglaszam|nadaj|slucham$|wyjazd|wyjedz\w*|jedzcie|udaj\w*|zadysponuj|wyslij|wywoluje|dla|osp|jrg|pa|karta|potrzeb\w*|czas|adres|doszlo|zrozumiales|\d+)\b/.test(n);
  if(!targets.length&&preferred===pair.v.id&&!radioAck(text)&&statement&&n.length>1&&!ospDispatchQuestions.has(pair.v.unitName)){
    pair.e.enRouteInfo=text;
-   return say(pair.e,pair.v,pair.v.phase==='ONSITE'?'Przyjąłem informację, działamy na miejscu.':'Przyjąłem informację, uwzględnimy ją po dojeździe.');
+   return say(pair.e,pair.v,pair.v.phase==='ONSITE'?'Przyjąłem.':'Przyjąłem, sprawdzimy na miejscu.');
  }
 }
 
@@ -1227,4 +1231,36 @@ function ospLocation81(q,text,selected){
  if(prep)ospDispatchQuestions.delete(unit.name);
  delete v.address6;delete v.alarmQuestionAt;v.askedPrep6=true;v.deskNote5=text.slice(0,200);
  return say('Przyjąłem, '+getSafePlace(e)+'. '+(v.phase==='TRAVEL'?'Jesteśmy w drodze.':'Przygotowujemy wyjazd.'));
+}
+
+// Rozróżnij adresata wypowiedzi od OSP wymienionej w jej treści.
+function leadTraffic861(q,text,selected){
+ const n=normalizeRadioText(text),channel=q.op==='radio'?selected:null;
+ if(!n||/^(?:wszyst|do wszyst|zadysponuj|wyslij|odwol|zawroc|przedyspon|wyjedzcie)/.test(n))return;
+ const code=n.match(/^(?:(?:lublin )?(?:998|98) (?:dla )?|dla |do )?(?:30)?([1-6]) (?:l )?(\d\d)(?: |$)/);
+ const key=channel?'event:'+channel.id:'main',last=radioLastSender.get(key);
+ const id=code?'30'+code[1]+'[L]'+code[2]:last&&Date.now()-last.at<120000?last.id:null;
+ const e=channel||events.find(event=>event.status==='ACTIVE'&&id&&incidentLead(event)?.id===id);
+ if(!e||e.status!=='ACTIVE'||e.type==='PZR'||e.regionalTrip||e.plannedOuting)return;
+ const v=incidentLead(e);
+ if(!v||code&&v.id!==id)return;
+ const body=code?n.slice(code[0].length):n;
+ if(!body||/^(?:wyslij|zadysponuj|odwol|zawroc|wracaj|przedyspon|wyjedzcie|wszystkie|do wszystkich)\b/.test(body))return;
+ if(!code&&/^(?:osp |jrg |\d+ )/.test(body)&&!/(?:ma mozliwosc|moga wyjechac|ma wyjechac|moge wyslac)/.test(body))return;
+ let reply=proposal861(e,body);
+ if(!reply&&code&&/kontakt|lacznosc|co z|za ile|kiedy|jak daleko|gdzie/.test(body)){
+  const unit=mentioned861(e,body);
+  if(unit){
+   const peer=activeSupportVehicles(e).find(x=>x.unitName===unit&&x.phase==='TRAVEL');
+   if(peer&&/kontakt|lacznosc/.test(body)&&!spoke861(e,peer))reply='Jeszcze nie mieliśmy kontaktu. Według karty dojadą za '+eta861(peer)+'.';
+   else reply=contact861(e,v,body);
+  }
+ }
+ if(!reply)return;
+ const label=radioVehicleLabel(v.id);
+ dispatchLine(channel,currentCountyCallsign,label,text,true);
+ dispatchLine(channel,label,currentCountyCallsign,reply,false);
+ rememberRadioSender(key,v.id);
+ v.dialogue=[...(v.dialogue||[]),{question:text.slice(0,250),reply}].slice(-12);
+ return {last:v.id,event:e.id,until:Date.now()+120000};
 }
