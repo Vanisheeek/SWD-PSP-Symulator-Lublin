@@ -102,6 +102,13 @@ async function applyCommand6(q) {
     }
     case "main": case "radio": {
       if(q.op==="radio")checkCommand(ev);
+      const raw88=q.text==='__SWD_ACK__'?'Zgłaszam się.':clean(q.text),channel88=q.op==='radio'?ev:null;
+      const brief88=q.text==='__SWD_ACK__'&&pendingRadioCalls?.get(q.op==='main'?'main':'event:'+ev.id)?.items?.length?null:briefReply88(raw88,channel88,q.pa);
+      if(brief88)return brief88;
+      if(q.text!=='__SWD_ACK__'){
+        const watch=await watchOrder88(q,raw88,channel88);
+        if(watch)return watch;
+      }
       if(q.text==='__SWD_ACK__'&&q.op==='radio'&&ev.enRouteQuestion&&Date.now()-ev.enRouteQuestion.askedAt<180000){
         throw Error('Zastęp zadał pytanie. Wpisz odpowiedź radiową lub wybierz ją w oknie radia.');
       }
@@ -1263,4 +1270,47 @@ function leadTraffic861(q,text,selected){
  rememberRadioSender(key,v.id);
  v.dialogue=[...(v.dialogue||[]),{question:text.slice(0,250),reply}].slice(-12);
  return {last:v.id,event:e.id,until:Date.now()+120000};
+}
+
+async function watchOrder88(q,text,channel){
+ const n=normalizeRadioText(text).replace(/^(?:lublin )?(?:998|98) (?:dla )?/,'').replace(/^dla /,'');
+ if(!n||text.includes('?')||/wszystk|odwol|status|ile |za ile|czy |gdzie|wroc|sygnal|powtorz/.test(n))return;
+ const pool=[];
+ for(const e of events)for(const v of e.vehicles)if(v.watch88>simClockSeconds&&['DONE','RETURN'].includes(v.phase))pool.push({e,v});
+ if(!pool.length)return;
+ const ids=n.match(/\b(?:karta|karte|karty|karcie|zdarzenie|zdarzenia|id)(?: nr| numer)? (\d+)\b/);
+ const matches=pool.filter(({v})=>[v.id,v.id.replace('[L]','-'),code88(v)].map(normalizeRadioText).some(s=>s&&(n===s||n.startsWith(s+' '))));
+ const named=matches.length?matches:pool.filter(({v})=>ospOnCard861(v)&&[label88(v),label88(v).slice(4)].some(x=>(' '+n+' ').startsWith(' '+normalizeRadioText(x)+' ')));
+ const pair=named.length===1?named[0]:!named.length&&ids?pool.find(p=>p.v.askCard88>Date.now()&&p.v.id===q.pa?.last):null;
+ if(!pair)return;
+ const {e,v}=pair,who=radioVehicleLabel(v.id);
+ const answer=msg=>{
+  dispatchLine(channel,currentCountyCallsign,who,text,true);dispatchLine(channel,who,currentCountyCallsign,msg,false);
+  rememberRadioSender(channel?'event:'+channel.id:'main',v.id);
+  return {last:v.id,until:Date.now()+120000};
+ };
+ if(/koniec nasluchu|do bazy|do remizy|do koszar/.test(n)){delete v.watch88;return answer('Przyjąłem, kończymy nasłuch.')}
+ if(/nasluch|przyjalem|prawidlowo|zrozumialem/.test(n)&&!ids)return answer('Przyjąłem, zostajemy na nasłuchu.');
+ if(!ids&&!/wyjazd|jedz|dyspon|zglos|wzywa|dla |do zdarzenia/.test(n)&&![code88(v),label88(v),label88(v).slice(4),v.id,v.id.replace('[L]','-')].map(normalizeRadioText).includes(n))return;
+ const validDest=x=>x&&x!==e&&x.status==='ACTIVE'&&!x.regionalTrip&&!x.plannedOuting&&x.type!=='PZR'&&!x.closure;
+ const choices=events.filter(validDest);
+ const dest=channel||(ids?choices.find(x=>x.id===+ids[1]):choices.length===1?choices[0]:null);
+ if(!validDest(dest)||ids&&dest.id!==+ids[1]){
+  v.askCard88=Date.now()+120000;return answer('Zgłaszam się. Podaj numer aktywnej karty.');
+ }
+ const home=unitExactLocations[v.unitName],car=gearProfile(v.id,v.unitName);
+ const free=()=>validDest(dest)&&car&&!withdrawn(car)&&v.watch88>simClockSeconds&&['DONE','RETURN'].includes(v.phase)&&!getActivePzrForVehicle(v.id)&&!events.some(x=>x.vehicles.some(z=>z!==v&&z.id===v.id&&z.phase!=='DONE'&&!(x===dest&&z.awaitAlarm)))&&(v.phase==='RETURN'||car.status==='green'&&!plannedOutings.some(o=>o.vehicleId===v.id&&['departed','returning'].includes(o.state))&&(!staffLimit(v.unitName)||staffFree(v.unitName)>=staffCrew(v)));
+ if(!free()||!home)return answer('Sprawdź dostępność zastępu.');
+ const path=v.returnGeometry||[],f=Math.max(0,Math.min(1,1-v.returnTime/Math.max(1,v.returnRouteSeconds)));
+ const i=f*(path.length-1),k=Math.floor(i),from=v.phase==='DONE'?[home.lat,home.lng]:path[k]?.map((x,j)=>x+((path[k+1]||path[k])[j]-x)*(i-k));
+ if(!from||![...from,dest.lat,dest.lng].every(Number.isFinite))return answer('Brak pozycji do wyznaczenia trasy.');
+ let out,back;
+ try{[out,back]=await Promise.all([getRoadRouting(...from,dest.lat,dest.lng,true),getRoadRouting(dest.lat,dest.lng,home.lat,home.lng,true)])}catch{}
+ if(!free()||!out?.durationSec||!back?.durationSec||!out.coordinates?.length||!back.coordinates?.length)return answer('Nie potwierdzam wyjazdu. Sprawdź trasę i przydział.');
+ const t=Math.max(1,Math.round(out.durationSec)),r=Math.max(1,Math.round(back.durationSec));
+ const next={...car,unitName:v.unitName,obsada:v.obsada,phase:'TRAVEL',travelOrigin:from,travelTime:t,baseRouteSeconds:t,travelGeometry:out.coordinates,returnTime:r,returnRouteSeconds:r,returnGeometry:back.coordinates,confirmedOspCrew:true,brief88:true,addressChecked:true,askedPrep6:true,reassignedFromRoute:true,depart6:Date.now()};
+ delete v.watch88;v.phase='DONE';v.returnTime=0;if(!v.base83)v.base83=false;v.nextCard88=dest.id;
+ dest.vehicles=dest.vehicles.filter(x=>x.id!==v.id);dest.vehicles.push(next);car.status='orange';dest.needsReplacement=false;
+ for(const x of [e,dest]){x.revision=(x.revision||0)+1;log8(x,v.id,'Z nasłuchu do karty '+dest.id)}
+ return answer('Przyjąłem, jedziemy. '+getSafePlace(dest)+'.');
 }
