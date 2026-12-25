@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.21.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.22.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -477,10 +477,11 @@ async function loadRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
         const controller = new AbortController();
         // OSRM czasem odpowiada wolniej dla długich tras do ekspresówek.
         // Krótki timeout powodował prostą linię zamiast rzeczywistej trasy.
-        const timeoutId = setTimeout(() => controller.abort(), 12000);
+        const timeoutId = setTimeout(() => controller.abort(), highwayTarget||origin?3500:12000);
         try {
             const geomParam = withGeometry ? '?overview=full&geometries=geojson&alternatives=false' : '?overview=false';
-            const url = `https://${host}/${lon1},${lat1};${lon2},${lat2}${geomParam}${extra}`;
+            const params=host.startsWith('routing.')?extra.replaceAll('unlimited','600') : extra;
+            const url = `https://${host}/${lon1},${lat1};${lon2},${lat2}${geomParam}${params}`;
             const res = await fetch(url, { signal: controller.signal });
             if (res.ok) {
                 const data = await res.json();
@@ -494,11 +495,16 @@ async function loadRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
                        const steps=route.legs?.[0]?.steps?.filter(k=>k.distance>0)||[];
                        if(x.kind==='mop'){if(!steps.some(k=>/S ?19\b/.test(k.ref||'')))throw Error('Brak wjazdu przez S19');continue}
                        const last=index?steps.at(-1):steps[0];
-                       if(['road','tail'].includes(x.kind)&&! /S ?(?:12|17|19)\b/.test(last?.ref||''))throw Error('Inna droga');
+                       if(['road','tail'].includes(x.kind)&&! /S ?(?:12|17|19)\b/.test([last?.ref,last?.name,data.waypoints[index]?.name].join(' ')))throw Error('Inna droga');
                        const coords=route.geometry?.coordinates;
                        if(coords?.length>1){
-                        const segment=index?coords.slice(-2):coords.slice(0,2);
-                        if(angle822(x.bearing,bear822(...segment.map(p=>[p[1],p[0]])))>65)throw Error('Inny kierunek');
+                        const edge=index?coords.at(-1):coords[0];
+                        const nearby=(index?[...coords].reverse():coords).find(c=>haversineKm(edge[1],edge[0],c[1],c[0])>=.006);
+                        if(!nearby)throw Error('Brak kierunku');
+                        const segment=index?[nearby,edge]:[edge,nearby];
+                        const heading=bear822(...segment.map(p=>[p[1],p[0]]));
+                        if(x.kind==='upper'&&(/S ?(?:12|17|19)\b/.test(last?.ref||'')||Math.abs(angle822(x.axis,heading)-90)<48))throw Error('Nie ten poziom');
+                        if(angle822(x.bearing,heading)>65)throw Error('Inny kierunek');
                        }
                       }
                     }
@@ -2946,7 +2952,13 @@ function updateMapMarkers() {
                 const lerp = (a,b,t) => a.map((n,i)=>Number(n)+(Number(b[i])-Number(n))*t);
                 const position = (path,from,to,t) => {
                     const pts = Array.isArray(path) ? path.filter(valid) : [];
-                    if(pts.length < 2) return valid(pts[0])?pts[0]:from;
+                    if(pts.length<2&&v.phase==='TRAVEL'&&v.via22?.length){
+                        const route=[from,...v.via22],dist=route.slice(1).map((p,i)=>haversineKm(...route[i],...p));
+                        let left=t*dist.reduce((a,b)=>a+b,0);
+                        for(let i=0;i<dist.length;i++){if(left<=dist[i])return lerp(route[i],route[i+1],left/(dist[i]||1));left-=dist[i]}
+                        return to;
+                    }
+                    if(pts.length < 2) return ev.road822?lerp(valid(pts[0])?pts[0]:from,to,t):(valid(pts[0])?pts[0]:from);
                     const n=t*(pts.length-1), i=Math.floor(n);
                     return lerp(pts[i],pts[Math.min(i+1,pts.length-1)],n-i);
                 };
@@ -2956,14 +2968,14 @@ function updateMapMarkers() {
 
                 if (v.phase === 'TRAVEL') {
                     progress = Math.max(0, Math.min(1, 1 - (Number(v.travelTime)||0) / Math.max(1,Number(v.baseRouteSeconds)||Number(v.travelTime)||1)));
-                    [currLat,currLng]=position(v.travelGeometry,valid(origin)?origin:base,destination,progress);
+                    [currLat,currLng]=position(v.travelGeometry,valid(origin)?origin:base,ev.road822?destination22(ev,v):v.toPoint&&ev.point?point(ev.point):destination,progress);
                     if(v.delayPlan?.rail&&v.delayPlan.sent&&!v.delayPlan.cleared&&valid(v.delayPlan.point))[currLat,currLng]=v.delayPlan.point;
 
                     const movingMarker = L.marker([currLat, currLng], {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:${ev.plannedOuting?'#20844a':'#e74c3c'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':'Dojazd'}${v.travelGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:${ev.plannedOuting?'#20844a':'#e74c3c'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':'Dojazd'}${v.travelGeometry?.length>1?'':ev.road822?' – pozycja przybliżona':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -2972,7 +2984,7 @@ function updateMapMarkers() {
 
                 } else if (v.phase === 'RETURN') {
                     progress = Math.max(0, Math.min(1, 1 - (Number(v.returnTime)||0) / Math.max(1,Number(v.returnRouteSeconds)||Number(v.baseRouteSeconds)||Number(v.returnTime)||1)));
-                    const from=point(v.returnOrigin);
+                    const from=point(v.returnOrigin||(ev.road822&&v.site22?destination22(ev,v):null));
                     [currLat,currLng]=position(v.returnGeometry,valid(from)?from:destination,valid(target)?target:base,progress);
 
                     if(valid(v.roadStop?.point))[currLat,currLng]=v.roadStop.point;
@@ -2980,7 +2992,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:${v.roadStop?'#aa4500':'#3498db'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.roadStop?'Postój – zgłoszenie':'Powrót'}${v.returnGeometry?.length>1?'':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:translate(-50%, -50%); background:${v.roadStop?'#aa4500':'#3498db'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.roadStop?'Postój – zgłoszenie':'Powrót'}${v.returnGeometry?.length>1?'':ev.road822?' – pozycja przybliżona':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -4139,7 +4151,7 @@ async function loadLubelskiExpresswaySegments() {
     if (expresswayRoadGeometryCache.has(cacheKey)) return expresswayRoadGeometryCache.get(cacheKey);
     const geometryPromise = (async () => {
         // admin_level=6 oznacza granicę powiatu w polskim OSM.
-        const query = '[out:json][timeout:14];(rel["boundary"="administrative"]["admin_level"="6"]["name"~"(?i)powiat lubelski"];rel["boundary"="administrative"]["admin_level"="6"]["name"="Lublin"];);map_to_area->.county;way(area.county)["highway"~"^(motorway|trunk)$"]["ref"~"S(12|17|19)"]->.roads;(.roads;way(around.roads:90)["highway"~"^(motorway_link|trunk_link|service)$"];way(around.roads:65)["barrier"="noise_barrier"];way(around.roads:30)["bridge"];);out tags geom;nwr["amenity"="fuel"](51.183,22.427,51.197,22.444);out center;';
+        const query = '[out:json][timeout:14];(rel["boundary"="administrative"]["admin_level"="6"]["name"~"(?i)powiat lubelski"];rel["boundary"="administrative"]["admin_level"="6"]["name"="Lublin"];);map_to_area->.county;way(area.county)["highway"~"^(motorway|trunk)$"]["ref"~"S(12|17|19)"]->.roads;(.roads;way(around.roads:90)["highway"~"^(motorway_link|trunk_link|service)$"];way(around.roads:65)["barrier"="noise_barrier"];way(around.roads:30)["bridge"];node(around.roads:120)["man_made"="surveillance"];node(around.roads:100)["barrier"~"^(gate|lift_gate|swing_gate)$"];);out tags geom;nwr["amenity"="fuel"](51.183,22.427,51.197,22.444);out center;';
         for (const endpoint of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 8500);
@@ -4201,7 +4213,7 @@ function graph822(data){
   for(let i=1;i<pts.length;i++){
    const a=pts[i-1],b=pts[i],len=1000*haversineKm(...a,...b);
    if(!(len>0&&len<3000))continue;
-   const seg={a,b,len,roads,bearing:bear822(a,b),dest:t.destination?.split(';')[0]?.trim(),id:w.id+'-'+i};
+   const seg={a,b,len,roads,bridge22:t.bridge&&t.bridge!=='no'||Number(t.layer)>0,bearing:bear822(a,b),dest:t.destination?.split(';')[0]?.trim(),id:w.id+'-'+i};
    if(link){links.push(seg);continue}
    all.push(seg);back.set(String(b),seg);next.set(String(a),seg);
   }
@@ -4236,7 +4248,7 @@ function graph822(data){
    }
   }
  }
- all.features=features;
+ all.features=features;index22(all,data);
  all.fuel=(data.elements||[]).filter(o=>o.tags?.amenity==='fuel').map(o=>o.center||o).filter(p=>p.lat&&p.lon);
  return all;
 }
@@ -4277,13 +4289,13 @@ function local822(s,t,net,extras=true){
     const d=haversineKm(lat,lng,...at822(seg,project822(seg,[lat,lng])))*1000;
     if(d>limit)continue;
     if(w.tags.barrier==='noise_barrier')p.screen=true;
-    else if(w.tags.bridge&&w.tags.bridge!=='no'&&Math.abs(angle822(s.bearing,bear822(seg.a,seg.b))-90)<60)p.bridge=true;
+    
     else if(w.tags.highway==='service'&&d>8&&Math.abs(angle822(s.bearing,bear822(seg.a,seg.b))-90)>55)p.service=true;
     break;
    }
   }
  }
- return p;
+ return extras?equip22(p,net):p;
 }
 let net822=[],retry822=0;
 async function pickRandomExpresswayLocationInCounty(mainOnly=false){
@@ -4296,6 +4308,10 @@ async function pickRandomExpresswayLocationInCounty(mainOnly=false){
  if(!mainOnly&&Math.random()<.16){
   const options=mop822.map(([name,kmMark,lat,lng,direction])=>({name,kmMark,lat,lng,direction,road:'S19',area:'S19',town:getNearestCountyLocality(lat,lng),kind:'mop',fuel:net822.fuel?.some(pt=>haversineKm(lat,lng,pt.lat,pt.lon)<.35&&(name==='Radawiec'?pt.lon<22.4352:pt.lon>22.4352))})).filter(ok);
   if(options.length)return outingPick(options);
+ }
+ if(!mainOnly&&net822.crossings?.length&&Math.random()<.17){
+  const pool=net822.crossings.filter(x=>freshExpressPoint(...at822(x.s,x.f)));
+  if(pool.length){const {s,f}=outingPick(pool),p=local822(s,f,net822);if(ok(p))return p}
  }
  const link=!mainOnly&&Math.random()<.21;
  for(const useLink of link?[true,false]:[false]){
@@ -5725,28 +5741,47 @@ function ensureMovingRoad(ev,v,returning){
     if(v[field]?.length>1)return true;
     if(!window.swdEngine)return false;
     const now=Date.now();
-    if((pendingRoadRetries.get(v)||0)>now)return false;
+
     const base=unitExactLocations[v.unitName];
     const point=x=>Array.isArray(x)?x:[x?.lat,x?.lng];
     const target=point(v.recalledReturnTarget||base);
-    const incident=v.toPoint&&ev.point?ev.point:[ev.lat,ev.lng];
+    const incident=destination22(ev,v);
     const from=v[field]?.[0]|| (returning?point(v.returnOrigin||incident):point(v.travelOrigin||v.recalledReturnTarget||base));
     const to=returning?target:incident;
     if(![...from,...to].every(n=>n!=null&&Number.isFinite(Number(n))))return false;
     if(haversineKm(...from,...to)<0.015){v[field]=[from,from];return true;}
+    // Na ekspresówce brak geometrii nie zatrzymuje czasu przejazdu.
+    const estimate=!!ev.road822;
+    const left=returning?'returnTime':'travelTime',total=returning?'returnRouteSeconds':'baseRouteSeconds';
+    if(estimate&&(!Number.isFinite(v[left])||!Number.isFinite(v[total])||v[total]<=0)){
+        const seconds=Math.max(5,Math.round(haversineKm(...from,...to)*23));
+        v[total]=v[left]=seconds;
+    }
+    if((pendingRoadRetries.get(v)||0)>now)return estimate;
     pendingRoadRetries.set(v,Infinity);
-    const phase=v.phase;
-    getRoadRouting(...from,...to,true).then(route=>{
+    const phase=v.phase,token=v.route22,via=!returning&&v.via22;
+    getRoadRouting(...from,...(via?via[0]:to),true).then(route=>{
+        if(v.route22!==token)return;
+        if(via&&route.coordinates?.length>1){
+            if(haversineKm(...route.coordinates.at(-1),...via[0])>.035)return;
+            route={...route,coordinates:[...route.coordinates,...via],durationSec:route.durationSec+via.slice(1).reduce((sum,p,i)=>sum+23*haversineKm(...via[i],...p),0)};
+        }
         if(v.phase!==phase||v[field]?.length>1)return;
+        if(estimate){
+            const dest=returning?point(v.recalledReturnTarget||base):destination22(ev,v);
+            if(v[left]<=0||dest[0]!==to[0]||dest[1]!==to[1])return;
+        }
         if(route.coordinates?.length>1){
             v[field]=route.coordinates;
             const sec=Math.max(1,Math.round(route.durationSec));
-            if(returning)v.returnTime=v.returnRouteSeconds=sec;
-            else {v.travelTime=v.baseRouteSeconds=sec;delete v.railStops;if(!v.toPoint&&!v.reassignedFromRoute){v.returnGeometry=[];}}
+            const ratio=estimate?Math.min(1,v[left]/Math.max(1,v[total])):1;
+            v[total]=sec;
+            v[left]=Math.max(1,Math.round(sec*ratio));
+            if(!returning){delete v.railStops;if(!v.toPoint&&!v.reassignedFromRoute){v.returnGeometry=[];}}
             saveSimulationState();
         }
-    }).catch(console.warn).finally(()=>pendingRoadRetries.set(v,Date.now()+5000));
-    return false;
+    }).catch(console.warn).finally(()=>{if(v.route22===token)pendingRoadRetries.set(v,Date.now()+5000)});
+    return estimate;
 }
 function runSimulationTick() {
  tick90();
@@ -5835,6 +5870,7 @@ function runSimulationTick() {
                 }
                 else if (v.phase === 'TRAVEL') {
                     if(v.staged)return;
+                    if(ev.road822){start22(ev);if(approach22(ev,v))return;}
                     if(ev.field813){
                       roadFind813(ev,v);
                       const h=ev.field813.hazard;
@@ -5844,10 +5880,7 @@ function runSimulationTick() {
                     if(v.toPoint&&v.travelTime<=0){
                        v.staged=true;incidentUpdate(ev,v,'Jesteśmy w punkcie koncentracji, czekamy na dyspozycję.',currentCountyCallsign,true);return;
                     }
-                    if(!ensureMovingRoad(ev,v,false)){
-                      if(ev.road822&&!v.routeWarning822){v.routeWarning822=true;notice90('ID '+ev.id+' • brak potwierdzonego dojazdu do właściwej jezdni. Ponawiam wyznaczanie trasy.')}
-                      return;
-                    }
+                    if(!ensureMovingRoad(ev,v,false))return;
                     if(v.diverted){delete v.diverted;incidentUpdate(ev,v,'Droga zamknięta, jedziemy objazdem.',currentCountyCallsign,true);}
                     verifyNumber88(ev,v);enRouteFacts(ev,v);if(!v.check88)firstEnRouteQuestion(ev,v);
                     // Awarie wyłączone na życzenie gracza.
@@ -7726,7 +7759,7 @@ const serviceTypes={
 function emptyServices(){return Object.fromEntries('prm police gas energy waterworks municipal building road rail forest vet environment tow lpr wopr generator bags'.split(' ').map(k=>[k,false]))}
 function neededServices(e){
  if(wxServices87[e.issue87])return wxServices87[e.issue87].filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&!serviceDone(e,k));
- if(e.lane89)return [...(e.road822?.kind==='mop'?[]:['road','police']),...(e.road822?.injured?['prm']:[]),...(/bydła/.test(e.desc)?['vet']:[])].filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&!serviceDone(e,k));
+ if(e.lane89)return [...(e.road822?.kind==='mop'?[]:['road','police']),...((e.road822?.injured||e.road822?.mode==='crisis')?['prm']:[]),...(/bydła/.test(e.desc)?['vet']:[])].filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&!serviceDone(e,k));
  if(case86(e))return case86(e).services.filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&!serviceDone(e,k));
  const q=normalizeRadioText(e.desc);
  return Object.keys(serviceTypes).filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&(serviceTypes[k][3]?.test(q)||k==='lpr'&&e.people?.critical)).slice(0,3);
@@ -7926,6 +7959,7 @@ function firstObservation(e){
 
 function serviceDone(ev,k){return !!ev.cancelled87?.[k]||ev.serviceLog?.some(r=>r.key===k&&!r.prev90&&r.end&&r.result!=='Odwołano przez KDR')}
 function kdrRelease(e){
+ if(e.road822?.split||e.road822?.s22?.wait)return;
  if(e.tasks90?.wait||e.vehicles.some(v=>v.run90))return;
     if(e.closure||e.overhaul||e.reinforcement||waterGap(e)||e.field813?.stuck&&!e.field813.free)return;
     if(e.reconReport&&!e.falseAlarmDetected&&!e.regionalTrip&&!e.plannedOuting&&e.type!=='PZR')releaseEnRoute(e);
@@ -8885,7 +8919,7 @@ function recallVehicle(ev,v,channel=null,order=null){
    const at=v.phase==='ONSITE'?1:progress, index=at*Math.max(0,path.length-1), n=Math.floor(index);
    const p=path[n], next=path[Math.min(n+1,path.length-1)], held=v.delayPlan?.rail&&v.delayPlan.sent&&!v.delayPlan.cleared?v.delayPlan.point:null;
    const point=x=>Array.isArray(x)?x:[x?.lat,x?.lng];
-   const origin=held||(p&&next?p.map((x,i)=>x+(next[i]-x)*(index-n)):v.phase==='ONSITE'?[ev.lat,ev.lng]:point(v.travelOrigin||target||home));
+   const origin=held||(p&&next?p.map((x,i)=>x+(next[i]-x)*(index-n)):v.phase==='ONSITE'?destination22(ev,v):ev.road822?current22(ev,v):point(v.travelOrigin||target||home));
    if(!origin.every(Number.isFinite)||!target||![target.lat,target.lng].every(Number.isFinite))throw Error('Brak pozycji zastępu lub bazy.');
    pass88(ev,v);v.phase='RETURN';v.detachedReturn=true;v.returnOrigin=origin;v.recalledReturnTarget=target;v.returnDestinationLabel=target.label||'jednostki '+v.unitName;
    const startsAtTarget=path.length>1&&haversineKm(...path[0],target.lat,target.lng)<.1;
@@ -9845,7 +9879,7 @@ function releaseCrew(e,v){
  if(!unitExactLocations[v.unitName]||v.detachedReturn)return;
  const was=v.phase;
  if(!recallVehicle(e,v,null,false))return;
- if(was==='ONSITE'&&v.returnGeometry?.length===1)v.returnOrigin=[e.lat,e.lng];
+ if(was==='ONSITE'&&v.returnGeometry?.length===1)v.returnOrigin=destination22(e,v);
  v.sector=null;
 }
 function leaveGuard(e,keep,why){
@@ -10286,6 +10320,7 @@ function witnessClarify(e,p){
  return answers[(p.turn-1)%answers.length];
 }
 function stageList(e){
+ if(['crisis','search','bridge'].includes(e.road822?.mode))return [];
  if(wxCases87[e.issue87])return wxCases87[e.issue87].slice(2);
  if(case86(e))return [case86(e).first,case86(e).last];
  const n=normalizeRadioText(e.desc+' '+e.subtype);
@@ -11449,6 +11484,7 @@ function extraScene83(e){
 }
 function roadEnd83(e,finishing=false){
  if(e.road822?.kind==="mop")return;
+ if(!finishing&&e.road822?.s22?.order?.length)return;
  if(finishing&&e.closed83&&!e.roadEnd83&&!e.falseAlarmDetected&&!e.serviceArrivals?.police&&!e.inquiry?.arrival&&e.closure?.stage!=='light'){
   e.roadEnd83=true;
   const note='Kończymy działania, droga nadal zamknięta. Proszę potwierdzić, kiedy Policja przejmie zabezpieczenie.';
@@ -11592,6 +11628,7 @@ function dispatchFacts(e,v,n){
  if(e&&v?.phase==='ONSITE'&&e.power89&&/slup|transformator|numer stacj|oznaczenie stacj/.test(n))return 'Numer '+e.power89.object+' to '+e.power89.code+'.';
  if(e?.worse89&&!e.patientSent&&/stan.*(?:osob|pacjent|poszkod)|co z (?:osob|poszkod|pacjent)/.test(n))return e.serviceArrivals?.prm?'ZRM już na miejscu.':'Stan jednej osoby pogorszył się. Czekamy na ZRM.';
  if(e?.second89==='active'&&/sytuac|ognisk|pozar|dogasz/.test(n))return e.developmentReport;
+ if(e?.road822?.s22?.lanes&&/pas ruchu|ktory pas|ktorym pasie|jezdni|przejezd/.test(n))return laneText22(e.road822.s22);
  if(e?.lane89&&/pas ruchu|ktory pas|ktorym pasie|jezdni|kilometr|pikietaz/.test(n))return e.street+', '+(/^[12] |^awaryjny/.test(e.lane89)?'pas ':'')+e.lane89+(e.road822?.corrected?' • po korekcie km '+e.kmMark:'')+'.';
  if(e&&windStop87(e)&&/drabin|podnos|rozstaw|wysokosc/.test(n)&&!/za ile|czas dojazdu/.test(n))return 'Przy tych porywach nie możemy rozstawić sprzętu. Zabezpieczamy teren z dołu.';
  n=n.replace(/\bposzkdo/g,'poszkod').replace(/\bprzejeznda/g,'przejezdna').replace(/\bzasetp/g,'zastep');
@@ -11669,6 +11706,7 @@ function dispatchFacts(e,v,n){
  return '';
 }
 function roadProgress(e){
+ if(e.road822?.s22?.lanes)return;
  if(e.road822?.kind==='mop')return;
  if(!isRoadCall(e)||!e.reconReport||!incidentLead(e)||e.plannedOuting||e.falseAlarmDetected||e.regionalTrip||e.finding)return;
  const d=normalizeRadioText(e.desc+' '+e.reconReport);
@@ -11877,6 +11915,7 @@ function bindDispatch(e,p){
   }
  }else if(p.recon814)e.recon814=p.recon814;
  e.cprRef=p.id;e.dispatchKind=p.dispatchKind;e.chain=p.chain;e.repeatNo=p.repeatNo;
+ if(e.road822)start22(e);
  if(p.repeatNo){e.monitoringAlarm=true;e.falseAlarmCandidate=true;}
  if(p.openLine){
   for(const c of swdPhoneCalls.filter(c=>c.ref112===p.id)){
@@ -13545,6 +13584,7 @@ const roadReports821=[
 ];
 const special822={
  road:[
+ ['Auto na dachu za barierą, świadek nie widzi kierowcy.','W samochodzie nikogo nie ma. Ślady prowadzą w stronę pól.','awaryjny',0,false,null,'search'],
  ['Ciężarówka przebiła bariery i wjechała na przeciwną jezdnię.','Zestaw stoi w poprzek pasów, odłamki na obu jezdniach.','oba pasy',2],
  ['Płonie agregat chłodniczy z przodu naczepy.','Ogień przy agregacie, kierowca odpiął ciągnik.','awaryjny',0,true],
  ['Z cysterny spożywczej po kolizji wypływa mleko.','Nieszczelny zawór spustowy. Mleko spływa do odwodnienia.','1 (prawy)'],
@@ -13557,7 +13597,7 @@ const special822={
  service:[['Osobówka wypadła z ekspresówki na drogę serwisową.','Pojazd poniżej skarpy. Do auta dotrzemy od strony drogi serwisowej.','pobocze',1]],
  screen:[['Oderwany panel ekranu akustycznego zwisa nad pasem.','Uszkodzone mocowanie, patrol zabezpiecza skrajny pas.','1 (prawy)']],
  grass:[['Pali się sucha roślinność pod ekranami akustycznymi.','Ogień wzdłuż ekranu, zadymienie jezdni.','pobocze',0,'grass']],
- bridge:[['Ładunek ponadgabarytowy uderzył w spód wiaduktu.','Widoczne uszkodzenie belki. Potrzebna ocena zarządcy obiektu.','1 (prawy)']],
+ bridge:[['Osoba w kryzysie przy barierze wiaduktu nad ekspresówką.','Jesteśmy na wiadukcie. Osoba przy barierze, mamy z nią kontakt.','wiadukt',0,false,null,'crisis'],['Ładunek ponadgabarytowy uderzył w spód wiaduktu.','Widoczne uszkodzenie belki. Potrzebna ocena zarządcy obiektu.','1 (prawy)',0,false,null,'bridge']],
  exit:[['Ciężarówka przewróciła się na łuku zjazdu.','Naczepa blokuje zjazd, kierowca wyszedł sam.','łącznica zjazdowa'],['Osobówka uderzyła w osłonę energochłonną przy zjeździe.','Jedna osoba w aucie, osłona uszkodzona.','pas wyłączania',1],['Zderzenie trzech samochodów na zjeździe.','Uszkodzone pojazdy blokują łącznicę, wyciek płynów.','zjazd',2]],
  merge:[['Bus uderzył w bok naczepy przy włączaniu się do ruchu.','Zablokowany pas włączania, pasażer busa wymaga pomocy.','pas rozbiegowy',1],['Dostawczak stracił koło na wjeździe. Zbiornik paliwa uszkodzony.','Wyciek oleju napędowego, wjazd częściowo zablokowany.','łącznica wjazdowa'],['Samochód na wjeździe wypadł z łuku i dachował.','Pojazd za barierą, kierowca poza autem.','łącznica wjazdowa',1]],
  mop:[['Kierowca ciężarówki nie oddycha, świadkowie rozpoczęli resuscytację.','Przejęliśmy resuscytację od świadków. Potwierdź dojazd ZRM.','parking ciężarówek',1,'nzk'],['Dym w sanitariatach, obsługa wyprowadza podróżnych.','Pożar suszarki do rąk, pomieszczenie zadymione.','sanitariaty',0,true],['Z zaparkowanej ciężarówki wycieka paliwo do kratki ściekowej.','Zbiornik uszkodzony, zabezpieczamy odpływ.','parking ciężarówek'],['Dym spod kabiny zaparkowanej ciężarówki.','Pali się instalacja ogrzewania postojowego.','parking ciężarówek',0,true]],
@@ -13585,10 +13625,10 @@ function roadCard822(id,p,data,tank=false){
  const marker=kmMark?(p.estimate?'ok. ':'')+'km '+kmMark:'GPS '+lat.toFixed(5)+', '+lng.toFixed(5);
  const street=[area,addr,marker,'kierunek '+direction].filter(Boolean).join(', ');
  const place=/^[12] |^awaryjny/.test(lane)?'pas '+lane:lane;
- return {id,city,street,jrg,lat,lng,area,direction,road,isExpressway:true,approximate:false,roadNo:area,kmMark,lane,site:addr||'Droga ekspresowa',type:fire?'P':'MZ',
+ return setup22({id,city,street,jrg,lat,lng,area,direction,road,isExpressway:true,approximate:false,roadNo:area,kmMark,lane,site:addr||'Droga ekspresowa',type:fire?'P':'MZ',
  subtype:type==='nzk'?'MZ - Pomoc PRM':type==='grass'?'P - Trawy, torfowiska, lasy, pola, stogi':fire?(lane==='sanitariaty'?'P - Instytucje, obiekty użyteczności publicznej':'P - Środki transportu drogowego'):'MZ - Drogowe',
  desc:street+', '+place+'. '+desc,caller:p.kind==='mop'?'Obsługa MOP':correction?'Kierowca':'Patrol GDDKiA',dispatchKind:'patrol89',scenario:true,recon814,
- ...(tank?{job90:'tank'}:{}),road822:{...p,injured,critical:type==='nzk',correction:correction&&kmMark!==p.kmMark,block:/oba pasy|blokuje zjazd|kabiny|wiaduktu|zablokowan|przebiła|zwierzęta/i.test(lane+' '+desc)},raw822:desc};
+ ...(tank?{job90:'tank'}:{}),road822:{...p,injured,critical:type==='nzk',correction:correction&&kmMark!==p.kmMark,block:/oba pasy|blokuje zjazd|kabiny|wiaduktu|zablokowan|przebiła|zwierzęta/i.test(lane+' '+desc)},raw822:desc},p,data,tank);
 }
 function rememberRoad822(c){
  regional.roads822=[...(regional.roads822||[]),{lat:c.lat,lng:c.lng}].slice(-15);
@@ -13604,7 +13644,13 @@ async function patrol89(id,point,tank=false){
  shiftStats.cprTotalGenerated++;startCprFormatkaAlarm();saveSimulationState();return true;
 }
 function target822(lat,lng){
- return [pendingCprPoint,currentCPRData,...events].find(e=>e?.road822&&Math.abs(e.lat-lat)<1e-7&&Math.abs(e.lng-lng)<1e-7)?.road822;
+ const match=p=>p&&Math.abs(p.lat-lat)<1e-7&&Math.abs(p.lng-lng)<1e-7;
+ for(const e of [pendingCprPoint,currentCPRData,...events]){
+  const r=e?.road822;if(!r)continue;
+  if(match(r.reported))return r.reported;
+  if(r.split&&match(r.upper))return r.upper;
+  if(match(r)||match(e))return r;
+ }
 }
 function upstream822(r,meters){
  let s=net822.find(x=>x.id===r.seg);if(!s)return;
@@ -13630,7 +13676,7 @@ function traffic822(e){
  }
  if(r.block&&e.serviceArrivals?.police&&!r.secured){r.secured=true;call90('secure','Dyżurny Policji','Zabezpieczyliśmy wjazd na '+r.area+', kierunek '+r.direction+'. Ruch kierujemy objazdem.',e)}
  if(!r.jam||r.done||t<r.next)return;
- const open=e.roadFlow?.stage===2||e.remainingSeconds<35&&!e.tasks90?.wait||r.secured&&t-r.start>600;
+ const open=r.s22?.lanes?!r.s22.lanes[0].some(Boolean)||r.s22.lanes[0].includes(0)&&e.remainingSeconds<35&&!r.s22.wait:e.roadFlow?.stage===2||e.remainingSeconds<35&&!e.tasks90?.wait||r.secured&&t-r.start>600;
  r.size=open?Math.max(0,r.size-600):Math.min(6000,r.size+200+Math.floor(Math.random()*6)*100);
  r.next=t+360;
  if(!r.size)r.done=true;
@@ -13848,12 +13894,14 @@ function supply90(e,lead){
  }
 }
 function hold90(e){
+ const road=e.road822?.s22;
+ if(road&&!e.falseAlarmDetected&&e.remainingSeconds<=2&&(road.wait||road.order?.length&&!e.closure))return true;
  const x=e.tasks90;
  return !!(e.vehicles.some(v=>v.run90)&&e.remainingSeconds<=2||x&&e.remainingSeconds<=2&&(x.until>simClockSeconds||x.found&&!e.serviceArrivals?.prm||x.wait));
 }
 function status90(e,msg){e.tasks90.info=msg;actionReport(e,msg)}
 function scene90(e,lead){
- if(e.road822)traffic822(e);
+ if(e.road822){start22(e);scene22(e);traffic822(e)}
  const t=simClockSeconds,k=e.job90;
  const x=e.tasks90??={start:t,limit:t+5400};
  const elapsed=t-x.start,on=atScene(e);
@@ -13868,7 +13916,7 @@ function scene90(e,lead){
  if(!x.press&&elapsed>240&&(majorFire(e)||e.people?.injured>=4||k==='museum')){
   x.press=true;call90('press','Rzecznik KM PSP','Dzień dobry, rzecznik komendy. '+getSafePlace(e)+'. Ile zastępów pracuje i czy są poszkodowani?',e);
  }
- if(!x.visit&&!k&&elapsed>90&&isRoadCall(e)&&e.services?.police&&(e.people?.dead||e.people?.critical||Math.random()<.12)){
+ if(!x.visit&&!k&&!e.road822?.split&&!e.road822?.s22?.wait&&elapsed>90&&isRoadCall(e)&&e.services?.police&&(e.people?.dead||e.people?.critical||Math.random()<.12)){
   x.visit=true;x.until=t+1200;call90('police','Dyżurny Policji','Proszę zachować miejsce do oględzin. Potrzebujemy jednego zastępu do czasu przyjazdu technika, około '+formatGameTime(x.until)+'.',e);
  }else if(elapsed>90&&isRoadCall(e)&&e.services?.police)x.visit=true;
  if(x.until>t&&e.remainingSeconds<=4&&!x.reduced&&!e.people?.critical&&!e.people?.dead&&!e.inquiry){
@@ -13940,7 +13988,11 @@ function scene90(e,lead){
 function terrain90(v){return /4\s*[x×]\s*4|6\s*[x×]\s*6|terenow|star 266|unimog|pickup|hilux|ranger/i.test(v.name)}
 function reply90(e,text){
  const x=e.tasks90,v=incidentLead(e),n=normalizeRadioText(text);
- if(!x||!v||e.status!=='ACTIVE')return;
+ if(!v||e.status!=='ACTIVE')return;
+ if(e.road822?.s22?.lanes&&/przejezd|ktory pas|co z ruchem|droga wolna/.test(n)){
+  dispatchLine(e,currentCountyCallsign,radioVehicleLabel(v.id),text,true);actionReport(e,laneText22(e.road822.s22),v);return true;
+ }
+ if(!x)return;
  let msg;
  if(x.brief&&!x.relay&&/wlasciciel|ochron|opiekun|muze|zbior|eksponat|magazyn|ramp|sklad|farb|papier|karton|mebl|lakier|zglaszaj|bram|wejsc|czeka przy/.test(n)&&!text.includes('?')){
   x.relay=true;msg='Przyjąłem, przekazuję zastępom.';if(x.callBack)msg='Przyjąłem, sprawdzimy wskazane wejście.';
@@ -13949,9 +14001,10 @@ function reply90(e,text){
  if(!msg)return;
  dispatchLine(e,currentCountyCallsign,radioVehicleLabel(v.id),text,true);actionReport(e,msg,v);return true;
 }
-const contacts90={store:'Właściciel magazynu',museum:'Opiekun zbiorów',tank:'Przewoźnik',water:'Urząd gminy',caller:'Zgłaszający',guard:'Ochrona',admin:'Administrator'};
+const contacts90={road22:'Dyżurny GDDKiA',store:'Właściciel magazynu',museum:'Opiekun zbiorów',tank:'Przewoźnik',water:'Urząd gminy',caller:'Zgłaszający',guard:'Ochrona',admin:'Administrator'};
 function answer90(c,e,n){
  const s=state90(),x=e?.tasks90,k=c.kind90;
+ if(k==='road22'&&e?.road822?.s22&&e.status==='ACTIVE')return phone22(e,n);
  if(c.site){
   const a=s.sites.find(y=>y.key===c.site);if(!a)return c.opening;
   if(/wej|bram|dojaz|klucz/.test(n))return a.entry;
@@ -13983,12 +14036,14 @@ function answer90(c,e,n){
 }
 function options90(e){
  const x=e.tasks90||{},opts=[];
+ if(e.road822?.s22)opts.push('road22');
  if(x.owner||e.job90==='store')opts.push('store');
  if(x.callBack)opts.push('caller');
  if(['museum','tank','water'].includes(e.job90)&&x.started)opts.push(e.job90);
  return opts;
 }
 function operate90(q,e){
+ if(['drone22','tow22','gate22'].includes(q.do90))return roadOp22(q,e);
  const s=state90(),p=s.platoon;
  if(q.do90==='brief'){
   if(e?.status!=='ACTIVE'||!e.tasks90?.brief||e.tasks90.relay||!reply90(e,e.tasks90.brief))throw Error('Nie można przekazać informacji. Sprawdź kartę i obecność KDR.');
@@ -14041,8 +14096,8 @@ function desk90(tab){
  }
  d.refresh=()=>{
   const s=regional.desk90||{sites:[],lights:{}},p=s.platoon;
-  const list=events.filter(e=>e.status==='ACTIVE'&&(e.flow90||e.job90||e.tasks90?.info||e.tasks90?.points));
-  const sig=JSON.stringify([tab,station,[s.lights,list.map(e=>[e.id,e.tasks90,e.flow90?.info,e.vehicles.map(v=>v.run90?.state)]),s.sites,regional.roads,p][tab]]);
+  const list=events.filter(e=>e.status==='ACTIVE'&&(e.road822?.s22||e.flow90||e.job90||e.tasks90?.info||e.tasks90?.points));
+  const sig=JSON.stringify([tab,station,[s.lights,list.map(e=>[e.id,e.road822?.s22,e.serviceArrivals,e.vehicles.map(v=>[v.phase,v.site22,!!v.via22]),e.tasks90,e.flow90?.info,e.vehicles.map(v=>v.run90?.state)]),s.sites,regional.roads,p][tab]]);
   if(last===sig)return;last=sig;body.replaceChildren();buttons.forEach((b,i)=>b.disabled=i===tab);
   if(tab===0){
    for(let i=1;i<=6;i++)btn(body,'JRG '+i,()=>{station=i;d.refresh()}).disabled=station===i;
@@ -14058,6 +14113,7 @@ function desk90(tab){
     const x=e.tasks90||{};
     const snow=e.job90==='snow'&&x.wait?unitsOSP.filter(u=>u.vehicles.some(v=>terrain90(v)&&!withdrawn(v))).map(u=>u.name).join(', '):'';
     const a=row(['ID '+e.id+' • '+getSafePlace(e),x.info,snow?'Wozy terenowe w wykazie • '+snow:'',x.points?.join(' / '),x.deliveries?.map(d=>d.type+' • '+d.place+' • '+(d.done?'na miejscu':formatGameTime(d.time))).join(' / '),x.brief&&!x.relay?'Przekaż KDR przez radio. '+x.brief:'',e.flow90?.info,...e.vehicles.filter(v=>v.run90).map(v=>v.id+' • '+v.run90.state)].filter(Boolean).join('\n'));
+    panel22(e,a,btn,send);
     if(x.brief&&!x.relay)btn(a,'Przekaż informację KDR przez radio',()=>send('brief',{id:e.id}));
     for(const contact of options90(e))btn(a,'☎ '+contacts90[contact],()=>send('dial',{id:e.id,contact}));
    }
@@ -14115,4 +14171,283 @@ function venue822(id){
  rememberCprPoint(a);
  for(const k of ['id','city','street','caller','desc'])safeSetElementText('cpr-'+k,currentCPRData[k]);
  shiftStats.cprTotalGenerated++;startCprFormatkaAlarm();saveSimulationState();return true;
+}
+
+// Ekspresówki – geometria obiektów pozostaje poza zapisem zmiany.
+function index22(net,data){
+ const nodes=data.elements.filter(n=>Number.isFinite(n.lat)&&Number.isFinite(n.lon));
+ net.cameras=nodes.filter(n=>n.tags?.man_made==='surveillance'&&/traffic/.test(n.tags['surveillance:type']+' '+n.tags['surveillance:zone']+' '+n.tags['surveillance:purpose']+' '+n.tags.surveillance));
+ net.gates=[];net.crossings=[];
+ const gates=nodes.filter(n=>/^(lift_gate|gate|swing_gate)$/.test(n.tags?.barrier));
+ for(const w of net.features){
+  const t=w.tags,g=w.geometry.map(p=>[p.lat,p.lon]);
+  if(t.highway==='service'&&gates.length){
+   for(const gate of gates){
+    if(![gate.tags,t].some(a=>a.emergency==='yes'||a.access==='emergency'||a.service==='emergency_access'))continue;
+    const i=g.findIndex(a=>a[0]===gate.lat&&a[1]===gate.lon);if(i<0)continue;
+    for(const path of [g.slice(i),g.slice(0,i+1).reverse()]){
+     if(path.length<2)continue;
+     const s=net.find(x=>!x.kind&&String(x.a)===String(path.at(-1)));
+     if(s)net.gates.push({s,path});
+    }
+   }
+  }
+  if(!t.bridge||t.bridge==='no'||! /^(primary|secondary|tertiary|unclassified|residential|service)$/.test(t.highway)||Number(t.layer||1)<1)continue;
+  const min=Math.min(...g.map(x=>x[0])),max=Math.max(...g.map(x=>x[0]));
+  for(const s of net){
+   if(s.kind||s.bridge22||Math.max(s.a[0],s.b[0])<min||Math.min(s.a[0],s.b[0])>max)continue;
+   for(let i=1;i<g.length;i++){
+    const a=g[i-1],b=g[i],diff=(a,b)=>a.map((x,j)=>x-b[j]),det=(a,b)=>a[0]*b[1]-a[1]*b[0];
+    const u=diff(s.b,s.a),v=diff(b,a),d=diff(a,s.a),den=det(u,v);
+    if(!den)continue;
+    const f=det(d,v)/den,h=det(d,u)/den;
+    if(f<0||f>1||h<0||h>1||Math.abs(angle822(s.bearing,bear822(a,b))-90)>56)continue;
+    const cross=at822(s,f);
+    // Osobny punkt na pomoście, kilka metrów od osi dolnej jezdni.
+    const end=h>.5?a:b,dist=haversineKm(...cross,...end);
+    if(dist<.003)continue;
+    const [lat,lng]=at822({a:cross,b:end},Math.min(.95,.012/dist));
+    net.crossings.push({s,f,upper:{kind:'upper',lat,lng,axis:bear822(a,b),name:String(t.ref||t.name||'droga lokalna').replace(/[<>&]/g,'').slice(0,65)}});
+   }
+  }
+ }
+}
+function equip22(p,net){
+ if(p.kind!=='road')return p;
+ const near=net.crossings?.find(x=>x.s.id===p.seg&&Math.abs(x.f-p.frac)*x.s.len<15);
+ if(near){p.upper=near.upper;p.bridge=true}
+ p.camera=!!net.cameras?.some(n=>haversineKm(p.lat,p.lng,n.lat,n.lon)<.125);
+ if(net.gates?.length){
+  let s=net.find(x=>x.id===p.seg),dist=s?.len*p.frac;
+  const path=[[p.lat,p.lng]];
+  while(s&&dist<2500){
+   path.unshift(s.a);
+   const g=net.gates.find(x=>x.s===s);
+   if(g){p.gate=[...g.path.slice(0,-1),...path];break}
+   s=s.prev;dist+=s?.len||0;
+  }
+ }
+ return p;
+}
+function opposite22(p){
+ const f=patrolPoints89.find(a=>a[0]===p.road&&a[2]===p.town&&a[6]!==p.direction&&haversineKm(p.lat,p.lng,a[4],a[5])<.2);
+ if(!p.seg)return f&&fixed822(f);
+ let best,limit=.05;
+ for(const s of net822){
+  if(s.kind||!s.roads.includes(p.road)||angle822(s.bearing,p.bearing)<145)continue;
+  const t=project822(s,[p.lat,p.lng]),dist=haversineKm(p.lat,p.lng,...at822(s,t));
+  if(dist>=limit||dist<.003)continue;
+  limit=dist;best=local822(s,t,net822,false);
+ }
+ return best&&best.direction!==p.direction?best:null;
+}
+function setup22(c,p,row,tank){
+ const r=c.road822;
+ if(p.kind!=='road'&&p.kind!=='exit')return c;
+ r.mode=row[6]||(/przewróciła się|leży na boku/i.test(row[0])&&/ciężarówka/i.test(row[0])?'heavy':/przebiła bariery/.test(row[0])?'both':'');
+ if(r.mode==='heavy')r.spill=Math.random()<.42;
+ if(r.mode==='crisis'||r.mode==='bridge'){
+  r.split=true;r.block=true;
+  if(r.mode==='crisis'){
+   c.street='Wiadukt nad '+r.area+' • '+r.upper.name+' • '+c.street.split(', ').slice(1,-1).join(', ');
+   c.desc=c.street+'. '+row[0];c.caller='Świadek';c.site='Wiadukt';c.subtype='MZ - Inne';
+   Object.assign(c,{lat:r.upper.lat,lng:r.upper.lng});r.correction=false;
+  }
+ }
+ if(!tank&&p.kind==='road'&&!r.split&&!r.correction&&r.mode!=='both'&&Math.random()<.15){
+  const wrong=opposite22(p);
+  if(wrong){
+   const old=c.street;
+   r.actual={...p,street:old};r.reported=wrong;
+   c.street=[p.area,wrong.kmMark?'ok. km '+wrong.kmMark:'okolice miejscowości '+p.town,'kierunek '+wrong.direction].join(', ');
+   Object.assign(c,{lat:wrong.lat,lng:wrong.lng,direction:wrong.direction,kmMark:wrong.kmMark,caller:'Kierowca z przeciwnej jezdni'});
+   c.desc=c.desc.replace(old,c.street);
+  }
+ }
+ return c;
+}
+function start22(e){
+ const r=e.road822;
+ if(!r||r.kind==='mop'||r.s22)return;
+ const x=r.s22={};
+ if(r.reported)x.verify=simClockSeconds+180;
+ if(r.kind==='road'&&(r.block||e.job90==='tank')&&Math.random()<.35)x.jam=true;
+ if(r.mode==='heavy')x.heavy=true;
+}
+function destination22(e,v){
+ const r=e.road822;
+ if(v.toPoint&&e.point)return e.point;
+ if(v.site22==='upper'&&r?.upper)return [r.upper.lat,r.upper.lng];
+ if(v.site22==='lower'&&r)return [r.lat,r.lng];
+ return [e.lat,e.lng];
+}
+function current22(e,v){
+ const a=unitExactLocations[v.unitName],b=v.travelOrigin||v.recalledReturnTarget||a;
+ const from=Array.isArray(b)?b:[b.lat,b.lng];
+ if(v.phase==='PREP')return from;
+ if(v.travelGeometry?.length>1)return moveOrigin(e,v);
+ const to=destination22(e,v),ratio=Math.min(1,Math.max(0,1-v.travelTime/Math.max(1,v.baseRouteSeconds)));
+ return at822({a:from,b:to},ratio);
+}
+function reroute22(v,from,to,via=null){
+ const pts=[from,...(via||[to])];
+ const km=pts.slice(1).reduce((d,p,i)=>d+haversineKm(...pts[i],...p),0);
+ v.travelOrigin=from;v.travelGeometry=[];v.returnGeometry=[];v.via22=via;
+ v.travelTime=v.baseRouteSeconds=Math.max(6,Math.round(km*23));
+ v.returnTime=v.returnRouteSeconds=v.travelTime;
+ v.route22=(v.route22||0)+1;pendingRoadRetries.delete(v);delete v.pending83;
+}
+function verify22(e){
+ const r=e.road822;
+ if(!r.reported)return;
+ const cars=e.vehicles.filter(v=>['PREP','TRAVEL'].includes(v.phase)&&!v.toPoint).map(v=>[v,current22(e,v)]);
+ const p=r.actual;
+ Object.assign(e,{lat:p.lat,lng:p.lng,street:p.street,highwayDirection:p.direction,kmMark:p.kmMark,revision:(e.revision||0)+1});
+ delete r.reported;delete r.actual;r.corrected=true;
+ for(const [v,from] of cars)reroute22(v,from,[p.lat,p.lng]);
+ r.s22.note='Korekta kierunku • '+p.street;
+ log8(e,'GDDKiA',r.s22.note);
+ for(const [v] of cars)if(v.phase==='TRAVEL')incidentUpdate(e,v,sk88(label88(v))+'przyjąłem zmianę kierunku na '+p.direction+'.',currentCountyCallsign,true);
+}
+function split22(e){
+ const r=e.road822,lead=incidentLead(e);
+ if(!r.split||!lead||e.closure||r.s22.complete)return;
+ const other=r.mode==='crisis'?'lower':'upper',name=other==='upper'?'wiadukt • '+r.upper.name:r.area+' pod wiaduktem, kierunek '+r.direction;
+ const x=r.s22;
+ if(e.vehicles.some(v=>v.site22===other&&['PREP','TRAVEL','ONSITE'].includes(v.phase)))return;
+ const v=e.vehicles.find(v=>['TRAVEL','PREP'].includes(v.phase)&&!v.awaitAlarm&&!v.toPoint&&!v.staged&&!gearKind(v)&&!v.reliefFor);
+ if(!v){
+  if(!x.asked){x.asked=true;actionReport(e,'Podeślij jeszcze jeden zastęp na '+name+'.')}
+  return;
+ }
+ const from=current22(e,v);v.site22=other;reroute22(v,from,destination22(e,v));
+ actionReport(e,label88(v)+' kieruję na '+name+'.');
+ x.note=label88(lead)+' • '+(other==='upper'?'pod wiaduktem':'na wiadukcie')+' / '+label88(v)+' • '+name;
+}
+function approach22(e,v){
+ const r=e.road822,x=r?.s22;
+ if(!x||v.toPoint||v.staged)return false;
+ if(r.reported&&(simClockSeconds>=x.verify||v.travelTime<=2||e.serviceArrivals?.road)){
+  verify22(e);call90('verify22','Patrol GDDKiA','Świadek pomylił jezdnie. Potwierdzam '+e.street+'.',e);
+ }
+ if(r.split)split22(e);
+ if(x.jam&&!v.via22&&v.travelTime<=Math.max(4,v.baseRouteSeconds*.35)){
+  if(!x.until){
+   x.until=simClockSeconds+240;
+   incidentUpdate(e,v,sk88(label88(v))+'stoimy w korku, nie ma korytarza życia. Potrzebny patrol.',currentCountyCallsign,true);
+  }
+  if(e.serviceArrivals?.police)x.until=Math.min(x.until,simClockSeconds+12);
+  if(simClockSeconds<x.until)return true;
+  x.jam=false;incidentUpdate(e,v,sk88(label88(v))+'mamy przejazd, jedziemy dalej.',currentCountyCallsign,true);
+ }
+ return false;
+}
+function lanes22(e){
+ const r=e.road822,x=r.s22;
+ if(r.kind!=='road'||!e.lane89||x.lanes)return;
+ const both=['both','crisis'].includes(r.mode);
+ const main=r.block||both?[1,1]:/^1/.test(e.lane89)?[1,0]:/^2/.test(e.lane89)?[0,1]:[0,0];
+ x.lanes=[main,both?[1,1]:[0,0]];
+ x.names=[r.direction,opposite22(r)?.direction||'przeciwny'];
+ x.base=Math.max(15,e.remainingSeconds);
+ x.order=[[1,0],[1,1],[0,1],[0,0]].filter(([i,j])=>x.lanes[i][j]);
+ e.roadFlow={stage:x.order.length?0:2,initial:x.base,closed:main.every(Boolean),text:laneText22(x)};
+}
+function laneText22(x){
+ return x.lanes?.map((row,i)=>'Kierunek '+x.names[i]+' • '+(row.every(Boolean)?'oba pasy zamknięte':row.some(Boolean)?(row[0]?'prawy':'lewy')+' zamknięty':'oba pasy wolne')).join('\n');
+}
+function report22(e,msg){
+ e.road822.s22.info=msg;actionReport(e,msg);log8(e,'KDR',msg);
+}
+function scene22(e){
+ const r=e.road822,x=r.s22,t=simClockSeconds;
+ if(!x||e.falseAlarmDetected)return;
+ lanes22(e);split22(e);
+ if(x.start==null){
+  x.start=t;
+  if(r.mode==='crisis'){x.wait=true;report22(e,'Potrzebuję Policji z negocjatorem i ZRM. Zabezpieczcie też jezdnie pod wiaduktem.')}
+  if(r.mode==='search'){x.wait=true;x.end=t+1800;report22(e,'W aucie nikogo nie ma. Zaczynamy przeszukanie terenu za ogrodzeniem. Sprawdź możliwość użycia drona.')}
+  if(x.heavy){x.wait=true;report22(e,'Zwykła laweta nie wystarczy. Potrzebuję ciężkiej pomocy drogowej do postawienia zestawu.')}
+ }
+ if(r.mode==='bridge'&&!x.complete){
+  x.wait=!atScene(e).some(v=>v.site22==='upper');
+  if(!x.wait){x.complete=true;report22(e,'Zastęp na wiadukcie. Górna droga zabezpieczona, obiekt przekazujemy do oceny zarządcy.')}
+ }
+ if(r.mode==='crisis'&&x.wait){
+  if(e.serviceArrivals?.police&&!x.neg){x.neg=t+600;report22(e,'Patrol na miejscu, Policja organizuje negocjatora.')}
+  if(t>=x.neg&&!x.talk){x.talk=t+480;report22(e,'Negocjator na wiadukcie. Trwa rozmowa.')}
+  if(t>=x.talk&&e.serviceArrivals?.prm&&atScene(e).some(v=>v.site22==='lower')){
+   x.complete=true;x.wait=false;report22(e,'Osoba w bezpiecznym miejscu, przekazana zespołowi ratownictwa medycznego.');
+  }
+ }
+ if(r.mode==='search'&&x.wait){
+  if(x.drone&&t>=x.drone&&!x.air){x.air=true;x.end=Math.min(x.end,t+300);report22(e,'Operator na miejscu, dron sprawdza teren za ogrodzeniem.')}
+  if(t>=x.end){
+   x.wait=false;report22(e,(x.air?'Operator drona wskazał miejsce. ':'')+'Znaleźliśmy kierowcę poza pasem drogowym. Jest przytomny, pozostaje pod opieką ratowników.');
+  }
+ }
+ if(x.heavy&&x.wait){
+  if(e.serviceArrivals?.tow&&!x.tow&&!x.light){x.light=true;report22(e,'Przyjechała laweta do osobówek. Nadal czekamy na ciężki holownik.')}
+  if(t>=x.tow&&!x.lifting){x.lifting=t+300;report22(e,'Ciężka pomoc na miejscu. Przygotowują zestaw do podnoszenia.')}
+  if(t>=x.lifting&&e.remainingSeconds<=20&&!x.lift){
+   x.lift=true;
+   if(r.spill){
+    x.cleanup=t+600;e.remainingSeconds=Math.max(60,e.remainingSeconds);e.contained=false;
+    if(x.lanes){x.lanes[0]=[1,1];x.order=[[0,1],[0,0]];x.base=60;e.closed83=true;e.roadFlow={stage:0,closed:true,initial:60,text:laneText22(x)}}
+    r.jam=true;r.done=false;r.next=t+60;r.size=r.size||0;
+    report22(e,'Przy podnoszeniu zestawu puścił zbiornik. Olej napędowy na jezdni, ponownie zamykamy przejazd. Potrzebny zarządca drogi.');
+   }else{x.wait=false;report22(e,'Zestaw na kołach, pomoc drogowa zabiera pojazd.')}
+  }
+  if(t>=x.cleanup){x.wait=false;report22(e,'Wyciek zatrzymany, jezdnia oczyszczona.')}
+ }
+ if(x.lanes&&x.order.length){
+  e.closed83=x.lanes[0].every(Boolean);
+  if(x.wait||e.tasks90?.wait||e.tasks90?.until>t||e.remainingSeconds>2&&(e.inquiry&&!e.inquiry.done||patientWaiting(e))||e.remainingSeconds>x.base*(.12+.14*(x.order.length-1))||t<x.nextLane)return;
+  const [i,j]=x.order.shift();x.lanes[i][j]=0;x.nextLane=t+48;
+  e.closed83=x.lanes[0].every(Boolean);
+  const msg='Kierunek '+x.names[i]+', '+(j?'lewy':'prawy')+' pas otwarty.'+(x.lanes[i].some(Boolean)?'':' Oba pasy przejezdne.');
+  e.roadFlow={stage:x.order.length?1:2,text:laneText22(x),closed:e.closed83,initial:x.base};
+  actionReport(e,msg);
+ }
+}
+function phone22(e,n){
+ const r=e.road822,x=r.s22,t=simClockSeconds;
+ if(/kamer|obraz|monitor|widac|kierun|potwierdz/.test(n)){
+  if(!r.camera)return 'Nie mamy obrazu z tego miejsca. Potwierdzenie po dojeździe patrolu.';
+  verify22(e);return 'Na obrazie z kamery widać '+(r.mode==='crisis'?'osobę na wiadukcie':r.mode==='search'?'auto na dachu':x.heavy?'ciężarówkę na jezdni':'zdarzenie na jezdni')+'. '+e.street+'.';
+ }
+ if(/bram|wjazd|awaryjn/.test(n)){
+  if(!r.gate||r.split||r.reported)return 'Nie mogę potwierdzić wjazdu ratowniczego do tego miejsca.';
+  x.gate=true;return 'Wjazd uzgodniony. Możesz skierować zastęp przez bramę w panelu Działania.';
+ }
+ return laneText22(x)||'Podaj, czy chodzi o obraz z kamer, czy o wjazd awaryjny.';
+}
+function roadOp22(q,e){
+ const r=e?.road822,x=r?.s22;
+ if(!x||e.status!=='ACTIVE')throw Error('Karta nieaktywna.');
+ if(q.do90==='drone22'&&r.mode==='search'&&x.wait&&!x.drone){
+  x.drone=simClockSeconds+480;x.note='Operator drona • dojazd ok. '+formatGameTime(x.drone);
+ }else if(q.do90==='tow22'&&x.heavy&&!x.tow){
+  x.tow=simClockSeconds+1800+Math.floor(Math.random()*1800);x.note='Ciężka pomoc drogowa • dojazd ok. '+formatGameTime(x.tow);
+ }else if(q.do90==='gate22'&&x.gate&&r.gate){
+  const v=e.vehicles.find(a=>a.id===q.car&&a.phase==='TRAVEL'&&!a.toPoint&&!a.via22);
+  if(!v)throw Error('Zastęp nie jest już w drodze.');
+  reroute22(v,current22(e,v),[r.lat,r.lng],r.gate);
+  x.note=label88(v)+' • wjazd ratowniczy';incidentUpdate(e,v,sk88(label88(v))+'przyjąłem, dojazd przez bramę.',currentCountyCallsign,true);
+ }else throw Error('Sprawdź aktualny stan działań.');
+ log8(e,'SKKM',x.note);
+}
+function panel22(e,a,btn,send){
+ const r=e.road822,x=r?.s22;if(!x)return;
+ const notes=[x.note,x.info,x.jam&&x.until?'Zator • brak korytarza życia':'',laneText22(x)];
+ if(r.mode==='bridge'&&x.wait)notes.push('Potrzebny drugi zastęp na wiadukcie');
+ if(r.mode==='crisis'&&x.wait){
+  if(!e.serviceArrivals?.police)notes.push('Oczekiwanie na Policję');
+  if(!e.serviceArrivals?.prm)notes.push('Oczekiwanie na ZRM');
+  if(!atScene(e).some(v=>v.site22==='lower'))notes.push('Potrzebny drugi zastęp pod wiaduktem');
+ }
+ const box=document.createElement('div');box.textContent=notes.filter(Boolean).join('\n');a.append(box);
+ if(x.heavy&&!x.tow)btn(a,'Zamów ciężką pomoc drogową',()=>send('tow22',{id:e.id}));
+ if(r.mode==='search'&&x.wait&&!x.drone)btn(a,'Poproś o drona',()=>send('drone22',{id:e.id}));
+ if(x.gate)for(const v of e.vehicles.filter(v=>v.phase==='TRAVEL'&&!v.toPoint&&!v.via22))btn(a,'Brama • '+v.id,()=>send('gate22',{id:e.id,car:v.id}));
 }
