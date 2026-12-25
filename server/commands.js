@@ -103,6 +103,20 @@ async function applyCommand6(q) {
     case "main": case "radio": {
       if(q.op==="radio")checkCommand(ev);
       const raw88=q.text==='__SWD_ACK__'?'Zgłaszam się.':clean(q.text),channel88=q.op==='radio'?ev:null;
+ const key89=channel88?'event:'+ev.id:'main',prio=priority89.get(key89);
+      if(prio&&pauseRadio89(key89)&&(q.text==='__SWD_ACK__'||radioAck(raw88)||/^zglaszam sie$/.test(normalizeRadioText(raw88)))){
+        dispatchLine(channel88,currentCountyCallsign,radioVehicleLabel(prio.id),q.text==='__SWD_ACK__'?'Przyjąłem.':raw88,true);
+        for(const [key,hold] of priority89)if(hold.event===prio.event)hold.until=simClockSeconds;
+        resume89();return {last:prio.id,event:prio.event,until:Date.now()+120000};
+      }
+      if(channel88&&ev.power89&&/slup|transformator|numer stacj|oznaczenie stacj/.test(normalizeRadioText(raw88))){
+        const lead=incidentLead(ev);
+        if(lead&&ev.status==='ACTIVE'){
+          dispatchLine(ev,currentCountyCallsign,radioVehicleLabel(lead.id),raw88,true);
+          actionReport(ev,'Numer '+ev.power89.object+' to '+ev.power89.code+'.',lead);
+          return {last:lead.id,event:ev.id,until:Date.now()+120000};
+        }
+      }
       const brief88=q.text==='__SWD_ACK__'&&pendingRadioCalls?.get(q.op==='main'?'main':'event:'+ev.id)?.items?.length?null:briefReply88(raw88,channel88,q.pa);
       if(brief88)return brief88;
       if(q.text!=='__SWD_ACK__'){
