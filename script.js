@@ -2545,7 +2545,8 @@ async function terrainLocation(city,kind){
             return out.length?out:null;
         }catch{return null}
     },3600000,40);
-    return pool?.[Math.floor(Math.random()*pool.length)]||null;
+    const fresh=pool?.filter(p=>cprPointFresh(city,p.street,p.lat,p.lng,true));
+    return fresh?.[Math.floor(Math.random()*fresh.length)]||null;
 }
 
 // Offline PRG address index, shared by browser and multiplayer engine.
@@ -2566,19 +2567,31 @@ function prgExact(city,address){
     const row=prgLookupRow(key,address);
     return row?{lat:row[2],lng:row[3],approximate:false}:null;
 }
+// Historia lokalizacji niezależna od referencji tablic PRG.
+const recentCprPoints=[];
+function cprPointFresh(city,street,lat,lng,road=false){
+    const key=prgAddressNorm(city)+'|'+prgAddressNorm(street);
+    const blocked=e=>{
+        const same=prgAddressNorm(e.city)+'|'+prgAddressNorm(e.street)===key;
+        return (!road&&same)|| (Number.isFinite(e.lat)&&Number.isFinite(e.lng)&&haversineKm(lat,lng,e.lat,e.lng)<(road?.15:.015));
+    };
+    return !events.some(e=>e.status==='ACTIVE'&&blocked(e))&&!recentCprPoints.some(e=>e.county===currentCountyId&&simClockSeconds>=e.time&&simClockSeconds-e.time<21600&&blocked(e));
+}
+function rememberCprPoint(e){
+    recentCprPoints.push({city:e.city,street:e.street,lat:e.lat,lng:e.lng,county:currentCountyId,time:simClockSeconds});
+    if(recentCprPoints.length>2000)recentCprPoints.shift();
+}
 async function verifiedLocation(city,street,road,wanted){
     const rows=PRG_ADDRESS_DATA[city]||[];
     if(!rows.length)return null;
-    const normalizedStreet=street?streetNorm(street):null;
-    const preferred=street?rows.filter(r=>streetNorm(r[0])===normalizedStreet):[];
-    const recent=prgRecent.get(city)||[];
-    const recentSet=new Set(recent);
-    let pool=preferred.filter(r=>!recentSet.has(r));
-    if(!pool.length)pool=rows.filter(r=>!recentSet.has(r));
-    if(!pool.length)pool=rows;
-    const row=pool[Math.floor(Math.random()*pool.length)];
-    prgRecent.set(city,[...recent,row].slice(-Math.min(200,Math.max(1,rows.length-1))));
-    return {city,street:row[0],house:{street:prgAddress(row),lat:row[2],lng:row[3],approximate:false}};
+    // Losowanie z całej miejscowości, nie tylko z kilku ulic.
+    const start=Math.floor(Math.random()*rows.length);
+    for(let i=0;i<rows.length;i++){
+        const row=rows[(start+i)%rows.length],address=prgAddress(row);
+        if(!address||!Number.isFinite(row[2])||!Number.isFinite(row[3])||!cprPointFresh(city,address,row[2],row[3])||!getJRGForCoordinates(row[2],row[3]))continue;
+        return {city,street:row[0],house:{street:address,lat:row[2],lng:row[3],approximate:false}};
+    }
+    return null;
 }
 async function mappedLocation(city,street,road,wanted,near){
     const center=gpsCoords[city];
@@ -2625,7 +2638,7 @@ async function mappedLocation(city,street,road,wanted,near){
         }
         return best;
     }
-    const available=pool?.filter(p=>!events.some(e=>e.status==='ACTIVE'&&haversineKm(p.lat,p.lng,e.lat,e.lng)<.08));
+    const available=pool?.filter(p=>cprPointFresh(city,p.street,p.lat,p.lng,road));
     return available?.find(x=>x.street===wanted)||available?.[Math.floor(Math.random()*available.length)]||null;
 }
 function resolveExactCoordinates(streetAddress,townName){
@@ -4346,7 +4359,7 @@ async function createIncomingCPR(retries=2) {
 
     let chosenTemplate;
     let incidentClassification;
-    const isMonitoringEvent = retries>0 && chosenType === 'P' && !isExpresswayEvent && !isStormWeather() && Math.random() < 0.08;
+    let isMonitoringEvent = retries>0 && chosenType === 'P' && !isExpresswayEvent && !isStormWeather() && Math.random() < 0.08;
     const weatherCall87=isStormWeather() && !isExpresswayEvent && Math.random()<.80; if(weatherCall87){
         // Podczas burzy nie generujemy pożarów traw, pól ani lasów.
         // Większość zgłoszeń to MZ; rzadziej pożar budynku po możliwym uderzeniu pioruna.
@@ -4518,21 +4531,34 @@ async function createIncomingCPR(retries=2) {
     }
     const onRoad = !!expresswayLocation || isRoadCall(chosenTemplate) || trafficScene(chosenTemplate);
     let roadNo=expresswayLocation?.road||'', kmMark=expresswayLocation?.kmMark||'';
-    if(onRoad && !expresswayLocation && chosenTemplate.group==='D'){
-        const main=(streetsObj[randomTown]||[]).filter(x=>typeof x==='string' && /Kraśnick|Solidarności|Tysiąclecia|Mełgiewsk|Turystyczn|Warszawsk|Lubartowsk|Piłsudskiego|Zana|Królewsk|Lubelsk/i.test(x));
-        if(main.length){
-            baseStreet=main[Math.floor(Math.random()*main.length)];
-            verifiedStreetAddress=baseStreet+' '+houseNum;
-        }
-    }
     let mapped=terrain;
     if(!expresswayLocation&&!terrain){
-        const roadPoint=onRoad?await mappedLocation(randomTown,baseStreet,true,''):null;
-        const result=onRoad?(roadPoint?{street:roadPoint.street,house:roadPoint}:null):await verifiedLocation(randomTown,baseStreet,false,verifiedStreetAddress);
+        let result=null;
+        if(onRoad){
+            // Nie ograniczaj ruchu do głównych ulic. Pula całej sieci lokalnej.
+            const roadPoint=await mappedLocation(randomTown,'',true,'');
+            if(roadPoint)result={street:roadPoint.street,house:roadPoint};
+        }else result=await verifiedLocation(randomTown,baseStreet,false,verifiedStreetAddress);
         if(!result){
+            // Awaria mapy: użyj prawdziwego adresu PRG i zgodnego zgłoszenia,
+            // zamiast umieszczać wypadek drogowy na posesji.
+            const sameArea=lublinCityTowns.includes(randomTown)?lublinCityTowns:countyTowns;
+            const alternatives=[randomTown,...sameArea.filter(t=>t!==randomTown).sort(()=>Math.random()-.5)];
+            for(const town of alternatives){
+                result=await verifiedLocation(town,'',false,'');
+                if(result){randomTown=town;break;}
+            }
+            if(result){
+                isMonitoringEvent=false;
+                chosenTemplate=incidentClassification.type==='P'?{desc:'Zgłoszono dym wydobywający się z budynku mieszkalnego.',subtype:'P - Obiekty mieszkalne'}:{desc:'ZRM prosi o pomoc w zniesieniu pacjenta do karetki.',subtype:'MZ - Pomoc PRM'};
+                incidentClassification.subtype=chosenTemplate.subtype;
+            }
+        }
+        if(!result){
+            if(retries>0&&!currentCPRData)return createIncomingCPR(retries-1);
             stopCprFormatkaAlarm();
             if(incomingModal)incomingModal.style.display='none';
-            logToMainRadio('CPR','Nie udało się potwierdzić adresu. Zgłoszenie pominięto.','#ffbf57',false,true);
+            console.warn('CPR: brak wolnego zweryfikowanego adresu');
             return;
         }
         baseStreet=result.street;
@@ -4550,7 +4576,7 @@ async function createIncomingCPR(retries=2) {
         if(retries>0&&!currentCPRData)return createIncomingCPR(retries-1);
         stopCprFormatkaAlarm();
         if(incomingModal)incomingModal.style.display='none';
-        logToMainRadio('CPR','Nie ustalono jednoznacznego rejonu JRG z warstwy Abakus. Zgłoszenie pominięto.','#ffbf57',false,true);
+        console.warn('CPR: brak potwierdzonego rejonu JRG');
         return;
     }
     const roadName=roadNo?'drodze nr '+roadNo:!baseStreet?'drodze publicznej':/^(ul[.]|al[.]|alej)/i.test(baseStreet)?baseStreet:'ul. '+baseStreet;
@@ -4584,6 +4610,7 @@ async function createIncomingCPR(retries=2) {
         lng:(mapped||expresswayLocation).lng
     };
     if(isMonitoringEvent){prepMonitor8(currentCPRData);if(off90(currentCPRData)){currentCPRData=null;return createIncomingCPR(0)}}
+    rememberCprPoint(currentCPRData);
     if(weatherCall87&&activeWeatherEpisode?.id)currentCPRData.wx87=activeWeatherEpisode.id;else if(currentCountyId==='lubelski')enrich813(currentCPRData);
     if(!currentCPRData.dispatchKind&&!currentCPRData.monitoringAlarm)prepareLocation(currentCPRData,expresswayLocation?.approach);
     if(!currentCPRData.dispatchKind&&!currentCPRData.search&&!currentCPRData.isExpressway&&!monitoringCall(currentCPRData)&&!landing(currentCPRData.desc)&&
@@ -13372,10 +13399,11 @@ async function generate90(id,kind){
   const row=k==='water'?list[0]:outingPick(list);
   street=prgAddress(row);pt={lat:row[2],lng:row[3]};
  }
- const jrg=pt&&getJRGForCoordinates(pt.lat,pt.lng);if(!jrg)return false;
+ const jrg=pt&&getJRGForCoordinates(pt.lat,pt.lng);if(!jrg||!cprPointFresh(city,street,pt.lat,pt.lng))return false;
  const type=['museum','store'].includes(k)?'P':'MZ';
  const subtype={museum:'P - Instytucje, obiekty użyteczności publicznej',store:'P - Obiekty magazynowe, place składowe',river:'MZ - Wodne',snow:'MZ - Pomoc PRM',flat:'MZ - Pomoc Policji'}[k]||'Inne MZ';
  currentCPRData={id,caller:({flat:'Policja',water:'Urząd gminy',snow:'Dyspozytor medyczny',museum:'Ochrona muzeum'})[k]||generateRandomPolishCaller(),city,street,jrg,...pt,type,subtype,desc,recon814,scenario:true,dispatchKind:'desk90',job90:k,approximate:false};
+ rememberCprPoint(currentCPRData);
  for(const f of ['id','city','street','caller','desc'])safeSetElementText('cpr-'+f,currentCPRData[f]);
  shiftStats.cprTotalGenerated++;startCprFormatkaAlarm();saveSimulationState();return true;
 }
