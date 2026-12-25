@@ -81,6 +81,7 @@ function swdFrame(json) {
   const prev=new Map(old.events.map(ev=>[ev.id,ev]));
   for (const ev of events) {
     const before = prev.get(ev.id);
+    if(before&&!radioReady83(ev)&&openRadioWindows[ev.id])updateRadioChatDynamic(ev.id);
     if (before && radioReady83(ev) && (!radioReady83(before)||(ev.radioLogs?.length || 0) > (before.radioLogs?.length || 0)))
       showIncomingEventRadio(ev.id);
   }
