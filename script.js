@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.18.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = "SWDST 8.18.2 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -12975,7 +12975,12 @@ function alarmHold88(e,v){
  const other=e.vehicles.find(x=>x.unitName===v.unitName&&x.phase==='PREP'&&x.wait88&&!x.eremizaInformed);
  if(!other||other===v&&simClockSeconds>=v.wait88){
   v.wait88=simClockSeconds+420;
-  ospDispatchSay({v},sk88(ospRadioName(unit))+vary88('ask',['co mamy i gdzie?','podaj dyspozycję.','gdzie jedziemy i do czego?','co mamy za zdarzenie, podaj adres.']));
+  const who=ospRadioName(unit);
+  if(!v.sirenMode882)v.sirenMode882=Math.random()<.5?'call':'direct';
+  const station=outingPick(['Lublin 998','Lublin 98']);
+  if(v.place88||v.nature88)ospDispatchSay({v},station+', '+who+', '+(v.place88?'podaj jeszcze rodzaj zdarzenia.':'podaj jeszcze adres.'));
+  else if(v.sirenMode882==='call')ospDispatchSay({v},vary88('sirenCall'+who,[station+' dla '+who+'.',station+', zgłoś się dla '+ospGenitive(unit)+'.']));
+  else ospDispatchSay({v},'Lublin 998, '+who+', załączyłeś mi alarmowanie, słucham dyspozycji.');
  }
  return true;
 }
@@ -13015,11 +13020,15 @@ function briefReply88(raw,channel,ctx){
   if(!spoken&&!/potwierdzam|zgodnie z karta|jak w karcie/.test(body))return reply('Potwierdź numer z karty, '+num+'.');
   delete v.check88;return reply('Przyjąłem, numer '+num+'.');
  }
+ if(!v.place88&&!v.nature88&&(radioAck(raw)||/^(?:zglaszam(?: sie)?|slucham|nadaj|nadawaj|mow|jestem)$/.test(body))){
+  v.wait88=simClockSeconds+420;
+  return reply(vary88('sirenReply'+unit.name,['Słucham dyspozycji.','Załączyłeś mi alarmowanie, słucham dyspozycji.','Podaj mi adres i rodzaj zdarzenia.']));
+ }
  if(num&&spoken&&spoken!==num&&!has(st))return reply('Sprawdź numer posesji i powtórz adres.');
  if(place||e.search&&!e.search.fixed&&/dojazd|kierun|okol|rejon/.test(body))v.place88=true;
  if(nature||place&&body.replace(normalizeRadioText(ospRadioName(unit)),'').replace(st,'').replace(normalizeRadioText(e.city),'').replace(/\b(ul|ulica|jedzcie|wyjazd|osp|numer|do|na|srednim|ciezkim)\b/g,'').trim().length>4)v.nature88=true;
  v.wait88=simClockSeconds+420;
- if(!v.place88||!v.nature88)return reply(v.place88?'Adres przyjąłem, co tam mamy?':v.nature88?'Przyjąłem. Podaj jeszcze lokalizację.':'Podaj, gdzie jedziemy i co się stało.');
+ if(!v.place88||!v.nature88)return reply(v.place88?'Adres przyjąłem, co tam mamy?':v.nature88?'Przyjąłem. Podaj jeszcze lokalizację.':'Słucham dyspozycji.');
  for(const car of e.vehicles)if(car.unitName===v.unitName&&car.phase==='PREP'&&car.digitexSent&&!car.awaitAlarm){car.brief88=true;delete car.wait88;car.askedPrep6=true;car.deskNote5=raw.slice(0,200)}
  return reply(vary88('received',['Przyjąłem dyspozycję.','Zrozumiałem, przygotowujemy wyjazd.','Przyjąłem, za chwilę ruszamy.']));
 }
