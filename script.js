@@ -475,7 +475,7 @@ async function loadRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
         // Krótki timeout powodował prostą linię zamiast rzeczywistej trasy.
         const timeoutId = setTimeout(() => controller.abort(), 12000);
         try {
-            const geomParam = withGeometry ? '?overview=full&geometries=geojson&alternatives=true' : '?overview=false';
+            const geomParam = withGeometry ? '?overview=full&geometries=geojson&alternatives=false' : '?overview=false';
             const url = `https://${host}/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
             const res = await fetch(url, { signal: controller.signal });
             if (res.ok) {
@@ -484,7 +484,7 @@ async function loadRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
                     const route = data.routes[0];
                     if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
                         const distKm = route.distance / 1000;
-                        if (distKm > Math.max(3,straightLineKm * 7)) throw new Error("Abnormal OSRM route");
+                        if (distKm > Math.max(45,straightLineKm * 15)) throw new Error("Abnormal OSRM route");
 
                         let coordinates = null;
                         if (withGeometry && route.geometry && Array.isArray(route.geometry.coordinates)) {
@@ -1113,6 +1113,36 @@ const assistantEventTemplates = {
 // Osobna, łatwa do rozbudowy pula zdarzeń na drogach ekspresowych.
 // Nie modyfikuje ani nie miesza opisów z cprEventTemplates / assistantEventTemplates.
 const expresswayEventTemplates = [
+{"type": "P", "desc": "Pożar samochodów przewożonych lawetą.", "subtype": "P - Środki transportu drogowego"},
+{"type": "MZ", "desc": "Ciężarówka uderzyła w pojazd obsługi GDDKiA.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Podejrzenie rozszczelnienia cysterny LPG.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Wyciek substancji chemicznej z naczepy.", "subtype": "MZ - Drogowe"},
+{"type": "P", "desc": "Pożar naczepy chłodni.", "subtype": "P - Środki transportu drogowego"},
+{"type": "P", "desc": "Pożar autobusu, pasażerowie opuszczają pojazd.", "subtype": "P - Środki transportu drogowego"},
+{"type": "P", "desc": "Pożar samochodu elektrycznego.", "subtype": "P - Środki transportu drogowego"},
+{"type": "MZ", "desc": "Ciężarówka przebiła bariery i wjechała na przeciwną jezdnię.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Wypadek pojazdu przewożącego zwierzęta.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Samochód dachował w rowie przy ekspresówce.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Pojazd uderzył w osłonę energochłonną.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Kolizja w pobliżu zabezpieczanego zdarzenia.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Ciężarówka najechała na samochody stojące w korku.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Zderzenie pojazdu z dzikim zwierzęciem.", "subtype": "MZ - Drogowe"},
+{"type": "P", "desc": "Pożar trawy na pasie rozdzielającym.", "subtype": "P - Środki transportu drogowego"},
+{"type": "P", "desc": "Pożar ekranów akustycznych.", "subtype": "P - Środki transportu drogowego"},
+{"type": "MZ", "desc": "Uszkodzony ekran akustyczny zagraża kierowcom.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Wyciek paliwa z pojazdu na pasie awaryjnym.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Zasłabnięcie kierowcy ciężarówki na pasie awaryjnym.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Wypadek podczas prac drogowych.", "subtype": "MZ - Drogowe"},
+{"type": "P", "desc": "Pożar kabiny ciągnika siodłowego.", "subtype": "P - Środki transportu drogowego"},
+{"type": "MZ", "desc": "Zadymienie autobusu na pasie awaryjnym.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Samochód zawisł na barierach.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Przewrócona cysterna wymaga przepompowania.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Wypadek z udziałem pojazdu wojskowego.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Ciężarówka uszkodziła element infrastruktury drogowej.", "subtype": "MZ - Drogowe"},
+{"type": "P", "desc": "Pożar ładunku akumulatorów.", "subtype": "P - Środki transportu drogowego"},
+{"type": "MZ", "desc": "Zgłoszenie eCall, brak kontaktu z kierowcą.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Samochód spadł z nasypu drogowego.", "subtype": "MZ - Drogowe"},
+{"type": "MZ", "desc": "Wyciek nieznanej substancji z ciężarówki.", "subtype": "MZ - Drogowe"},
     { desc: "Zderzenie dwóch samochodów osobowych na pasie ruchu.", type: "MZ", subtype: "MZ - Kolizja" },
     { desc: "Przewrócona naczepa samochodu ciężarowego.", type: "MZ", subtype: "MZ - Wypadek" },
     { desc: "Zderzenie kilku pojazdów, osoby poszkodowane.", type: "MZ", subtype: "MZ - Wypadek" },
@@ -2502,7 +2532,8 @@ async function terrainLocation(city,kind){
                 if(kind==='water'&&!['pond','lake','reservoir'].includes(t.water))continue;
                 const pts=line?path.map(p=>({lat:p.lat,lng:p.lon})):[interiorLocation(path)];
                 for(const pt of pts){
-                    if(!pt||haversineKm(...center,pt.lat,pt.lng)>radius/1000)continue;
+                    if(!pt||haversineKm(...center,pt.lat,pt.lng)>radius/1000||!getJRGForCoordinates(pt.lat,pt.lng))continue;
+                    if(city!=='Lublin'&&getNearestCountyLocality(pt.lat,pt.lng)!==city)continue;
                     if(kind==='bridge'&&!bridges.some(b=>haversineKm(pt.lat,pt.lng,b.lat,b.lon)<.035))continue;
                     const label={pond:'Staw',water:'Zbiornik wodny',river:'Ciek wodny',bridge:'Ciek wodny przy moście',forest:'Teren leśny',field:'Pole uprawne',grass:'Teren trawiasty'}[kind];
                     const name=String(t.name||'').replace(/[<>&]/g,'').slice(0,55);
@@ -2570,7 +2601,8 @@ async function mappedLocation(city,street,road,wanted,near){
                     if(name&&streetNorm(t.name)!==streetNorm(name))continue;
                     const ref=/^[A-Z0-9 -]{1,14}$/.test(t.ref||'')?t.ref:'';
                     for(const {lat,lon:lng} of obj.geometry||[]){
-                        if(!validTownPoint(city,lat,lng,name?town:null,null))continue;
+                        if(!validTownPoint(city,lat,lng,name?town:null,null)||!getJRGForCoordinates(lat,lng))continue;
+                        if(city!=='Lublin'&&getNearestCountyLocality(lat,lng)!==city)continue;
                         points.push({lat,lng,street:street||(ref?'Droga nr '+ref:'Droga publiczna'),ref});
                     }
                 }else{
@@ -4120,28 +4152,10 @@ function getNearestCountyLocality(lat, lng) {
 }
 
 async function pickRandomExpresswayLocationInCounty() {
-    const segments = await loadLubelskiExpresswaySegments();
-    if (!segments.length) return null;
-    const totalLength = segments.reduce((sum, segment) => sum + segment.length, 0);
-    let target = Math.random() * totalLength;
-    let chosen = segments[segments.length - 1];
-    for (const segment of segments) {
-        target -= segment.length;
-        if (target <= 0) { chosen = segment; break; }
-    }
-    const t = Math.random();
-    const lng = chosen.a[0] + (chosen.b[0] - chosen.a[0]) * t;
-    const lat = chosen.a[1] + (chosen.b[1] - chosen.a[1]) * t;
-    const town = getNearestCountyLocality(lat, lng);
-    return {
-        road: chosen.road,
-        town,
-        area: `odcinek ${chosen.road} w rejonie ${town}`,
-        direction: chosen.road==='S19'?'Kraśnik':chosen.road==='S12'?'Chełm':'Zamość',
-        approach:[chosen.a[1],chosen.a[0]],
-        lat,
-        lng
-    };
+    const pool=patrolPoints89.filter(p=>resolveTownKey(p[2])&&getJRGForCoordinates(p[4],p[5]));
+    if(!pool.length)return null;
+    const [road,area,town,kmMark,lat,lng,direction]=outingPick(pool);
+    return {road,town,area:'km '+kmMark,direction,kmMark,lat,lng};
 }
 let cprBusy=false;
 // Adres jest punktem dojazdu do pożaru obok posesji. Nigdy nie zmieniamy miasta na powiat.
@@ -4377,7 +4391,7 @@ async function createIncomingCPR(retries=2) {
         } else if (/burz|wiatr|wichur/i.test(highwayCondition)) {
             weatherHighwayPattern = /wiatr|gałęz|przeszkod|przyczep/i;
         }
-        const typeHighwayTemplates = expresswayEventTemplates.filter(item => item.type === chosenType);
+        const typeHighwayTemplates = expresswayEventTemplates.filter(item => item.type === chosenType && !/MOP|łącznic|zjeździe|ekran|nasyp|rowie|pasie rozdzielającym|prac drogowych|zabezpieczanego zdarzenia/i.test(item.desc));
         const weatherHighwayPool = weatherHighwayPattern
             ? typeHighwayTemplates.filter(item => weatherHighwayPattern.test(item.desc))
             : [];
@@ -4473,8 +4487,8 @@ async function createIncomingCPR(retries=2) {
         baseStreet=grassPoint.base;
         verifiedStreetAddress=grassPoint.street;
     }
-    const kind=expresswayLocation?'':terrainKind(chosenTemplate);
-    let terrain=grassPoint||(kind?await terrainLocation(randomTown,kind):null);
+    const kind=expresswayLocation?'':(grassPoint?'grass':terrainKind(chosenTemplate));
+    let terrain=kind?await terrainLocation(randomTown,kind):null;
     if(!terrain&&['water','river','pond'].includes(kind)){const towns=lublinCityTowns.includes(randomTown)?lublinCityTowns:validTowns.filter(t=>!lublinCityTowns.includes(t)&&/Bychawa|Garbów|Jastków|Strzyżewice|Wólka|Niemce|Prawiedniki/i.test(t));for(const town of towns.sort(()=>Math.random()-.5).slice(0,3)){terrain=await terrainLocation(town,kind);if(terrain){randomTown=town;break;}}}
     if(kind&&!terrain){
         // Brak potwierdzonego terenu — wybierz zgłoszenie pasujące do adresu.
@@ -4484,7 +4498,7 @@ async function createIncomingCPR(retries=2) {
         incidentClassification=inferIncidentClassification(chosenTemplate.desc,chosenTemplate.type||incidentClassification.type);
     }
     const onRoad = !!expresswayLocation || isRoadCall(chosenTemplate) || trafficScene(chosenTemplate);
-    let roadNo=expresswayLocation?.road||'', kmMark='';
+    let roadNo=expresswayLocation?.road||'', kmMark=expresswayLocation?.kmMark||'';
     if(onRoad && !expresswayLocation && chosenTemplate.group==='D'){
         const main=(streetsObj[randomTown]||[]).filter(x=>typeof x==='string' && /Kraśnick|Solidarności|Tysiąclecia|Mełgiewsk|Turystyczn|Warszawsk|Lubartowsk|Piłsudskiego|Zana|Królewsk|Lubelsk/i.test(x));
         if(main.length){
@@ -4494,7 +4508,8 @@ async function createIncomingCPR(retries=2) {
     }
     let mapped=terrain;
     if(!expresswayLocation&&!terrain){
-        const result=await verifiedLocation(randomTown,baseStreet,onRoad,verifiedStreetAddress);
+        const roadPoint=onRoad?await mappedLocation(randomTown,baseStreet,true,''):null;
+        const result=onRoad?(roadPoint?{street:roadPoint.street,house:roadPoint}:null):await verifiedLocation(randomTown,baseStreet,false,verifiedStreetAddress);
         if(!result){
             stopCprFormatkaAlarm();
             if(incomingModal)incomingModal.style.display='none';
@@ -5536,10 +5551,10 @@ function ensureMovingRoad(ev,v,returning){
             v[field]=route.coordinates;
             const sec=Math.max(1,Math.round(route.durationSec));
             if(returning)v.returnTime=v.returnRouteSeconds=sec;
-            else {v.travelTime=v.baseRouteSeconds=sec;delete v.railStops;if(!v.toPoint&&!v.returnGeometry?.length&&!v.reassignedFromRoute){v.returnGeometry=[...route.coordinates].reverse();v.returnTime=v.returnRouteSeconds=sec;}}
+            else {v.travelTime=v.baseRouteSeconds=sec;delete v.railStops;if(!v.toPoint&&!v.reassignedFromRoute){v.returnGeometry=[];}}
             saveSimulationState();
         }
-    }).catch(console.warn).finally(()=>pendingRoadRetries.set(v,Date.now()+20000));
+    }).catch(console.warn).finally(()=>pendingRoadRetries.set(v,Date.now()+5000));
     return false;
 }
 function runSimulationTick() {
@@ -10844,6 +10859,7 @@ function prepareLocation(c,approach){
  const roll=Math.random();
  if(roll>=(c.isExpressway ? .35 : .13))return;
  let point,kind=roll<.10?'unknown':'wrong',hint='Pomyliłem numer, już widzę tabliczkę.';
+ if(c.isExpressway)return;
  if(c.isExpressway){
    const road=c.road;
    const node=road==='S19'?(c.lat<51.22?'Lublin Południe':'Lublin Węglin'):c.lng<22.49?'Lublin Zachód':c.lng<22.61?'Lublin Czechów':'Lublin Tatary';
@@ -13679,9 +13695,8 @@ function frame90(seq){
   try{
    ctx90??=new (window.AudioContext||window.webkitAudioContext)();
    const a=ctx90,o=a.createOscillator(),g=a.createGain(),t=a.currentTime;
-   o.frequency.setValueAtTime(580,t);o.frequency.linearRampToValueAtTime(980,t+.7);
-   o.frequency.linearRampToValueAtTime(560,t+1.5);g.gain.value=.10;g.gain.linearRampToValueAtTime(0,t+1.6);
-   o.connect(g);g.connect(a.destination);o.start();o.stop(t+1.6);
+   o.disconnect();g.disconnect();
+   for(let i=0;i<8;i++)for(const [freq,amp] of [[920,.10],[1470,.055],[2310,.025]]){const bell=a.createOscillator(),gain=a.createGain(),start=t+i*.24;bell.frequency.value=freq;gain.gain.setValueAtTime(.001,start);gain.gain.exponentialRampToValueAtTime(amp,start+.008);gain.gain.exponentialRampToValueAtTime(.001,start+.21);bell.connect(gain);gain.connect(a.destination);bell.start(start);bell.stop(start+.22);}
   }catch{}
  }
  if(panel90?.isConnected)panel90.refresh();
