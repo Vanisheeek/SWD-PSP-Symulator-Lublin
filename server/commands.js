@@ -104,6 +104,7 @@ async function applyCommand6(q) {
       if(q.op==="radio")checkCommand(ev);
       const raw88=q.text==='__SWD_ACK__'?'Zgłaszam się.':clean(q.text),channel88=q.op==='radio'?ev:null;
  const key89=channel88?'event:'+ev.id:'main',prio=priority89.get(key89);
+ if(!prio&&channel88&&reply90(ev,raw88))return;
       if(prio&&pauseRadio89(key89)&&(q.text==='__SWD_ACK__'||radioAck(raw88)||/^zglaszam sie$/.test(normalizeRadioText(raw88)))){
         dispatchLine(channel88,currentCountyCallsign,radioVehicleLabel(prio.id),q.text==='__SWD_ACK__'?'Przyjąłem.':raw88,true);
         for(const [key,hold] of priority89)if(hold.event===prio.event)hold.until=simClockSeconds;

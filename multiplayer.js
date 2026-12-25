@@ -61,6 +61,7 @@ function swdFrame(json) {
     get = (id) => document.getElementById(id);
   const changed = (k) => old[k] !== data[k];
   swdRestore(data, old);
+ frame90(old.regional?.desk90?.seq);
   if(changed("swdPhoneCalls")||changed("regional")&&swdPhonePanel?.isConnected)swdPhoneRefresh();
   if(changed("communicatorLogs")&&communicatorPanel?.isConnected)communicatorPanel.refresh();
   if(changed("regional"))renderRegionalNotice();
