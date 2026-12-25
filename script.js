@@ -3542,7 +3542,7 @@ function generateSmartKdrResponse(kdrCallsign, userQuestion, ev, vehicle = null)
 }
 
 function createRadioWindow(evId) {
-    if(!radioReady83(events.find(e=>e.id===evId)))return null;
+    if(!events.some(e=>e.id===evId))return null;
     if (openRadioWindows[evId]) {
         openRadioWindows[evId].style.display = 'block';
         return openRadioWindows[evId];
@@ -3642,16 +3642,17 @@ function minimizeRadioWindow(evId) {
 }
 
 function openRadioForEvent(evId) {
-    if(!radioReady83(events.find(e=>e.id===evId)))return;
+    if(!events.some(e=>e.id===evId))return;
     selectedEvIdForRadio = evId;
-    createRadioWindow(evId);
+    const modal=createRadioWindow(evId);
+    if(modal){document.getElementById(`min-radio-${evId}`)?.remove();modal.style.zIndex=1050+Math.max(0,...Object.values(openRadioWindows).map(w=>Number(w.style.zIndex||1050)-1050))+1;}
     const btnOpen = document.getElementById('btn-open-radio');
     if (btnOpen) btnOpen.style.display = 'block';
 }
 
 function openRadioForSelectedEvent() {
-    if (selectedEvIdForRadio !== null) openRadioForEvent(selectedEvIdForRadio);
-    else if (events.length > 0) openRadioForEvent(events[0].id);
+    const ev=events.find(e=>e.id===selectedEvIdForRadio)||events.find(e=>e.status==='ACTIVE');
+    if(ev){const modal=openRadioWindows[ev.id];if(modal&&modal.style.display!=='none')closeRadioWindow(ev.id);else openRadioForEvent(ev.id);}
     else alert('Brak aktywnych zdarzeń.');
 }
 
@@ -4216,7 +4217,7 @@ async function createIncomingCPR(retries=2) {
     }
     const newCprId = `WCPR-2026-${cprCounter++}`;
     if(currentCountyId==='lubelski'&&retries===2&&!isStormWeather()&&Math.random()<.13&&generate90(newCprId))return;
-    if(currentCountyId==='lubelski'&&retries===2&&Math.random()<.025&&patrol89(newCprId))return;
+    if(currentCountyId==='lubelski'&&retries===2&&Math.random()<.09&&patrol89(newCprId))return;
     if(generateRelatedCPR(newCprId)){shiftStats.cprTotalGenerated++;startCprFormatkaAlarm();saveSimulationState();return}
     
     // --- 1. POBRANIE MIEJSCOWOŚCI WYŁĄCZNIE DLA AKTUALNEGO POWIATU ---
@@ -4810,7 +4811,7 @@ function createUnitHTML(unit,pzr,carriers) {
 
 function renderSelectedEventDetails() {
     const radioBtn=document.getElementById('btn-open-radio');
-    if(radioBtn)radioBtn.style.display=radioReady83(events.find(x=>x.id===selectedEvIdForRadio))?'block':'none';
+    if(radioBtn)radioBtn.style.display='block';
     if (window.swdEngine) return;
     if (selectedEvIdForRadio === null) return;
     const ev = events.find(e => e.id === selectedEvIdForRadio);
@@ -4860,7 +4861,7 @@ function selectEvent(id) {
     selectedEvIdForRadio = ev.id;
     const btnOpen = document.getElementById('btn-open-radio');
     const detailsTitle = document.getElementById('details-title');
-    if(btnOpen) btnOpen.style.display=radioReady83(ev)?'block':'none';
+    if(btnOpen) btnOpen.style.display='block';
     if(detailsTitle) detailsTitle.innerText = `ID: ${ev.id} - ${getSafePlace(ev)}`;
     renderEvents();
     renderSelectedEventDetails();
@@ -13305,7 +13306,7 @@ function patrol89(id,point,tank=false){
  const [road,area,town,kmMark,lat,lng,direction]=a;
  const city=resolveTownKey(town),jrg=getJRGForCoordinates(lat,lng);if(!city||!jrg)return false;
  const lane=outingPick(['1 (prawy)','2 (lewy)']);
- const [desc,recon814]=outingPick([['Po uderzeniu w bariery z auta wyciekają płyny. Kierowca wyszedł sam.','Wyciek z uszkodzonego pojazdu, kierowca bez obrażeń.'],['Na jezdni rozlany olej, dwa auta w poślizgu. Oba zatrzymały się na poboczu.','Plama oleju na jezdni, kierowcy poza pojazdami.'],['Dostawczak zgubił część ładunku, uszkodzone pojemniki z farbą na jezdni.','Pojemniki uszkodzone, farba rozlana na jednym pasie.']]);
+ const [desc,recon814]=outingPick([['Po uderzeniu w bariery z auta wyciekają płyny. Kierowca wyszedł sam.','Wyciek z uszkodzonego pojazdu, kierowca bez obrażeń.'],['Na jezdni rozlany olej, dwa auta w poślizgu. Oba zatrzymały się na poboczu.','Plama oleju na jezdni, kierowcy poza pojazdami.'],['Dostawczak zgubił część ładunku, uszkodzone pojemniki z farbą na jezdni.','Pojemniki uszkodzone, farba rozlana na jednym pasie.'],['Naczepa ciężarówki przewróciła się na bok. Ładunek blokuje oba pasy.','Kierowca poza kabiną. Jezdnia zablokowana przez naczepę i rozsypany ładunek.'],['Z ciężarówki odpadło koło i uszkodziło dwa samochody.','Dwa uszkodzone pojazdy na poboczu, koło leży na jezdni.'],['Samochód z przyczepą uderzył w bariery. Przyczepa blokuje lewy pas.','Przyczepa odłączona od pojazdu, uszkodzona bariera, brak osób uwięzionych.'],['Patrol zauważył dym spod naczepy. Kierowca zatrzymał pojazd na pasie awaryjnym.','Przegrzane hamulce naczepy, brak otwartego ognia.'],['Z pojazdu ciężarowego wysypało się kruszywo. Kolejne auta gwałtownie hamują.','Kruszywo zalega na jezdni, potrzebne zabezpieczenie miejsca i służba drogowa.'],['Uszkodzony samochód stoi częściowo na prawym pasie, pod nim rozlewisko paliwa.','Wyciek paliwa z uszkodzonego zbiornika, kierowca poza pojazdem.'],['Po kolizji busa z ciężarówką elementy karoserii leżą na obu pasach.','Pojazdy zatrzymane, odłamki na jezdni, konieczne zabezpieczenie ruchu.'],['Na jezdnię spadł fragment ładunku wielkogabarytowego. Patrol nie może go usunąć.','Ciężki element blokuje pas ruchu, potrzebny sprzęt do usunięcia przeszkody.']]);
  const street=area+', km '+kmMark+', jezdnia w kierunku '+direction;
  currentCPRData={id,caller:'Patrol GDDKiA',city,street,jrg,lat,lng,area,direction,road,isExpressway:true,approximate:false,roadNo:area,kmMark,lane,site:'Droga ekspresowa',type:'MZ',subtype:'MZ - Drogowe',desc:street+', pas '+lane+'. '+desc,dispatchKind:'patrol89',scenario:true,recon814};
  if(tank)Object.assign(currentCPRData,{job90:'tank',desc:street+'. Cysterna po zderzeniu z barierą, wyciek ładunku.',recon814:cases90.tank[1]});
