@@ -468,6 +468,7 @@ function getRoadRouting(a,b,c,d,geometry=true){
 }
 async function loadRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
     const straightLineKm = haversineKm(lat1, lon1, lat2, lon2);
+    const highwayTarget=events.find(e=>e.highway&&Math.abs(e.lat-lat2)<1e-7&&Math.abs(e.lng-lon2)<1e-7);
     for(const host of ['router.project-osrm.org/route/v1/driving','routing.openstreetmap.de/routed-car/route/v1/driving']){
     try {
         const controller = new AbortController();
@@ -476,12 +477,13 @@ async function loadRoadRouting(lat1, lon1, lat2, lon2, withGeometry = true) {
         const timeoutId = setTimeout(() => controller.abort(), 12000);
         try {
             const geomParam = withGeometry ? '?overview=full&geometries=geojson&alternatives=false' : '?overview=false';
-            const url = `https://${host}/${lon1},${lat1};${lon2},${lat2}${geomParam}`;
+            const url = `https://${host}/${lon1},${lat1};${lon2},${lat2}${geomParam}${highwayTarget?"&steps=true&radiuses=unlimited;20":""}`;
             const res = await fetch(url, { signal: controller.signal });
             if (res.ok) {
                 const data = await res.json();
                 if (data.routes && data.routes.length > 0) {
                     const route = data.routes[0];
+                    if(highwayTarget){const steps=route.legs?.at(-1)?.steps||[];const last=steps.filter(x=>x.distance>1).at(-1);if(!last||! /S(?:12|17|19)\b/.test(String(last.ref||"")))throw Error("Dojazd nie prowadzi jezdnią ekspresową");const snap=data.waypoints?.at(-1)?.location;if(!snap||haversineKm(lat2,lon2,snap[1],snap[0])>.025)throw Error("Nieprawidłowa jezdnia");}
                     if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
                         const distKm = route.distance / 1000;
                         if (distKm > Math.max(45,straightLineKm * 15)) throw new Error("Abnormal OSRM route");
@@ -2623,7 +2625,8 @@ async function mappedLocation(city,street,road,wanted,near){
         }
         return best;
     }
-    return pool?.find(x=>x.street===wanted)||pool?.[Math.floor(Math.random()*pool.length)]||null;
+    const available=pool?.filter(p=>!events.some(e=>e.status==='ACTIVE'&&haversineKm(p.lat,p.lng,e.lat,e.lng)<.08));
+    return available?.find(x=>x.street===wanted)||available?.[Math.floor(Math.random()*available.length)]||null;
 }
 function resolveExactCoordinates(streetAddress,townName){
     const local=prgExact(townName,streetAddress);
@@ -4103,7 +4106,7 @@ async function loadLubelskiExpresswaySegments() {
     if (expresswayRoadGeometryCache.has(cacheKey)) return expresswayRoadGeometryCache.get(cacheKey);
     const geometryPromise = (async () => {
         // admin_level=6 oznacza granicę powiatu w polskim OSM.
-        const query = '[out:json][timeout:25];rel["boundary"="administrative"]["admin_level"="6"]["name"~"(?i)powiat lubelski"];map_to_area->.county;way(area.county)["highway"~"^(motorway|trunk)$"]["ref"~"^(S12|S17|S19)(;|/|$)"];out tags geom;';
+        const query = '[out:json][timeout:25];(rel["boundary"="administrative"]["admin_level"="6"]["name"~"(?i)powiat lubelski"];rel["boundary"="administrative"]["admin_level"="6"]["name"="Lublin"];);map_to_area->.county;way(area.county)["highway"~"^(motorway|trunk)$"]["ref"~"^(S12|S17|S19)(;|/|$)"];out tags geom;';
         for (const endpoint of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 18000);
@@ -4122,7 +4125,7 @@ async function loadLubelskiExpresswaySegments() {
                     const points = way.geometry.map(point => [Number(point.lon), Number(point.lat)]);
                     for (let i = 1; i < points.length; i++) {
                         const length = getSegmentLengthMeters(points[i - 1], points[i]);
-                        if (length > 2 && length < 2000) segments.push({ a: points[i - 1], b: points[i], road, length });
+                        if (length > 2 && length < 2000) segments.push({ a: points[i - 1], b: points[i], road, length, refs: refs.join("/"), destination: way.tags?.destination || "", reverse: way.tags?.oneway === "-1" });
                     }
                 }
                 if (segments.length) return segments;
@@ -4134,6 +4137,7 @@ async function loadLubelskiExpresswaySegments() {
         return [];
     })();
     expresswayRoadGeometryCache.set(cacheKey, geometryPromise);
+    geometryPromise.then(x=>{if(!x.length)expresswayRoadGeometryCache.delete(cacheKey);});
     return geometryPromise;
 }
 
@@ -4151,11 +4155,26 @@ function getNearestCountyLocality(lat, lng) {
     return nearest?.town || (COUNTY_PROFILES[currentCountyId]?.defaultTown || 'Lublin');
 }
 
+const expressRecent = [];
+function freshExpressPoint(lat,lng){
+ return !events.some(e=>e.status==='ACTIVE'&&e.highway&&haversineKm(lat,lng,e.lat,e.lng)<.5)&&!expressRecent.some(e=>simClockSeconds>=e.time&&simClockSeconds-e.time<21600&&haversineKm(lat,lng,e.lat,e.lng)<.5);
+}
 async function pickRandomExpresswayLocationInCounty() {
-    const pool=patrolPoints89.filter(p=>resolveTownKey(p[2])&&getJRGForCoordinates(p[4],p[5]));
-    if(!pool.length)return null;
-    const [road,area,town,kmMark,lat,lng,direction]=outingPick(pool);
-    return {road,town,area:'km '+kmMark,direction,kmMark,lat,lng};
+ const segments=await loadLubelskiExpresswaySegments();
+ const total=segments.reduce((n,x)=>n+x.length,0);
+ if(!total)return null;
+ for(let attempt=0;attempt<120;attempt++){
+  let r=Math.random()*total,seg=segments.find(x=>(r-=x.length)<=0);if(!seg)continue;
+  const t=.15+Math.random()*.7,lat=seg.a[1]+t*(seg.b[1]-seg.a[1]),lng=seg.a[0]+t*(seg.b[0]-seg.a[0]);
+  if(!getJRGForCoordinates(lat,lng)||!freshExpressPoint(lat,lng))continue;
+  const town=getNearestCountyLocality(lat,lng);if(!resolveTownKey(town))continue;
+  const a=seg.reverse?seg.b:seg.a,b=seg.reverse?seg.a:seg.b;
+  const angle=(Math.atan2((b[0]-a[0])*Math.cos(lat*Math.PI/180),b[1]-a[1])*180/Math.PI+360)%360;
+  const direction=seg.destination.split(';')[0].trim()||['północ','północny wschód','wschód','południowy wschód','południe','południowy zachód','zachód','północny zachód'][Math.round(angle/45)%8];
+  expressRecent.push({lat,lng,time:simClockSeconds});if(expressRecent.length>500)expressRecent.shift();
+  return {road:seg.road,town,area:'GPS '+lat.toFixed(5)+', '+lng.toFixed(5),direction,kmMark:'',lat,lng};
+ }
+ return null;
 }
 let cprBusy=false;
 // Adres jest punktem dojazdu do pożaru obok posesji. Nigdy nie zmieniamy miasta na powiat.
@@ -4230,8 +4249,8 @@ async function createIncomingCPR(retries=2) {
         safeSetElementText('cpr-desc', 'Trwa pobieranie treści zgłoszenia z CPR.');
     }
     const newCprId = `WCPR-2026-${cprCounter++}`;
-    if(currentCountyId==='lubelski'&&retries===2&&!isStormWeather()&&Math.random()<.13&&generate90(newCprId))return;
-    if(currentCountyId==='lubelski'&&retries===2&&Math.random()<.09&&patrol89(newCprId))return;
+    if(currentCountyId==='lubelski'&&retries===2&&!isStormWeather()&&Math.random()<.13&&await generate90(newCprId))return;
+    if(currentCountyId==='lubelski'&&retries===2&&Math.random()<.09&&await patrol89(newCprId))return;
     if(generateRelatedCPR(newCprId)){shiftStats.cprTotalGenerated++;startCprFormatkaAlarm();saveSimulationState();return}
     
     // --- 1. POBRANIE MIEJSCOWOŚCI WYŁĄCZNIE DLA AKTUALNEGO POWIATU ---
@@ -4292,7 +4311,7 @@ async function createIncomingCPR(retries=2) {
     // z rzeczywistej geometrii S12/S17/S19 wewnątrz granicy powiatu lubelskiego.
     // Jeśli mapa nie zwróci geometrii, nie tworzymy fałszywego zdarzenia obok drogi.
     let expresswayLocation = null;
-    if (currentCountyId === 'lubelski' && !lublinCityTowns.includes(randomTown) && Math.random() < 0.12) {
+    if (currentCountyId === 'lubelski' && Math.random() < 0.12) {
         expresswayLocation = await pickRandomExpresswayLocationInCounty();
     }
     const isExpresswayEvent = !!expresswayLocation;
@@ -13316,14 +13335,13 @@ const patrolPoints89=[
  ['S19','S19','Motycz','7+726',51.225911,22.439163,'Kraśnik'],
  ['S19','S19','Motycz','7+745',51.225741,22.439194,'Lublin Sławinek']
 ];
-function patrol89(id,point,tank=false){
- const possible=patrolPoints89.filter(a=>resolveTownKey(a[2])&&getJRGForCoordinates(a[4],a[5])&&!events.some(e=>e.status==='ACTIVE'&&e.highway===a[0]&&e.kmMark===a[3]));
- const a=point||outingPick(possible);if(!a)return false;
- const [road,area,town,kmMark,lat,lng,direction]=a;
+async function patrol89(id,point,tank=false){
+ const p=await pickRandomExpresswayLocationInCounty();if(!p)return false;
+ const {road,area,town,kmMark,lat,lng,direction}=p;
  const city=resolveTownKey(town),jrg=getJRGForCoordinates(lat,lng);if(!city||!jrg)return false;
  const lane=outingPick(['1 (prawy)','2 (lewy)']);
  const [desc,recon814]=outingPick([['Po uderzeniu w bariery z auta wyciekają płyny. Kierowca wyszedł sam.','Wyciek z uszkodzonego pojazdu, kierowca bez obrażeń.'],['Na jezdni rozlany olej, dwa auta w poślizgu. Oba zatrzymały się na poboczu.','Plama oleju na jezdni, kierowcy poza pojazdami.'],['Dostawczak zgubił część ładunku, uszkodzone pojemniki z farbą na jezdni.','Pojemniki uszkodzone, farba rozlana na jednym pasie.'],['Naczepa ciężarówki przewróciła się na bok. Ładunek blokuje oba pasy.','Kierowca poza kabiną. Jezdnia zablokowana przez naczepę i rozsypany ładunek.'],['Z ciężarówki odpadło koło i uszkodziło dwa samochody.','Dwa uszkodzone pojazdy na poboczu, koło leży na jezdni.'],['Samochód z przyczepą uderzył w bariery. Przyczepa blokuje lewy pas.','Przyczepa odłączona od pojazdu, uszkodzona bariera, brak osób uwięzionych.'],['Patrol zauważył dym spod naczepy. Kierowca zatrzymał pojazd na pasie awaryjnym.','Przegrzane hamulce naczepy, brak otwartego ognia.'],['Z pojazdu ciężarowego wysypało się kruszywo. Kolejne auta gwałtownie hamują.','Kruszywo zalega na jezdni, potrzebne zabezpieczenie miejsca i służba drogowa.'],['Uszkodzony samochód stoi częściowo na prawym pasie, pod nim rozlewisko paliwa.','Wyciek paliwa z uszkodzonego zbiornika, kierowca poza pojazdem.'],['Po kolizji busa z ciężarówką elementy karoserii leżą na obu pasach.','Pojazdy zatrzymane, odłamki na jezdni, konieczne zabezpieczenie ruchu.'],['Na jezdnię spadł fragment ładunku wielkogabarytowego. Patrol nie może go usunąć.','Ciężki element blokuje pas ruchu, potrzebny sprzęt do usunięcia przeszkody.']]);
- const street=area+', km '+kmMark+', jezdnia w kierunku '+direction;
+ const street=road+', '+area+', jezdnia w kierunku '+direction;
  currentCPRData={id,caller:'Patrol GDDKiA',city,street,jrg,lat,lng,area,direction,road,isExpressway:true,approximate:false,roadNo:area,kmMark,lane,site:'Droga ekspresowa',type:'MZ',subtype:'MZ - Drogowe',desc:street+', pas '+lane+'. '+desc,dispatchKind:'patrol89',scenario:true,recon814};
  if(tank)Object.assign(currentCPRData,{job90:'tank',desc:street+'. Cysterna po zderzeniu z barierą, wyciek ładunku.',recon814:cases90.tank[1]});
  for(const k of ['id','city','street','caller','desc'])safeSetElementText('cpr-'+k,currentCPRData[k]);
@@ -13342,7 +13360,7 @@ const cases90={
  silo:['Pracownik uwięziony w silosie zbożowym w gospodarstwie.','Jedna osoba wewnątrz zbiornika. Proszę o grupę wysokościową i ZRM.'],
  snow:['ZRM utknął w zaspach, pacjent w gospodarstwie za nieprzejezdnym odcinkiem.','Karetka nie przejedzie. Potrzebujemy terenowego z OSP do przewiezienia zespołu.']
 };
-function generate90(id,kind){
+async function generate90(id,kind){
  const k=kind||outingPick(['river','silo','water','flat','museum','store','tank',...(/snieg|zamiec|sniezy/.test(normalizeRadioText(currentWeather?.condition||''))?['snow','snow']:[])]);
  if(events.some(e=>e.job90===k&&e.status==='ACTIVE'))return false;
  if(k==='tank')return patrol89(id,null,true);
