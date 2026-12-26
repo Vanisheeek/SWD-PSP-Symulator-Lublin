@@ -87,26 +87,26 @@ const read = (file) =>
   fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
 const html = read("index.html").replace(/<script[\s\S]*?<\/script>/g, "");
 // Keep the large PRG table out of V8's compiled source and share it across shifts.
-function loadProfiles() {
-  const bytes = fs.readFileSync(path.resolve(__dirname, "..", "profiles.js"));
+function loadProfiles(file="profiles.js") {
+  const bytes = fs.readFileSync(path.resolve(__dirname, "..", file));
   const profileHash = require("node:crypto").createHash("sha256")
     .update(bytes).digest("hex").slice(0, 12);
   const marker = "var PRG_ADDRESS_DATA = ";
   const start = bytes.indexOf(marker);
-  if (start < 0) throw Error("Brak tabeli adresów PRG w profiles.js");
+  if (start < 0) throw Error("Brak tabeli adresów w "+file);
   const addresses = JSON.parse(bytes.toString("utf8",start+marker.length).trim().replace(/;$/, ""));
   for (const rows of Object.values(addresses)) {
     for (const row of rows) Object.freeze(row);
     Object.freeze(rows);
   }
-  console.log("[SiS] Synchronizacja listy aktywna | profiles.js:", profileHash);
+  console.log("[SiS] Synchronizacja listy aktywna |",file,profileHash);
   return {profiles:bytes.toString("utf8",0,start), addresses:Object.freeze(addresses)};
 }
 const programs = new Map();
 function compileCounty(county) {
   if(programs.has(county))return programs.get(county);
   const local=county==="opolski";
-  const {profiles,addresses}=local ? {profiles:read("opole.js"),addresses:{}} : loadProfiles();
+  const {profiles,addresses}=loadProfiles(local?"opole.js":"profiles.js");
   const program=new vm.Script([profiles,local?"":read("jrg-abakus-index.js"),...["script.js","multiplayer.js","server/commands.js"].map(read)].join("\n;\n"),{filename:county+".js"});
   programs.set(county,{program,addresses});
   return programs.get(county);

@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = window.RAW_PROFILES?.[0]?.id==="opolski"?"SWDST 8.24 • SKKP Opole Lubelskie":"SWDST 8.22.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = window.RAW_PROFILES?.[0]?.id==="opolski"?"SWDST 8.24.2 • SKKP Opole Lubelskie":"SWDST 8.22.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -224,7 +224,7 @@ function formatEventListPlace(ev) {
     const city = String(ev?.city || '').trim();
     const address = String(ev?.street || '').trim();
     if (!address || address.includes('undefined')) return city;
-    if (/^\d/i.test(address)) return `${city} ${address}`;
+    if (/^\d+[a-z]?(?:\/\d+)?$/i.test(address)) return `${city} ${address}`;
     if(/^(?:Brak dokładnego adresu|Punkt wskazany)/.test(address))return city+', '+address;
     if (ev.highway || /^(?:[SAD]\d+|DK\s*\d+|DW\s*\d+|droga|las|pole|teren|łąka|nieużytek|kompleks leśny)\b/i.test(address)) return `${city}, ${address}`;
     const key = resolveTownKey(city) || city;
@@ -2941,6 +2941,17 @@ function updateMapMarkers() {
     if (!leafletMap || !mapMarkersLayer || !window.L) return;
     if(document.getElementById('view-map-container')?.style.display==='none')return;
     const seen=new Set();
+    const opole=currentCountyId==='opolski';
+    // Kilka kart może mieć wspólny punkt miejscowości. Przesuwamy tylko opisy.
+    const pin=opole?'<span style="position:absolute;left:-6px;top:-6px;width:9px;height:9px;background:#c30000;border:2px solid white;border-radius:50%;box-shadow:0 0 3px #430000"></span>':'';
+    const slots=new Map();
+    function labelShift(lat,lng){
+        if(!opole)return 'translate(-50%, -50%)';
+        const k=Number(lat).toFixed(5)+','+Number(lng).toFixed(5);
+        const row=slots.get(k)||0;
+        slots.set(k,row+1);
+        return 'translate(-50%, calc(-50% - '+(32+row*28)+'px))';
+    }
     function put(key,marker){
         if(!visibleKey(key))return;seen.add(key); const old=swdMarkerCache.get(key);
         if(old && mapMarkersLayer.hasLayer(old)){
@@ -3061,7 +3072,7 @@ function updateMapMarkers() {
             }
         });
 
-        if (isActiveEvent && hasSavedCoordinates && !ev.approximate) {
+        if (isActiveEvent && hasSavedCoordinates && (opole || !ev.approximate)) {
         const isPZR = ev.type === 'PZR';
         const bgEv = ev.search&&!ev.search.fixed&&ev.search.kind!=='wrong'?'#ffeb99':isPZR ? '#fff3a1' : '#ffcccc';
         const borderEv = isPZR ? '#d4ac0d' : '#b30000';
@@ -3072,9 +3083,10 @@ function updateMapMarkers() {
             : `${iconEv} ${safePlaceStr}`;
 
         const marker = L.marker([evLat, evLng], {
+            zIndexOffset:opole?2300:0,
             icon: L.divIcon({
                 className: '',
-                html: `<div style="transform:translate(-50%, -50%); background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${markerLabel}</div>`,
+                html: pin+`<div style="width:max-content;transform:${labelShift(evLat,evLng)}; background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${ev.approximate?'≈ ':''}${markerLabel}</div>`,
                 iconSize: [0, 0], iconAnchor: [0, 0]
             })
         });
@@ -3091,7 +3103,7 @@ function updateMapMarkers() {
         marker.bindPopup(`
             <div style="min-width:230px; color:#000;">
                 <b style="color:${borderEv};">ZDARZENIE ID: ${ev.id}/2026 (${ev.type})</b><br>
-                <b>${ev.highway ? 'Droga ekspresowa:' : 'Dokładny adres:'}</b> ${ev.highway ? `${ev.highway} – ${ev.highwayArea || safePlaceStr}${ev.highwayDirection ? `, kierunek ${ev.highwayDirection}` : ''}` : safePlaceStr}<br>
+                <b>${ev.highway ? 'Droga ekspresowa:' : ev.approximate ? 'Lokalizacja orientacyjna:' : 'Dokładny adres:'}</b> ${ev.highway ? `${ev.highway} – ${ev.highwayArea || safePlaceStr}${ev.highwayDirection ? `, kierunek ${ev.highwayDirection}` : ''}` : safePlaceStr}<br>
                 <b>Opis:</b> ${ev.desc || 'Zabezpieczenie operacyjne rejonu'}<br>
                 <div>${serviceSummary(ev)}</div>
                 <b>Zadysponowane SiS (${ev.vehicles.length}):</b><br>${sisList || 'Brak'}<br>
@@ -3110,13 +3122,21 @@ function updateMapMarkers() {
     renderPlannedMapMarkers(put);
     // Formatka CPR jest widoczna na mapie od chwili jej nadejścia,
     // jeszcze przed zaakceptowaniem i utworzeniem karty zdarzenia.
-    if (currentCPRData && !currentCPRData.approximate && Number.isFinite(Number(currentCPRData.lat)) && Number.isFinite(Number(currentCPRData.lng))) {
-        const cprMarker = L.marker([Number(currentCPRData.lat), Number(currentCPRData.lng)], {
-            icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%, -50%); background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 CPR – oczekuje na przyjęcie</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
+    function reportMarker(report,key){
+    if (report && (opole || !report.approximate) && report.lat!=null && report.lng!=null && Number.isFinite(Number(report.lat)) && Number.isFinite(Number(report.lng))) {
+        const cprMarker = L.marker([Number(report.lat), Number(report.lng)], {
+            zIndexOffset:opole?2400:0,
+            icon: L.divIcon({ className: '', html: pin+`<div style="width:max-content;transform:${labelShift(report.lat,report.lng)}; background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 ${key==='draft'?'Karta':'CPR'} – ${opole?(report.approximate?'≈ ':'')+report.city:'oczekuje na przyjęcie'}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
         });
-        cprMarker.bindPopup(`<b>NOWA FORMATKA CPR</b><br>${currentCPRData.city || ''}, ${currentCPRData.street || ''}<br>${currentCPRData.desc || ''}`);
-        put('cpr',cprMarker);
+        cprMarker.bindPopup(`<b>${key==='draft'?'KARTA W EDYCJI':'NOWA FORMATKA CPR'}</b><br>${report.approximate?'Lokalizacja orientacyjna • ':''}${report.city || ''}, ${report.street || ''}<br>${report.desc || ''}`);
+        put(key,cprMarker);
     }
+    }
+    reportMarker(currentCPRData,'cpr');
+    if(opole&&pendingCprPoint?.id&&activeEditingId===null&&
+       document.getElementById('modal-event')?.style.display==='flex'&&
+       currentCPRData?.id!==pendingCprPoint.id&&!events.some(e=>e.cprRef===pendingCprPoint.id))
+        reportMarker(pendingCprPoint,'draft');
     for(const [key,marker] of swdMarkerCache)if(!seen.has(key)){mapMarkersLayer.removeLayer(marker);swdMarkerCache.delete(key);}
     refreshView();
 }
@@ -3254,6 +3274,27 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     }, true);
 
+    if(currentCountyId==='opolski'&&!window.swdEngine){
+        const field=document.getElementById('inp-ev-street');
+        const choices=document.createElement('datalist');
+        choices.id='opole-addresses';
+        field.setAttribute('list',choices.id);
+        field.after(choices);
+        const suggest=()=>{
+            const key=resolveTownKey(document.getElementById('inp-ev-city').value);
+            const query=prgAddressNorm(field.value);
+            choices.replaceChildren();
+            for(const row of PRG_ADDRESS_DATA[key]||[]){
+                const value=prgAddress(row);
+                if(query&&!prgAddressNorm(value).includes(query))continue;
+                const option=document.createElement('option');
+                option.value=value;choices.appendChild(option);
+                if(choices.children.length===40)break;
+            }
+        };
+        field.addEventListener('focus',suggest);
+        field.addEventListener('input',suggest);
+    }
     updateStatusBarUserDisplay();
     ensureMainRadioWindow();
     ensureVersionBadgeInStatusBar();
@@ -4891,7 +4932,7 @@ function acceptCPRToEvent() {
     
     let cleanStreet = (currentCPRData.street || "").replace(/undefined/gi, "").trim();
     if (inpStreet) inpStreet.value = cleanStreet;
-    pendingCprPoint={...currentCPRData,street:cleanStreet};cardWarning8();
+    pendingCprPoint={...currentCPRData,street:cleanStreet};cardWarning8();if(currentCountyId==="opolski")updateMapMarkers();
 
     
     let cleanDesc = (currentCPRData.desc || "").replace(/^(P|MZ|AF|CW|WG|BL|ZPR)\s*-\s*/i, "").trim();
@@ -5330,6 +5371,10 @@ function openEditEventModal(id) {
 // Dla ekspresówek nie geokodujemy opisu typu "S17, rejon..., kierunek..."
 // jako zwykłego adresu, bo geokoder potrafi wskazać miejscowość lub złą jezdnię.
 function getCurrentIncidentCoordinates(city = '', street = '') {
+    if(currentCountyId==='opolski'){
+        const point=prgExact(city,street);
+        if(point)return point;
+    }
     if(currentCountyId==='opolski'&&Object.hasOwn(gpsCoords,city)&&!/[0-9]+[a-z]?$/i.test(street))return {lat:gpsCoords[city][0],lng:gpsCoords[city][1],approximate:true};
     if(pendingCprPoint&&!pendingCprPoint.isExpressway&&pendingCprPoint.city===city&&pendingCprPoint.street===street&&Number.isFinite(pendingCprPoint.lat)&&Number.isFinite(pendingCprPoint.lng)&&!pendingCprPoint.approximate){
         return {lat:pendingCprPoint.lat,lng:pendingCprPoint.lng};
@@ -5749,7 +5794,7 @@ function emitDepartureGroup(ev, group) {
     const dest=ev.type==='PZR'?'na zabezpieczenie rejonu w '+getSafePlace(ev):'do zdarzenia, '+getSafePlace(ev);
     let senderId=first.id, label=currentCountyId==='opolski'?list88(group):osp?ospRadioName(osp).slice(4):movementRadioLabel(first);
     let departure=m&&group.length===1?outingPick(['wyjazd','wyjeżdżamy','zgłaszam wyjazd']):'wyjazd';
-    if(osp && group.length>1){
+    if(osp && group.length>1 && currentCountyId!=='opolski'){
         const kinds=group.map(v=>{
             const car=osp.vehicles.find(p=>p.id===v.id)||v;
             return ospVehicleKind(car)||(/^GL(?:BM|M)/i.test(car.name)?'lekki':/^SLBus/i.test(car.name)?'bus':
@@ -6582,6 +6627,7 @@ function openSiSModal() {
 function closeModal(id) { 
     const modal = document.getElementById(id);
     if(modal) modal.style.display = 'none'; 
+    if(id==='modal-event'&&currentCountyId==='opolski'&&!window.swdEngine)updateMapMarkers();
 }
 
 // Rozszerzenia operacyjne – radio, rozwój zdarzeń, awarie i kolejne formatki.
@@ -10799,7 +10845,7 @@ function roadObstruction(e,v){
 const viewFlags={PSP:true,OSP:true,Pojazdy:true,Zdarzenia:true,'PKSiŚ':true,Utrudnienia:true};
 let roadsMain,roadStamp;
 function visibleKey(key){
- return viewFlags[key.startsWith('event:')||key==='cpr'?'Zdarzenia':key.startsWith('point:')?'PKSiŚ':'Pojazdy'];
+ return viewFlags[key.startsWith('event:')||(key==='cpr'||key==='draft')?'Zdarzenia':key.startsWith('point:')?'PKSiŚ':'Pojazdy'];
 }
 function installView(regions,municipalities){
  const layers=municipalities?{'Powiat opolski • JRG Opole Lubelskie':regions,'Granice gmin':municipalities}:regions?{'Rejony JRG':regions}:{};
@@ -11172,6 +11218,7 @@ function nearAddress(e,different=false){
  return {street:prgAddress(a),lat:a[2],lng:a[3]};
 }
 function prepareLocation(c,approach){
+ if(currentCountyId==='opolski')return;
  if(c?.wx87)return;
  if(c.case86)return;
  if(landing(c.desc)||/punkt dojazdu do terenu|monitoring|alarm z monitor|policja prosi/i.test(c.desc)||!c.street)return;
@@ -12722,6 +12769,11 @@ function crewStatus84(e,v){
  return phases8[v.phase]||v.phase;
 }
 function ospDeparture85(e,group,osp,equipment=''){
+ if(currentCountyId==='opolski'){
+   const who=group.map(v=>opoleSpoken(v.id)||v.id).join(' i ');
+   const place=e?.city&&(!e.search||e.search.fixed)?', '+e.city:' zgodnie z dyspozycją';
+   return sk88(who)+vary88('ospVerb'+who,['wyjazd','wyjeżdżamy','zgłaszam wyjazd'])+place+(equipment?', '+equipment:'')+'.';
+ }
  const words=group.map(v=>{
   const car=osp.vehicles.find(x=>x.id===v.id)||v;
   const name=String(car.name||'').trim();
@@ -12736,7 +12788,7 @@ function ospDeparture85(e,group,osp,equipment=''){
  });
  const same=words.length===2&&words[0]===words[1];
  const kind=same?'na dwa':words.length>1?words.slice(0,-1).join(', ')+' i '+words.at(-1):words[0];
- const who=currentCountyId==='opolski'?group.map(v=>opoleSpoken(v.id)||v.id).join(' i '):ospRadioName(osp),options=group[0].brief88&&!group[0].eremizaInformed?[' zgodnie z dyspozycją']:[' zgodnie z kartą',' zgodnie z dyspozycją'];
+ const who=ospRadioName(osp),options=group[0].brief88&&!group[0].eremizaInformed?[' zgodnie z dyspozycją']:[' zgodnie z kartą',' zgodnie z dyspozycją'];
  if(e?.city&&!e.highway&&(!e.search||e.search.fixed)){
    if(e.city!=='Lublin')options.push(', '+e.city);
    if(e.street)options.push(', '+getSafePlace(e));
