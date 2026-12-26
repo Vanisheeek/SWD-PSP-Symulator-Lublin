@@ -1945,7 +1945,7 @@ var RAW_PROFILES = [
       "489[L]28",
       "SLRr  Toyota Hilux",
       3
-     ]
+     ],
      [
       "489[L]Q09",
       "Quad Polaris 1000",
