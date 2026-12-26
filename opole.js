@@ -1726,22 +1726,22 @@ var RAW_PROFILES = [
     [
      [
       "480[L]55",
-      "SLBus Ford Transit Custom (dane archiwalne)",
+      "SLBus Ford Transit Custom",
       3
      ],
      [
       "480[L]81",
-      "SLKw Opel Vivaro (dane archiwalne)",
+      "SLKw Opel Vivaro",
       2
      ],
      [
       "480[L]91",
-      "SLOp Honda Civic (dane archiwalne)",
+      "SLOp Honda Civic",
       1
      ],
      [
       "480[L]92",
-      "SLRR Ford Ranger (dane archiwalne)",
+      "SLRR Ford Ranger",
       2
      ]
     ]
@@ -1761,7 +1761,7 @@ var RAW_PROFILES = [
      ],
      [
       "481[L]22",
-      "GBARt 4/24 Mercedes Atego (dane archiwalne)",
+      "GBARt 4/24 Mercedes Atego",
       6
      ],
      [
@@ -1776,12 +1776,12 @@ var RAW_PROFILES = [
      ],
      [
       "481[L]77",
-      "Quad Yamaha Grizzly (dane archiwalne)",
+      "Quad Yamaha Grizzly",
       1
      ],
      [
       "481[L]91",
-      "SLOp Honda CR-V (dane archiwalne)",
+      "SLRr Škoda Kodiaq",
       1
      ]
     ]
@@ -1795,8 +1795,8 @@ var RAW_PROFILES = [
     true,
     [
      [
-      "481[L]23",
-      "GBARt 2,5/24/250 Mercedes Atego 1329 (dane archiwalne)",
+      "481[L]25",
+      "GCBA 5/30 Man TGM 18.320",
       6
      ]
     ]
@@ -1899,7 +1899,7 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP KSRG Boiska-Kolonia",
+    "OSP KSRG Boiska S.1",
     "Boiska-Kolonia",
     "Boiska-Kolonia 15",
     51.004738,
@@ -1909,6 +1909,21 @@ var RAW_PROFILES = [
      [
       "489[L]34",
       "GBA 3,5/16 Kamaz",
+      6
+     ]
+    ]
+   ],
+      [
+    "OSP KSRG Boiska S.2",
+    "Boiska-Kolonia",
+    "Boiska-Kolonia 15",
+    51.004738,
+    21.94889,
+    true,
+    [
+     [
+      "489[L]35",
+      "GBA 3/16 Renault D16",
       6
      ]
     ]
@@ -1930,6 +1945,11 @@ var RAW_PROFILES = [
       "489[L]28",
       "SLRr  Toyota Hilux",
       3
+     ]
+     [
+      "489[L]Q09",
+      "Quad Polaris 1000",
+      2
      ]
     ]
    ],
@@ -1959,6 +1979,11 @@ var RAW_PROFILES = [
      [
       "489[L]04",
       "GBARt 4/24 Mercedes Atego",
+      6
+     ],
+     [
+      "489[L]05",
+      "GBA Star",
       6
      ]
     ]
@@ -2014,6 +2039,11 @@ var RAW_PROFILES = [
      [
       "489[L]08",
       "GBART 4,1/24 Mercedes Atego",
+      6
+     ],
+     [
+      "489[L]20",
+      "SLOp Ford Transit",
       6
      ]
     ]
@@ -2242,6 +2272,11 @@ var RAW_PROFILES = [
       6
      ],
      [
+      "489[L]51",
+      "SD-30 IFA W50L",
+      6
+     ],
+     [
       "489[L]13",
       "GBA 2,5/16 Star 244",
       6
@@ -2284,6 +2319,11 @@ var RAW_PROFILES = [
      [
       "489[L]15",
       "GBART 4/24 Mercedes Atego",
+      6
+     ]
+     [
+      "489[L]14",
+      "GBM 2/8 Star 200",
       6
      ]
     ]
