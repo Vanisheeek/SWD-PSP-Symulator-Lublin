@@ -2320,7 +2320,7 @@ var RAW_PROFILES = [
       "489[L]15",
       "GBART 4/24 Mercedes Atego",
       6
-     ]
+     ],
      [
       "489[L]14",
       "GBM 2/8 Star 200",
