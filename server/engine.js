@@ -21,13 +21,18 @@ function loadProfiles() {
   console.log("[SiS] Synchronizacja listy aktywna | profiles.js:", profileHash);
   return {profiles:bytes.toString("utf8",0,start), addresses:Object.freeze(addresses)};
 }
-const {profiles,addresses}=loadProfiles();
-const program = new vm.Script(
-  [profiles,...["jrg-abakus-index.js", "script.js", "multiplayer.js", "server/commands.js"].map(read)]
-    .join("\n;\n"),
-  { filename: "simulation.js" },
-);
-module.exports = async function engine(saved, sound) {
+const programs = new Map();
+function compileCounty(county) {
+  if(programs.has(county))return programs.get(county);
+  const local=county==="opolski";
+  const {profiles,addresses}=local ? {profiles:read("opole.js"),addresses:{}} : loadProfiles();
+  const program=new vm.Script([profiles,local?"":read("jrg-abakus-index.js"),...["script.js","multiplayer.js","server/commands.js"].map(read)].join("\n;\n"),{filename:county+".js"});
+  programs.set(county,{program,addresses});
+  return programs.get(county);
+}
+module.exports = async function engine(saved, sound, county="lubelski") {
+  if(saved && saved.countyId!==county)throw Error("Zapis z innego powiatu");
+  const {program,addresses}=compileCounty(county);
   const dom = new JSDOM(html, {
     runScripts: "outside-only",
     url: "https://simulation.invalid/",

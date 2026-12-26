@@ -23,6 +23,7 @@ const files = new Set([
   "admin.js",
   "script.js",
   "profiles.js",
+  "opole.js",
   "jrg-abakus-index.js",
   "jrg-map-county.png",
   "jrg-map-county-cut.png",

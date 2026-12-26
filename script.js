@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = "SWDST 8.22.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = window.RAW_PROFILES?.[0]?.id==="opolski"?"SWDST 8.23 • SKKP Opole Lubelskie • mapa orientacyjna":"SWDST 8.22.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -398,6 +398,7 @@ function confirmLauncherLogin() {
 }
 
 function applyCountyProfile(countyId) {
+    if(countyId==="opolski"){document.title=APP_VERSION;const desk=document.getElementById('desk90');if(desk)desk.textContent='Dyżurny SKKP';document.getElementById("inp-ev-city").placeholder="Opole Lubelskie, Poniatowa, Chodel…";}
     clearPendingRadioCalls();
     const profile = COUNTY_PROFILES[countyId] || COUNTY_PROFILES[DEFAULT_COUNTY_ID];
     if (!profile) return;
@@ -431,7 +432,7 @@ function applyCountyProfile(countyId) {
     renderSelectedEventDetails();
 
     const mainHdr = document.querySelector('#main-radio-modal .main-radio-header span');
-    if (mainHdr) mainHdr.innerText = `📻 Główne Radio SKKM (${currentCountyCallsign})`;
+    if (mainHdr) mainHdr.innerText = `📻 Główne Radio ${currentCountyId==="opolski"?"SKKP":"SKKM"} (${currentCountyCallsign})`;
     updateMainRadioChat();
 
     stationsGeocoded = false;
@@ -676,6 +677,7 @@ function calculateActionDurationSeconds(desc, subtype, type) {
 function getJRGForCoordinates(lat,lng){
     if(lat===null||lat===undefined||lat===''||lng===null||lng===undefined||lng==='')return '';
     const x=Number(lng),y=Number(lat);
+    if(currentCountyId==="opolski")return x>21.74&&x<22.26&&y>50.93&&y<51.34?"JRG Opole Lubelskie":"";
     if(!Number.isFinite(x)||!Number.isFinite(y)||currentCountyId!=='lubelski'||typeof SWD_ABAKUS_RASTER==='undefined')return '';
     // Najdokładniejszy dostępny obraz najpierw. Nie zgadujemy w pasie niepewności.
     for(let i=SWD_ABAKUS_RASTER.length-1;i>=0;i--){
@@ -1898,7 +1900,7 @@ function ensureMainRadioWindow() {
     modal.innerHTML = `
         <div style="background: #c0c0c0; border: 2px solid #ffffff; border-right-color: #404040; border-bottom-color: #404040; box-shadow: 2px 2px 6px rgba(0,0,0,0.5); font-family: 'Segoe UI', Tahoma, sans-serif;">
             <div class="main-radio-header" style="background: linear-gradient(90deg, #800000, #b30000); color: #ffffff; padding: 4px 6px; font-weight: bold; font-size: 13px; display: flex; justify-content: space-between; align-items: center; cursor: move; user-select: none;">
-                <span>📻 Główne Radio SKKM (${currentCountyCallsign})</span>
+                <span>📻 Główne Radio ${currentCountyId==="opolski"?"SKKP":"SKKM"} (${currentCountyCallsign})</span>
                 <div style="display: flex; gap: 2px;">
                     <button style="background: #c0c0c0; border: 1px solid #fff; width: 18px; height: 16px; font-size: 10px; font-weight: bold; cursor: pointer; padding: 0;" onclick="minimizeMainRadio()">_</button>
                     <button style="background: #c0c0c0; border: 1px solid #fff; width: 18px; height: 16px; font-size: 10px; font-weight: bold; cursor: pointer; padding: 0;" onclick="closeMainRadio()">✕</button>
@@ -1938,7 +1940,7 @@ function minimizeMainRadio() {
     if (bar && !document.getElementById('min-main-radio')) {
         const item = document.createElement('div');
         item.className = 'minimized-item'; item.id = 'min-main-radio';
-        item.innerHTML = `📻 Główne Radio SKKM`;
+        item.innerHTML = `📻 Główne Radio ${currentCountyId==="opolski"?"SKKP":"SKKM"}`;
         item.onclick = () => openMainRadio();
         bar.appendChild(item);
     }
@@ -2132,6 +2134,10 @@ function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = tru
     if (playBeep) { audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {}); }
     const timeStr = getSimulationTimeOnly();
     air88.push(Date.now());if(air88.length>10)air88.shift();
+    if(currentCountyId==='opolski'){
+      const local=x=>String(x).replace(/Lublin (?=998|98)/g,'Opole ').replaceAll('SKKM','SKKP').replaceAll('KM PSP Lublin','KP PSP Opole Lubelskie');
+      callsign=local(callsign);messageText=local(messageText);
+    }
     mainRadioLogs.push(`<div style="margin-bottom: 6px; color: ${color}; border-bottom: 1px dashed #333; padding-bottom: 3px;"><span style="color:#cccccc;">[${timeStr}]</span> <b>${callsign}:</b><br>"${messageText}"</div>`);
     updateMainRadioChat();
     saveSimulationState();
@@ -2764,6 +2770,7 @@ async function loadExactCoordinates(streetAddress, townName) {
 
 let stationsGeocoded = false;
 async function geocodeAllFireStationsExact() {
+ if(currentCountyId==="opolski")return;
     if (stationsGeocoded) return;
     stationsGeocoded = true;
 
@@ -3232,7 +3239,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const mainRadBtn = document.createElement('button');
         mainRadBtn.className = 'btn-win'; mainRadBtn.id = 'btn-open-main-radio';
         mainRadBtn.style.cssText = 'background: #fff0f0; border-color: #800000; font-weight: bold; color: #800000;';
-        mainRadBtn.innerHTML = '📻 Główne Radio SKKM';
+        mainRadBtn.innerHTML = `📻 Główne Radio ${currentCountyId==="opolski"?"SKKP":"SKKM"}`;
         mainRadBtn.onclick = () => openMainRadio();
         btnOpenRadio.parentElement.appendChild(mainRadBtn);
         const alarmBtn = document.createElement("button"); alarmBtn.className="btn-win"; alarmBtn.textContent="Alarmowanie OSP"; alarmBtn.onclick=openOspAlarm; btnOpenRadio.parentElement.appendChild(alarmBtn);
@@ -4403,6 +4410,7 @@ async function createIncomingCPR(retries=2) {
         safeSetElementText('cpr-desc', 'Trwa pobieranie treści zgłoszenia z CPR.');
     }
     const newCprId = `WCPR-2026-${cprCounter++}`;
+    if(currentCountyId==='opolski')return incomingOpole(newCprId);
     if(currentCountyId==='lubelski'&&retries===2&&!isStormWeather()&&Math.random()<.055&&venue822(newCprId))return;
     if(currentCountyId==='lubelski'&&retries===2&&!isStormWeather()&&Math.random()<.13&&await generate90(newCprId))return;
     if(currentCountyId==='lubelski'&&retries===2&&Math.random()<.09&&await patrol89(newCprId))return;
@@ -5004,7 +5012,7 @@ function createUnitHTML(unit,pzr,carriers) {
     const lookup=id=>pzr?pzr.get(id)||null:getActivePzrForVehicle(id);
     const unitHasPzr = unit.vehicles.some(v => v.status === 'yellow' || lookup(v.id) !== null);
 
-    let vehiclesHTML = unit.vehicles.length === 0 ? `<div style="padding: 4px; color: #888; font-style: italic;">Brak pojazdów</div>` :
+    let vehiclesHTML = unit.vehicles.length === 0 ? `<div style="padding: 4px; color: #888; font-style: italic;">${currentCountyId==='opolski'?'Brak potwierdzonych danych pojazdów':'Brak pojazdów'}</div>` :
         unit.vehicles.map((v,idx) => {
             const pzrEv = lookup(v.id);
             const carrier=gearKind(v)?(carriers?carriers.get(v.id):events.flatMap(e=>e.vehicles||[]).find(x=>x.gear?.id===v.id&&x.phase!=='DONE')):null;
@@ -5270,6 +5278,7 @@ function openEditEventModal(id) {
 // Dla ekspresówek nie geokodujemy opisu typu "S17, rejon..., kierunek..."
 // jako zwykłego adresu, bo geokoder potrafi wskazać miejscowość lub złą jezdnię.
 function getCurrentIncidentCoordinates(city = '', street = '') {
+    if(currentCountyId==='opolski'&&Object.hasOwn(gpsCoords,city)&&!/[0-9]+[a-z]?$/i.test(street))return {lat:gpsCoords[city][0],lng:gpsCoords[city][1],approximate:true};
     if(pendingCprPoint&&!pendingCprPoint.isExpressway&&pendingCprPoint.city===city&&pendingCprPoint.street===street&&Number.isFinite(pendingCprPoint.lat)&&Number.isFinite(pendingCprPoint.lng)&&!pendingCprPoint.approximate){
         return {lat:pendingCprPoint.lat,lng:pendingCprPoint.lng};
     }
@@ -5325,6 +5334,7 @@ function isPspVehicleEntry(vehicle) {
 }
 
 function getJrgRadioCallsign(unitName) {
+    if(currentCountyId==='opolski')return '';
     const name = String(unitName || '').toLocaleLowerCase('pl-PL');
     if (/jrg.*bełżyce|jrg.*belzyce|jrg\s*5\b/.test(name)) return '305-10';
     if (/jrg.*bychawa|jrg\s*6\b/.test(name)) return '306-10';
@@ -5647,6 +5657,7 @@ function ospMovementWord(v, preferBrand=false) {
     return (preferBrand?brand||kind:kind||brand)||'zastępem';
 }
 function movementRadioLabel(vehicle) {
+    if(currentCountyId==='opolski'&&/^48[01]/.test(vehicle.id))return vehicle.id.replace('[L]','-');
     const unit=unitsOSP.find(u=>u.vehicles.some(v=>v.id===vehicle.id));
     if(!unit){const m=pspParts(vehicle.id);return m?`${m[1]}-${m[2]}`:vehicle.id;}
     const companions=events.flatMap(e=>e.vehicles||[]).filter(v=>v.unitName===unit.name&&v.phase!=='DONE'&&v.id!==vehicle.id);
@@ -6163,7 +6174,7 @@ function saveEvent(alarmMode = null) {
         const eventCoords = savedPoint || (expresswayLocationForSave
             ? { lat: expresswayLocationForSave.lat, lng: expresswayLocationForSave.lng }
             : await resolveExactCoordinates(streetVal, city));
-        if(typeVal!=='PZR'&&(!eventCoords||eventCoords.approximate)){
+        if(typeVal!=='PZR'&&(!eventCoords||(eventCoords.approximate&&(currentCountyId!=='opolski'||!savedPoint)))){
             const reason='Nie potwierdzono adresu. Sprawdź miejscowość, ulicę i numer budynku.';
             if(window.swdEngine)throw Error(reason);
             alert(reason);return;
@@ -6532,6 +6543,7 @@ async function radioAnswerDelay(text,id) {
 }
 async function scheduleRadioAnswer(text,id,callback) { if(await radioAnswerDelay(text,id)) callback(); }
 function incidentUpdate(ev,v,text,recipient=currentCountyCallsign,direct=false) {
+    if(currentCountyId==='opolski')text=String(text).replace(/Lublin (?=998|98)/g,'Opole ');
     if(pauseRadio89('event:'+ev.id)&&!/pilne|bezpośrednie zagrożenie życia/i.test(text)&&!direct){
      queueRadioCall('event:'+ev.id,v.id,()=>{if(ev.status==='ACTIVE'&&ev.vehicles.includes(v)&&!v.detachedReturn)incidentUpdate(ev,v,text,recipient,true)});return;
     }
@@ -7613,6 +7625,7 @@ function regionalGroupReturning(kind){
         plannedOutings.some(p=>ids.has(p.vehicleId)&&p.state==='returning');
 }
 function tickRegional(){
+ if(currentCountyId==="opolski")return;
     if(!window.swdEngine)return;
     const now=Date.now();
     const n=regional.notice;
@@ -9117,6 +9130,7 @@ async function createPspOuting(){
 
 let routineRadioAt=0, routineShift=null;
 function routineRadioTick(){
+ if(currentCountyId==="opolski")return;
  const shift=Math.floor((simClockSeconds-28800)/86400);
  if(routineShift===null)routineShift=shift;
  else if(routineShift!==shift){routineShift=shift;logToMainRadio('SKKM','Godzina 08:00, przekazanie służby. Zmiana '+['I','II','III'][staffShift()]+'. Trwające dyspozycje pozostają w mocy.','#ffcc00',false);}
@@ -10421,7 +10435,7 @@ function operationsTick(){
  const o=regional.office;
  if(o.summary&&now>=o.summary){deskCall('summary','Proszę o podsumowanie służby – liczba zdarzeń i wyjazdów PSP oraz OSP.');o.summary=null;}
  if(o.ready&&now>=o.ready){deskCall('ready','Proszę sprawdzić gotowość odwodów i potwierdzić możliwość wzmocnienia obsady.');o.ready=null;}
- const gap=regional.nextAt-Date.now();
+ const gap=currentCountyId==="opolski"?Infinity:regional.nextAt-Date.now();
  if(!regional.notice&&!regional.advanceKind&&gap>0&&gap<=60000){
   regional.nextAid??=Math.random()<.10;
   if(!regional.nextAid){
@@ -10621,7 +10635,7 @@ function dutyPanel(){
  function draw(){
   doc.replaceChildren();const d=reports[pick.selectedIndex];
   if(!d)return add(doc,'p','Oczekiwanie na pierwsze dane ze służby.');
-  add(doc,'h2','SKKM Lublin • raport ze służby • '+d.date);
+  add(doc,'h2',(currentCountyId==='opolski'?'SKKP Opole Lubelskie':'SKKM Lublin')+' • raport ze służby • '+d.date);
   add(doc,'p','Służba 08:00–08:00 • pomiar od '+formatGameTime(d.start)+' • czas gry w formacie gg:mm:ss');
   const es=d.events,osp=d.runs.filter(r=>/OSP/.test(r.unit)).length;
   table('Zdarzenia i wyjazdy',['Karty','P','MZ','AF','Ranni','Zgony','PSP','OSP','Odmowy OSP'],[[es.length,...['P','MZ','AF'].map(k=>es.filter(e=>e.type===k).length),sum(es,'hurt'),sum(es,'dead'),d.runs.length-osp,osp,d.refusals]]);
@@ -10740,6 +10754,7 @@ function refreshView(){
 
 // Telefony między stanowiskami. Tylko silnik zmiany tworzy i rozstrzyga wezwania.
 function neighborCities(){
+ if(currentCountyId==='opolski')return regionalCities.filter(([city])=>['Kraśnik','Puławy'].includes(city));
  return regionalCities.filter(([city])=>['Świdnik','Lubartów','Łęczna','Kraśnik','Opole Lubelskie','Puławy'].includes(city));
 }
 function phoneStations(){
@@ -10876,6 +10891,7 @@ function localOutingSite(u,pickup){
  return outingPick(eligible.slice(0,pickup?4:2));
 }
 function ceremonyTick(){
+ if(currentCountyId==="opolski")return;
  if(!window.swdEngine)return;
  const day=serviceDay(),date=getSimulationClockParts().date;
  if(getSimulationClockParts().hour<8)return;
@@ -11228,6 +11244,7 @@ const hospitalPads=[
  ['USK nr 1','Staszica',51.251222,22.563861]
 ];
 function hospitalTick(){
+ if(currentCountyId==="opolski")return;
  const day=Math.floor(simClockSeconds/86400);
  if(regional.padDay!==day){
   regional.padDay=day;

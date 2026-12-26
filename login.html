@@ -3,15 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>KM PSP Lublin • Logowanie</title>
+    <title>SWD-PSP • Logowanie</title>
     <link rel="stylesheet" href="login.css" />
   </head>
   <body>
     <main>
       <header>
-        <strong>SWD-PSP</strong> <span>SYMULATOR &nbsp; / &nbsp; LUBLIN</span>
+        <strong>SWD-PSP</strong> <span>SYMULATOR &nbsp; / &nbsp; LUBELSKIE</span>
       </header>
-      <section id="login">
+      <label style="display:block;margin:16px">Stanowisko kierowania
+<select id="county" style="width:100%;padding:9px;margin-top:5px;font:inherit"><option value="lubelski">SKKM PSP Lublin</option><option value="opolski">SKKP PSP Opole Lubelskie</option></select></label>
+<section id="login">
         <h1>Stanowisko kierowania</h1>
         <form id="credentials">
           <label
@@ -44,7 +46,7 @@
       </section>
       <section hidden id="lobby">
         <p id="identity"></p>
-        <h1>KM PSP Lublin – wybór zmiany</h1>
+        <h1>Wybór zmiany</h1>
         <div id="shifts"></div>
         <button class="secondary" hidden id="manage">
           Panel administratora
@@ -95,8 +97,8 @@
     <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
     <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
-    <script src="firebase-config.js?v=8120bh1"></script>
-    <script src="auth.js?v=8120bh1"></script>
+    <script src="firebase-config.js?v=823op"></script>
+    <script src="auth.js?v=823op"></script>
     <script src="admin.js?v=shiftkick1"></script>
   </body>
 </html>

@@ -1,3 +1,13 @@
+const swdCounty=sessionStorage.getItem("swd-county")==="opolski"?"opolski":"lubelski";
+const countyChoice=document.getElementById("county");
+if(countyChoice){
+ countyChoice.value=swdCounty;
+ countyChoice.onchange=()=>{
+   sessionStorage.setItem("swd-county",countyChoice.value);
+   sessionStorage.removeItem("swd-room");
+   if(document.getElementById("lobby").hidden===false)location.reload();
+ };
+}
 const swdEl = (id) => document.getElementById(id);
 const swdLogin = !!swdEl("credentials"),
   swdRoom = Number(sessionStorage.getItem("swd-room"));
@@ -118,7 +128,7 @@ function swdRoster(){
     panel.id='swd-roster';
     panel.style.cssText='padding:10px;background:#ece9d8;color:#121212;border:2px outset #ddd;width:390px;max-width:90vw;font:12px Tahoma,sans-serif;margin:auto';
     const title=document.createElement('strong'),list=document.createElement('div'),close=document.createElement('button');
-    title.textContent='Obsada SKKM • wszystkie zmiany';
+    title.textContent=swdCounty==='opolski'?'Obsada SKKP • wszystkie zmiany':'Obsada SKKM • wszystkie zmiany';
     list.id='swd-roster-list';
     list.setAttribute('aria-live','polite');
     close.className='btn-win';
@@ -185,7 +195,7 @@ async function swdAccount(u) {
         "Zmiana " + shiftName(i + 1) + "   " + names.length + "/3";
       b.append(
         title,
-        "Stanowisko Kierowania Komendanta Miejskiego\n\n" +
+        (u.county==="opolski"?"SKKP PSP Opole Lubelskie\n\n":"SKKM PSP Lublin\n\n") +
           (names.join(", ") || "Wolna zmiana"),
       );
       b.disabled = names.length >= 3;
@@ -235,6 +245,7 @@ function swdConnect(user) {
       const typed = localStorage.getItem("swd-nick");
       try {
         done({
+          county: countyChoice?.value || swdCounty,
           token: await user.getIdToken(),
           nick:
             typed?.toLowerCase() === user.email.split("@")[0]
@@ -247,6 +258,9 @@ function swdConnect(user) {
     },
   });
   swdSocket.on("account", async (u) => {
+    if((u.county||"lubelski")!==(countyChoice?.value||swdCounty)){
+      swdMessage("Zaktualizuj serwer do wersji z obsługą powiatów.");return;
+    }
     await swdAccount(u);
     const error = sessionStorage.getItem("swd-error");
     if (swdLogin && error) {

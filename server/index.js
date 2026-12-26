@@ -42,19 +42,20 @@ const http = require("node:http").createServer((req, res) =>
   res.end("SWD Lublin"),
 );
 const io = connectServer(http, ORIGIN);
-const rooms = [1, 2, 3].map((id) => ({
+const rooms = ["lubelski","opolski"].flatMap(county=>[1, 2, 3].map((id) => ({
+  county,
   id,
   players: new Set(),
-  ref: db.child("shifts/" + id),
+  ref: db.child((county==="opolski"?"shifts-opolski/":"shifts/") + id),
   queue: Promise.resolve(),
-}));
+})));
 const online = new Set(),
   users = new Map();
 function requireOk(ok, msg = "Brak uprawnień") {
   if (!ok) throw new Error(msg);
 }
-function roomFor(id) {
-  const r = rooms.find((x) => x.id === id);
+function roomFor(id,county) {
+  const r = rooms.find((x) => x.id === id && x.county===county);
   requireOk(r);
   return r;
 }
@@ -80,16 +81,17 @@ function notice() {
   const ids = [...new Set(Array.from(online, (s) => s.uid))];
   for (const s of online) {
     const u = users.get(s.uid);
+    const offset=s.county==="opolski"?3:0;
     s.emit("account", {
-      ...u,
-      shifts: approved(s) ? shifts : [],
-      roster: approved(s) && s.room ? roster : [],
+      ...u, county:s.county,
+      shifts: approved(s) ? shifts.slice(offset,offset+3) : [],
+      roster: approved(s) && s.room ? roster.slice(offset,offset+3) : [],
       users: isAdmin(s)
         ? Array.from(users, ([uid, v]) => ({
             ...v,
             uid,
             online: ids.includes(uid),
-            shift: rooms.find(r => [...r.players].some(p => p.uid === uid))?.id || null,
+            shift: rooms.find(r => r.county===s.county && [...r.players].some(p => p.uid === uid))?.id || null,
             canKickShift: s.uid === ADMIN_UID,
           }))
         : undefined,
@@ -158,7 +160,7 @@ async function change(s, q) {
   requireOk(u && uid !== ADMIN_UID && uid !== s.uid);
   if (action === "kickShift") {
     requireOk(s.uid === ADMIN_UID);
-    const r = roomFor(q.id);
+    const r = roomFor(q.id,s.county);
     return enqueue(r, async () => {
       requireOk(isAdmin(s) && s.uid === ADMIN_UID);
       const target = [...r.players].find(p => p.uid === uid);
@@ -273,7 +275,7 @@ async function handle(s, q) {
   }
   if (q.op === "leave") return leave(s);
   if (q.op === "join") {
-    const r = roomFor(q.id);
+    const r = roomFor(q.id,s.county);
     return enqueue(r, async () => {
       requireOk(approved(s) && !s.room);
       requireOk(r.players.size < 3, "Zmiana jest pełna");
@@ -284,7 +286,7 @@ async function handle(s, q) {
       if (!r.game) {
         const raw = (await r.ref.get()).val();
         r.game = await engine(raw ? JSON.parse(raw) : null, (a) =>
-          broadcast(r, "sound", a),
+          broadcast(r, "sound", a), r.county,
         );
         releaseIdle(r,enqueue,persist);
       }
@@ -304,21 +306,21 @@ async function handle(s, q) {
   }
   if (["reset", "import"].includes(q.op)) {
     requireOk(isAdmin(s));
-    const r = roomFor(q.id);
+    const r = roomFor(q.id,s.county);
     return enqueue(r, async () => {
       requireOk(isAdmin(s));
       if (q.op === "import")
         requireOk(
           validArchive(q.data) &&
             Array.isArray(q.data?.events) &&
-            q.data.countyId === "lubelski" &&
+            q.data.countyId === r.county &&
             !/<\s*(?!\/?(?:div|br|span|b)\b)|\bon\w+\s*=|javascript:/i.test(
               JSON.stringify(q.data),
             ),
           "Nieprawidłowy zapis",
         );
       const next = await engine(q.op === "import" ? q.data : null, (a) =>
-        broadcast(r, "sound", a),
+        broadcast(r, "sound", a), r.county,
       );
       if(q.op==='reset'&&r.game){
         const prev=r.game.state().shiftStats;
@@ -356,6 +358,7 @@ async function handle(s, q) {
 const alias = /^([a-z0-9_]{3,24})@nick\.swd-psp\.invalid$/;
 io.use(async (s, next) => {
   try {
+    s.county=s.handshake.auth.county==="opolski"?"opolski":"lubelski";
     const t = await auth.verifyIdToken(s.handshake.auth.token, true);
     const name = t.email?.match(alias)?.[1],
       nick = s.handshake.auth.nick;
