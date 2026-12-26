@@ -23,7 +23,8 @@ const files = new Set([
   "admin.js",
   "script.js",
   "profiles.js",
-  "opole.js",
+  "opole.js", "opole-mapa.js", "pulawy.js", "pulawy-mapa.js", "zatory.js",
+  "audio/pulawy/selekt.wav", "audio/pulawy/nowe-zgloszenie.mp3", "audio/opole/selekt.wav",
   "jrg-abakus-index.js",
   "jrg-map-county.png",
   "jrg-map-county-cut.png",
@@ -111,7 +112,8 @@ async function run() {
             }),
         );
       }
-      if (!files.has(name)) {
+      const opoleClip=/^audio\/opole\/(?:nowe-zgloszenie\.mp3|selekty\/selekt-osp-[a-z0-9-]+\.wav)$/.test(name);
+      if (!files.has(name) && !(opoleClip && fs.existsSync(path.resolve(__dirname, "..", name)))) {
         res.writeHead(404);
         return res.end();
       }

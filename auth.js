@@ -1,4 +1,4 @@
-const swdCounty=sessionStorage.getItem("swd-county")==="opolski"?"opolski":"lubelski";
+const swdCounty=sessionStorage.getItem("swd-county")==="pulawski"?"pulawski":sessionStorage.getItem("swd-county")==="opolski"?"opolski":"lubelski";
 const countyChoice=document.getElementById("county");
 if(countyChoice){
  countyChoice.value=swdCounty;
@@ -128,7 +128,7 @@ function swdRoster(){
     panel.id='swd-roster';
     panel.style.cssText='padding:10px;background:#ece9d8;color:#121212;border:2px outset #ddd;width:390px;max-width:90vw;font:12px Tahoma,sans-serif;margin:auto';
     const title=document.createElement('strong'),list=document.createElement('div'),close=document.createElement('button');
-    title.textContent=swdCounty==='opolski'?'Obsada SKKP • wszystkie zmiany':'Obsada SKKM • wszystkie zmiany';
+    title.textContent=swdCounty!=='lubelski'?'Obsada SKKP • wszystkie zmiany':'Obsada SKKM • wszystkie zmiany';
     list.id='swd-roster-list';
     list.setAttribute('aria-live','polite');
     close.className='btn-win';
@@ -195,7 +195,7 @@ async function swdAccount(u) {
         "Zmiana " + shiftName(i + 1) + "   " + names.length + "/3";
       b.append(
         title,
-        (u.county==="opolski"?"SKKP PSP Opole Lubelskie\n\n":"SKKM PSP Lublin\n\n") +
+        (u.county==="pulawski"?"SKKP PSP Puławy\n\n":u.county==="opolski"?"SKKP PSP Opole Lubelskie\n\n":"SKKM PSP Lublin\n\n") +
           (names.join(", ") || "Wolna zmiana"),
       );
       b.disabled = names.length >= 3;

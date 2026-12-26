@@ -24,8 +24,8 @@ function loadProfiles(file="profiles.js") {
 const programs = new Map();
 function compileCounty(county) {
   if(programs.has(county))return programs.get(county);
-  const local=county==="opolski";
-  const {profiles,addresses}=loadProfiles(local?"opole.js":"profiles.js");
+  const local=county==="opolski"||county==="pulawski";
+  const {profiles,addresses}=loadProfiles(county==="pulawski"?"pulawy.js":local?"opole.js":"profiles.js");
   const program=new vm.Script([profiles,local?"":read("jrg-abakus-index.js"),...["script.js","multiplayer.js","server/commands.js"].map(read)].join("\n;\n"),{filename:county+".js"});
   programs.set(county,{program,addresses});
   return programs.get(county);

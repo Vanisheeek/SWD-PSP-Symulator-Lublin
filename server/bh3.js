@@ -105,8 +105,8 @@ function loadProfiles(file="profiles.js") {
 const programs = new Map();
 function compileCounty(county) {
   if(programs.has(county))return programs.get(county);
-  const local=county==="opolski";
-  const {profiles,addresses}=loadProfiles(local?"opole.js":"profiles.js");
+  const local=county==="opolski"||county==="pulawski";
+  const {profiles,addresses}=loadProfiles(county==="pulawski"?"pulawy.js":local?"opole.js":"profiles.js");
   const program=new vm.Script([profiles,local?"":read("jrg-abakus-index.js"),...["script.js","multiplayer.js","server/commands.js"].map(read)].join("\n;\n"),{filename:county+".js"});
   programs.set(county,{program,addresses});
   return programs.get(county);
@@ -274,11 +274,11 @@ const http = require("node:http").createServer((req, res) =>
   res.end("SWD Lublin"),
 );
 const io = connectServer(http, ORIGIN);
-const rooms = ["lubelski","opolski"].flatMap(county=>[1, 2, 3].map((id) => ({
+const rooms = ["lubelski","opolski","pulawski"].flatMap(county=>[1, 2, 3].map((id) => ({
   county,
   id,
   players: new Set(),
-  ref: db.child((county==="opolski"?"shifts-opolski/":"shifts/") + id),
+  ref: db.child((county==="pulawski"?"shifts-pulawski/":county==="opolski"?"shifts-opolski/":"shifts/") + id),
   queue: Promise.resolve(),
 })));
 const online = new Set(),
@@ -313,7 +313,7 @@ function notice() {
   const ids = [...new Set(Array.from(online, (s) => s.uid))];
   for (const s of online) {
     const u = users.get(s.uid);
-    const offset=s.county==="opolski"?3:0;
+    const offset=s.county==="pulawski"?6:s.county==="opolski"?3:0;
     s.emit("account", {
       ...u, county:s.county,
       shifts: approved(s) ? shifts.slice(offset,offset+3) : [],
@@ -590,7 +590,7 @@ async function handle(s, q) {
 const alias = /^([a-z0-9_]{3,24})@nick\.swd-psp\.invalid$/;
 io.use(async (s, next) => {
   try {
-    s.county=s.handshake.auth.county==="opolski"?"opolski":"lubelski";
+    s.county=s.handshake.auth.county==="pulawski"?"pulawski":s.handshake.auth.county==="opolski"?"opolski":"lubelski";
     const t = await auth.verifyIdToken(s.handshake.auth.token, true);
     const name = t.email?.match(alias)?.[1],
       nick = s.handshake.auth.nick;

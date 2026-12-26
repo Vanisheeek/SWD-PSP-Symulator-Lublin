@@ -1,0 +1,63 @@
+Wszystkie OSP korzystają z audio/pulawy/selekt.wav.
+
+OSP Borysów
+OSP Bronice
+OSP Bronowice
+OSP Celejów
+OSP Chrząchów
+OSP Dobrosławów
+OSP Drzewce
+OSP Dąbrówka
+OSP Janowice
+OSP KSRG Baranów
+OSP KSRG Bałtów
+OSP KSRG Bochotnica
+OSP KSRG Czołna
+OSP KSRG Gołąb
+OSP KSRG Góra Puławska
+OSP KSRG Janowiec
+OSP KSRG Kazimierz Dolny
+OSP KSRG Klementowice
+OSP KSRG Końskowola
+OSP KSRG Kurów
+OSP KSRG Kłoda
+OSP KSRG Markuszów
+OSP KSRG Nałęczów
+OSP KSRG Oblasy
+OSP KSRG Opatkowice
+OSP KSRG Pożóg
+OSP KSRG Płonki
+OSP KSRG Rąblów
+OSP KSRG Wierzchoniów
+OSP KSRG Witowice
+OSP KSRG Wąwolnica
+OSP KSRG Włostowice
+OSP KSRG Żyrzyn
+OSP Kaleń
+OSP Karmanowice
+OSP Kol. Klementowice
+OSP Kotliny
+OSP Kowala
+OSP Kozioł
+OSP Kośmin
+OSP Leokadiów
+OSP Młynki
+OSP Nasiłów
+OSP Niebrzegów
+OSP Osiny
+OSP Rzeczyca
+OSP Sadurki
+OSP Sielce
+OSP Skoki Borowa
+OSP Skowieszyn
+OSP Skowieszynek
+OSP Skrudki
+OSP Stok
+OSP Trzcianki
+OSP Witoszyn
+OSP Wojszyn
+OSP Wola Osińska
+OSP Zagoźdź
+OSP Łopatki
+OSP Łęka
+OSP Żerdź
