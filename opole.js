@@ -1,4 +1,4 @@
-// Pozycje orientacyjne. Opis pochodzenia danych w OPOLE.txt.
+// © OpenStreetMap contributors, ODbL 1.0 • patrz OPOLE-824.txt
 var RAW_PROFILES = [
  {
   "id": "opolski",
@@ -20,8 +20,8 @@ var RAW_PROFILES = [
    [
     "Chodel",
     "gm. Chodel",
-    51.1119,
-    22.1331,
+    51.1121689,
+    22.1350543,
     [
      "Partyzantów",
      "Rynek",
@@ -31,50 +31,50 @@ var RAW_PROFILES = [
    [
     "Osiny",
     "gm. Chodel",
-    51.14278,
-    22.17444,
+    51.1434756,
+    22.1735701,
     []
    ],
    [
     "Godów",
     "gm. Chodel",
-    51.09167,
-    22.11028,
+    51.0909532,
+    22.1120464,
     []
    ],
    [
     "Granice",
     "gm. Chodel",
-    51.067,
-    22.1,
+    51.0643564,
+    22.1033489,
     []
    ],
    [
     "Radlin",
     "gm. Chodel",
-    51.06389,
-    22.19639,
+    51.0638889,
+    22.1952778,
     []
    ],
    [
     "Trzciniec",
     "gm. Chodel",
-    51.12889,
-    22.18472,
+    51.1291418,
+    22.1848332,
     []
    ],
    [
     "Świdno",
     "gm. Chodel",
-    51.067,
-    22.083,
+    51.0585405,
+    22.075249,
     []
    ],
    [
     "Ratoszyn Drugi",
     "gm. Chodel",
-    51.0725,
-    22.17,
+    51.0726996,
+    22.1708146,
     []
    ],
    [
@@ -87,8 +87,8 @@ var RAW_PROFILES = [
    [
     "Józefów nad Wisłą",
     "gm. Józefów nad Wisłą",
-    51.0408,
-    21.8292,
+    51.0408518,
+    21.8296779,
     [
      "Opolska",
      "Rynek",
@@ -98,64 +98,64 @@ var RAW_PROFILES = [
    [
     "Basonia",
     "gm. Józefów nad Wisłą",
-    51.00389,
-    21.82583,
+    51.0054195,
+    21.8245913,
     []
    ],
    [
     "Chruślanki Józefowskie",
     "gm. Józefów nad Wisłą",
-    51.02486,
-    21.95534,
+    50.9940601,
+    22.0132921,
     []
    ],
    [
     "Chruślina",
     "gm. Józefów nad Wisłą",
-    51.05,
-    22,
+    51.0353482,
+    21.9938552,
     []
    ],
    [
     "Kaliszany",
     "gm. Józefów nad Wisłą",
-    51.082434,
-    21.81076,
+    51.0800723,
+    21.8127662,
     []
    ],
    [
     "Mazanów",
     "gm. Józefów nad Wisłą",
-    51.00097,
-    21.91541,
+    51.0009731,
+    21.9154063,
     []
    ],
    [
     "Spławy",
     "gm. Józefów nad Wisłą",
-    51.03667,
-    21.90583,
+    51.0366486,
+    21.9163112,
     []
    ],
    [
     "Stefanówka",
     "gm. Józefów nad Wisłą",
-    50.983,
-    21.933,
+    50.9820592,
+    21.9342741,
     []
    ],
    [
     "Studnisko",
     "gm. Józefów nad Wisłą",
-    51.033,
-    21.917,
+    51.0291747,
+    21.9035537,
     []
    ],
    [
     "Karczmiska",
     "gm. Karczmiska",
-    51.21611,
-    21.9975,
+    51.2317774,
+    21.9893352,
     [
      "Centralna",
      "Lubelska"
@@ -164,141 +164,141 @@ var RAW_PROFILES = [
    [
     "Noworąblów",
     "gm. Karczmiska",
-    51.26639,
-    22.075,
+    51.26268,
+    22.06887,
     []
    ],
    [
     "Chodlik",
     "gm. Karczmiska",
-    51.217,
-    21.933,
+    51.2089614,
+    21.9297627,
     []
    ],
    [
     "Głusko",
     "gm. Karczmiska",
-    51.2446,
-    21.9983,
+    51.20539,
+    21.99673,
     []
    ],
    [
     "Słotwiny",
     "gm. Karczmiska",
-    51.27163,
-    22.03173,
+    51.27006,
+    22.03158,
     []
    ],
    [
     "Uściąż",
     "gm. Karczmiska",
-    51.3,
-    22,
+    51.28892,
+    21.99192,
     []
    ],
    [
     "Wolica",
     "gm. Karczmiska",
-    51.21333,
-    22.03333,
+    51.2126511,
+    22.0332682,
     []
    ],
    [
     "Wymysłów",
     "gm. Karczmiska",
-    51.25,
-    22.05,
+    51.24427,
+    22.06759,
     []
    ],
    [
     "Zaborze",
     "gm. Karczmiska",
-    51.24389,
-    22.06528,
+    51.2794255,
+    22.062328,
     []
    ],
    [
     "Las Dębowy",
     "gm. Łaziska",
-    51.217,
-    21.817,
+    51.2120913,
+    21.819437,
     []
    ],
    [
     "Łaziska",
     "gm. Łaziska",
-    51.14722,
-    21.87194,
+    51.1471586,
+    21.8732526,
     []
    ],
    [
     "Braciejowice",
     "gm. Łaziska",
-    51.183,
-    21.833,
+    51.18504,
+    21.81589,
     []
    ],
    [
     "Głodno",
     "gm. Łaziska",
-    51.183,
-    21.85,
+    51.1680435,
+    21.8400114,
     []
    ],
    [
     "Kamień",
     "gm. Łaziska",
-    51.133,
-    21.817,
+    51.129554,
+    21.8145736,
     []
    ],
    [
     "Kępa Gostecka",
     "gm. Łaziska",
-    51.15,
-    21.783,
+    51.1614747,
+    21.7922489,
     []
    ],
    [
     "Niedźwiada",
     "gm. Łaziska",
-    51.0849,
-    21.8533,
+    51.1811714,
+    21.8740433,
     []
    ],
    [
     "Piotrawin",
     "gm. Łaziska",
-    51.10278,
-    21.8,
+    51.1049781,
+    21.798019,
     []
    ],
    [
     "Trzciniec",
     "gm. Łaziska",
-    51.19645,
-    21.87884,
+    51.1944866,
+    21.8773774,
     []
    ],
    [
     "Wrzelów",
     "gm. Łaziska",
-    51.217,
-    21.85,
+    51.20446,
+    21.85667,
     []
    ],
    [
     "Zakrzów",
     "gm. Łaziska",
-    51.19722,
-    21.80583,
+    51.199355,
+    21.8217471,
     []
    ],
    [
     "Opole Lubelskie",
     "gm. Opole Lubelskie",
-    51.1473,
-    21.9694,
+    51.1475365,
+    21.9664152,
     [
      "Przemysłowa",
      "Lubelska",
@@ -311,99 +311,99 @@ var RAW_PROFILES = [
    [
     "Puszno Godowskie",
     "gm. Opole Lubelskie",
-    51.1,
-    22.067,
+    51.094027,
+    22.0640238,
     []
    ],
    [
     "Wrzelowiec",
     "gm. Opole Lubelskie",
-    51.09329,
-    21.92259,
+    51.0930101,
+    21.923459,
     []
    ],
    [
     "Janiszkowice",
     "gm. Opole Lubelskie",
-    51.14472,
-    21.98722,
+    51.1388605,
+    22.0070973,
     []
    ],
    [
     "Kamionka",
     "gm. Opole Lubelskie",
-    51.10529,
-    21.88163,
+    51.1055032,
+    21.8815692,
     []
    ],
    [
     "Kluczkowice",
     "gm. Opole Lubelskie",
-    51.083,
-    21.933,
+    51.08368,
+    21.93596,
     []
    ],
    [
     "Komaszyce Nowe",
     "gm. Opole Lubelskie",
-    51.116663,
-    22.063551,
+    51.1169151,
+    22.0540721,
     []
    ],
    [
     "Niezdów",
     "gm. Opole Lubelskie",
-    51.149738,
-    21.936478,
+    51.1526117,
+    21.9218283,
     []
    ],
    [
     "Rozalin",
     "gm. Opole Lubelskie",
-    51.19333,
-    21.99722,
+    51.1873795,
+    22.0135542,
     []
    ],
    [
     "Skoków",
     "gm. Opole Lubelskie",
-    51.11611,
-    22.02028,
+    51.1161197,
+    22.0199805,
     []
    ],
    [
     "Trzebiesza",
     "gm. Opole Lubelskie",
-    51.183,
-    22.033,
+    51.1682133,
+    22.0213075,
     []
    ],
    [
     "Wandalin",
     "gm. Opole Lubelskie",
-    51.06733,
-    22.01828,
+    51.0674665,
+    22.0154488,
     []
    ],
    [
     "Wólka Komaszycka",
     "gm. Opole Lubelskie",
-    51.11878,
-    22.0848,
+    51.1187807,
+    22.084797,
     []
    ],
    [
     "Kraczewice",
     "gm. Poniatowa",
-    51.21306,
-    22.05306,
+    51.201638,
+    22.0996944,
     []
    ],
    [
     "Poniatowa",
     "gm. Poniatowa",
-    51.19278,
-    22.06472,
+    51.19298,
+    22.06505,
     [
      "Fabryczna",
      "Nałęczowska",
@@ -415,57 +415,57 @@ var RAW_PROFILES = [
    [
     "Poniatowa Wieś",
     "gm. Poniatowa",
-    51.18139,
-    22.1175,
+    51.1796014,
+    22.1294867,
     []
    ],
    [
     "Kowala Pierwsza",
     "gm. Poniatowa",
-    51.21861,
-    22.07806,
+    51.2185466,
+    22.0764171,
     []
    ],
    [
     "Dąbrowa Wronowska",
     "gm. Poniatowa",
-    51.16194,
-    22.10278,
+    51.1622151,
+    22.1022318,
     []
    ],
    [
     "Kowala Druga",
     "gm. Poniatowa",
-    51.21601,
-    22.05565,
+    51.2166032,
+    22.0616654,
     []
    ],
    [
     "Niezabitów",
     "gm. Poniatowa",
-    51.25,
-    22.133,
+    51.2530334,
+    22.1207174,
     []
    ],
    [
     "Obliźniak",
     "gm. Poniatowa",
-    51.267,
-    22.1,
+    51.25571,
+    22.08654,
     []
    ],
    [
     "Plizin",
     "gm. Poniatowa",
-    51.16056,
-    22.0725,
+    51.1610936,
+    22.0752881,
     []
    ],
    [
     "Spławy",
     "gm. Poniatowa",
-    51.22,
-    22.09889,
+    51.2189595,
+    22.0977141,
     []
    ],
    [
@@ -478,50 +478,57 @@ var RAW_PROFILES = [
    [
     "Zofianka",
     "gm. Poniatowa",
-    51.283,
-    22.117,
+    51.26757,
+    22.11479,
     []
    ],
    [
     "Rogów",
     "gm. Wilków",
-    51.26,
-    21.95833,
+    51.2582377,
+    21.9525431,
     []
    ],
    [
     "Wilków",
     "gm. Wilków",
-    51.26028,
-    21.87333,
+    51.2592615,
+    21.8702108,
     []
    ],
    [
     "Wólka Polanowska",
     "gm. Wilków",
-    51.2531,
-    21.91485,
+    51.252972,
+    21.9138175,
     []
    ],
    [
     "Żmijowiska",
     "gm. Wilków",
-    51.233,
-    21.9,
+    51.21986,
+    21.88585,
     []
    ],
    [
     "Dobre",
     "gm. Wilków",
-    51.27172,
-    21.90041,
+    51.2701581,
+    21.9010637,
     []
    ],
    [
     "Kosiorów",
     "gm. Wilków",
-    51.22417,
-    21.89333,
+    51.22475,
+    21.89075,
+    []
+   ],
+   [
+    "Ratoszyn Pierwszy",
+    "gm. Chodel",
+    51.082463,
+    22.1604786,
     []
    ]
   ],
@@ -529,29 +536,29 @@ var RAW_PROFILES = [
    [
     "KP PSP Opole Lubelskie",
     "Opole Lubelskie",
-    "Przemysłowa 25, Opole Lubelskie • punkt orientacyjny",
-    51.1473,
-    21.9694,
+    "Opole Lubelskie, Przemysłowa 25",
+    51.140705,
+    21.978171,
     true,
     [
      [
       "480[L]55",
-      "SLBus Ford Transit Custom",
+      "SLBus Ford Transit Custom (dane archiwalne)",
       3
      ],
      [
       "480[L]81",
-      "SLKw Opel Vivaro",
+      "SLKw Opel Vivaro (dane archiwalne)",
       2
      ],
      [
       "480[L]91",
-      "SLOp Honda Civic",
+      "SLOp Honda Civic (dane archiwalne)",
       1
      ],
      [
       "480[L]92",
-      "SLRR Ford Ranger",
+      "SLRR Ford Ranger (dane archiwalne)",
       2
      ]
     ]
@@ -559,9 +566,9 @@ var RAW_PROFILES = [
    [
     "JRG Opole Lubelskie",
     "Opole Lubelskie",
-    "Przemysłowa 25, Opole Lubelskie • punkt orientacyjny",
-    51.1473,
-    21.9694,
+    "Opole Lubelskie, Przemysłowa 25",
+    51.140705,
+    21.978171,
     true,
     [
      [
@@ -570,8 +577,13 @@ var RAW_PROFILES = [
       6
      ],
      [
+      "481[L]22",
+      "GBARt 4/24 Mercedes Atego (dane archiwalne)",
+      6
+     ],
+     [
       "481[L]26",
-      "GCBA MAN TGM",
+      "GCBA 5/40 MAN TGM 18.320",
       4
      ],
      [
@@ -580,8 +592,13 @@ var RAW_PROFILES = [
       2
      ],
      [
+      "481[L]77",
+      "Quad Yamaha Grizzly (dane archiwalne)",
+      1
+     ],
+     [
       "481[L]91",
-      "SLOp",
+      "SLOp Honda CR-V (dane archiwalne)",
       1
      ]
     ]
@@ -589,14 +606,14 @@ var RAW_PROFILES = [
    [
     "JRG Opole Lubelskie – posterunek Poniatowa",
     "Poniatowa",
-    "Poniatowa • lokalizacja przybliżona",
-    51.19278,
-    22.06472,
+    "Poniatowa, 11 Listopada 4",
+    51.18686,
+    22.071985,
     true,
     [
      [
       "481[L]23",
-      "GBARt 2,5/24/250 Mercedes Atego 1329",
+      "GBARt 2,5/24/250 Mercedes Atego 1329 (dane archiwalne)",
       6
      ]
     ]
@@ -606,9 +623,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Chodel",
     "Chodel",
-    "Chodel • lokalizacja przybliżona",
-    51.1119,
-    22.1331,
+    "Chodel, Strażacka 6",
+    51.111154,
+    22.138929,
     true,
     [
      [
@@ -626,9 +643,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Osiny",
     "Osiny",
-    "Osiny • lokalizacja przybliżona",
-    51.14278,
-    22.17444,
+    "Osiny 43",
+    51.141985,
+    22.172815,
     true,
     [
      [
@@ -641,9 +658,9 @@ var RAW_PROFILES = [
    [
     "OSP Godów",
     "Godów",
-    "Godów • lokalizacja przybliżona",
-    51.09167,
-    22.11028,
+    "Godów 106",
+    51.0918564,
+    22.110635,
     true,
     [
      [
@@ -656,9 +673,9 @@ var RAW_PROFILES = [
    [
     "OSP Granice",
     "Granice",
-    "Granice • lokalizacja przybliżona",
-    51.067,
-    22.1,
+    "Granice 58",
+    51.0595421,
+    22.0996736,
     true,
     [
      [
@@ -671,9 +688,9 @@ var RAW_PROFILES = [
    [
     "OSP Radlin",
     "Radlin",
-    "Radlin • lokalizacja przybliżona",
-    51.06389,
-    22.19639,
+    "Radlin 28",
+    51.062387,
+    22.198951,
     true,
     [
      [
@@ -684,29 +701,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Trzciniec (gm. Chodel)",
-    "Trzciniec (gm. Chodel)",
-    "Trzciniec (gm. Chodel) • lokalizacja przybliżona",
-    51.12889,
-    22.18472,
-    true,
-    []
-   ],
-   [
-    "OSP Świdno",
-    "Świdno",
-    "Świdno • lokalizacja przybliżona",
-    51.067,
-    22.083,
-    true,
-    []
-   ],
-   [
-    "OSP Ratoszyn Drugi",
-    "Ratoszyn Drugi",
-    "Ratoszyn Drugi • lokalizacja przybliżona",
-    51.0725,
-    22.17,
+    "OSP Ratoszyn",
+    "Ratoszyn Pierwszy",
+    "Ratoszyn Pierwszy 112",
+    51.084349,
+    22.156137,
     true,
     [
      [
@@ -719,9 +718,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Boiska-Kolonia",
     "Boiska-Kolonia",
-    "Boiska-Kolonia • lokalizacja przybliżona",
-    51.00222,
-    21.95306,
+    "Boiska-Kolonia 15",
+    51.004738,
+    21.94889,
     true,
     [
      [
@@ -734,9 +733,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Józefów nad Wisłą",
     "Józefów nad Wisłą",
-    "Józefów nad Wisłą • lokalizacja przybliżona",
-    51.0408,
-    21.8292,
+    "Józefów nad Wisłą",
+    51.042524,
+    21.828902,
     true,
     [
      [
@@ -752,29 +751,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Basonia",
-    "Basonia",
-    "Basonia • lokalizacja przybliżona",
-    51.00389,
-    21.82583,
-    true,
-    []
-   ],
-   [
-    "OSP Chruślanki Józefowskie",
-    "Chruślanki Józefowskie",
-    "Chruślanki Józefowskie • lokalizacja przybliżona",
-    51.02486,
-    21.95534,
-    true,
-    []
-   ],
-   [
     "OSP Chruślina",
     "Chruślina",
-    "Chruślina • lokalizacja przybliżona",
-    51.05,
-    22,
+    "Chruślina 58",
+    51.0342251,
+    21.9943418,
     true,
     [
      [
@@ -785,56 +766,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Kaliszany",
-    "Kaliszany",
-    "Kaliszany • lokalizacja przybliżona",
-    51.082434,
-    21.81076,
-    true,
-    []
-   ],
-   [
-    "OSP Mazanów",
-    "Mazanów",
-    "Mazanów • lokalizacja przybliżona",
-    51.00097,
-    21.91541,
-    true,
-    []
-   ],
-   [
-    "OSP Spławy (gm. Józefów nad Wisłą)",
-    "Spławy (gm. Józefów nad Wisłą)",
-    "Spławy (gm. Józefów nad Wisłą) • lokalizacja przybliżona",
-    51.03667,
-    21.90583,
-    true,
-    []
-   ],
-   [
-    "OSP Stefanówka",
-    "Stefanówka",
-    "Stefanówka • lokalizacja przybliżona",
-    50.983,
-    21.933,
-    true,
-    []
-   ],
-   [
-    "OSP Studnisko",
-    "Studnisko",
-    "Studnisko • lokalizacja przybliżona",
-    51.033,
-    21.917,
-    true,
-    []
-   ],
-   [
     "OSP KSRG Karczmiska",
     "Karczmiska",
-    "Karczmiska • lokalizacja przybliżona",
-    51.21611,
-    21.9975,
+    "Karczmiska Pierwsze, Opolska 37",
+    51.234388,
+    21.992334,
     true,
     [
      [
@@ -847,9 +783,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Noworąblów",
     "Noworąblów",
-    "Noworąblów • lokalizacja przybliżona",
-    51.26639,
-    22.075,
+    "Noworąblów 31A",
+    51.267288,
+    22.075887,
     true,
     [
      [
@@ -865,74 +801,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Chodlik",
-    "Chodlik",
-    "Chodlik • lokalizacja przybliżona",
-    51.217,
-    21.933,
-    true,
-    []
-   ],
-   [
-    "OSP Głusko",
-    "Głusko",
-    "Głusko • lokalizacja przybliżona",
-    51.2446,
-    21.9983,
-    true,
-    []
-   ],
-   [
-    "OSP Słotwiny",
-    "Słotwiny",
-    "Słotwiny • lokalizacja przybliżona",
-    51.27163,
-    22.03173,
-    true,
-    []
-   ],
-   [
-    "OSP Uściąż",
-    "Uściąż",
-    "Uściąż • lokalizacja przybliżona",
-    51.3,
-    22,
-    true,
-    []
-   ],
-   [
-    "OSP Wolica",
-    "Wolica",
-    "Wolica • lokalizacja przybliżona",
-    51.21333,
-    22.03333,
-    true,
-    []
-   ],
-   [
-    "OSP Wymysłów",
-    "Wymysłów",
-    "Wymysłów • lokalizacja przybliżona",
-    51.25,
-    22.05,
-    true,
-    []
-   ],
-   [
-    "OSP Zaborze",
-    "Zaborze",
-    "Zaborze • lokalizacja przybliżona",
-    51.24389,
-    22.06528,
-    true,
-    []
-   ],
-   [
     "OSP KSRG Las Dębowy",
     "Las Dębowy",
-    "Las Dębowy • lokalizacja przybliżona",
-    51.217,
-    21.817,
+    "Las Dębowy 46A",
+    51.212161,
+    21.819146,
     true,
     [
      [
@@ -950,9 +823,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Łaziska",
     "Łaziska",
-    "Łaziska • lokalizacja przybliżona",
-    51.14722,
-    21.87194,
+    "Łaziska",
+    51.148891,
+    21.878523,
     true,
     [
      [
@@ -965,9 +838,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Braciejowice",
     "Braciejowice",
-    "Braciejowice • lokalizacja przybliżona",
-    51.183,
-    21.833,
+    "Braciejowice 46A",
+    51.177626,
+    21.813759,
     true,
     [
      [
@@ -980,9 +853,9 @@ var RAW_PROFILES = [
    [
     "OSP Głodno",
     "Głodno",
-    "Głodno • lokalizacja przybliżona",
-    51.183,
-    21.85,
+    "Głodno 2A",
+    51.170568,
+    21.832075,
     true,
     [
      [
@@ -998,20 +871,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Kamień",
-    "Kamień",
-    "Kamień • lokalizacja przybliżona",
-    51.133,
-    21.817,
-    true,
-    []
-   ],
-   [
     "OSP Kępa Gostecka",
     "Kępa Gostecka",
-    "Kępa Gostecka • lokalizacja przybliżona",
-    51.15,
-    21.783,
+    "Kępa Gostecka 56",
+    51.166029,
+    21.79427,
     true,
     [
      [
@@ -1022,20 +886,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Niedźwiada",
-    "Niedźwiada",
-    "Niedźwiada • lokalizacja przybliżona",
-    51.0849,
-    21.8533,
-    true,
-    []
-   ],
-   [
     "OSP Piotrawin",
     "Piotrawin",
-    "Piotrawin • lokalizacja przybliżona",
-    51.10278,
-    21.8,
+    "Piotrawin 33",
+    51.102991,
+    21.799866,
     true,
     [
      [
@@ -1046,29 +901,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Trzciniec (gm. Łaziska)",
-    "Trzciniec (gm. Łaziska)",
-    "Trzciniec (gm. Łaziska) • lokalizacja przybliżona",
-    51.19645,
-    21.87884,
-    true,
-    []
-   ],
-   [
-    "OSP Wrzelów",
-    "Wrzelów",
-    "Wrzelów • lokalizacja przybliżona",
-    51.217,
-    21.85,
-    true,
-    []
-   ],
-   [
     "OSP Zakrzów",
     "Zakrzów",
-    "Zakrzów • lokalizacja przybliżona",
-    51.19722,
-    21.80583,
+    "Zakrzów 24",
+    51.193993,
+    21.815044,
     true,
     [
      [
@@ -1081,9 +918,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Opole Lubelskie",
     "Opole Lubelskie",
-    "Opole Lubelskie • lokalizacja przybliżona",
-    51.1473,
-    21.9694,
+    "Opole Lubelskie, Strażacka 1",
+    51.14772,
+    21.96761,
     true,
     [
      [
@@ -1101,9 +938,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Puszno Godowskie",
     "Puszno Godowskie",
-    "Puszno Godowskie • lokalizacja przybliżona",
-    51.1,
-    22.067,
+    "Puszno Godowskie 53A",
+    51.09428,
+    22.05667,
     true,
     [
      [
@@ -1116,9 +953,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Wrzelowiec",
     "Wrzelowiec",
-    "Wrzelowiec • lokalizacja przybliżona",
-    51.09329,
-    21.92259,
+    "Wrzelowiec, Długa 4",
+    51.09271,
+    21.9235,
     true,
     [
      [
@@ -1136,9 +973,9 @@ var RAW_PROFILES = [
    [
     "OSP Janiszkowice",
     "Janiszkowice",
-    "Janiszkowice • lokalizacja przybliżona",
-    51.14472,
-    21.98722,
+    "Opole Lubelskie, Wiejska 7",
+    51.145143,
+    21.994555,
     true,
     [
      [
@@ -1151,9 +988,9 @@ var RAW_PROFILES = [
    [
     "OSP Kamionka",
     "Kamionka",
-    "Kamionka • lokalizacja przybliżona",
-    51.10529,
-    21.88163,
+    "Kamionka",
+    51.104493,
+    21.88129,
     true,
     [
      [
@@ -1166,9 +1003,9 @@ var RAW_PROFILES = [
    [
     "OSP Kluczkowice",
     "Kluczkowice",
-    "Kluczkowice • lokalizacja przybliżona",
-    51.083,
-    21.933,
+    "Kluczkowice 121",
+    51.0847,
+    21.93707,
     true,
     [
      [
@@ -1179,20 +1016,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Komaszyce Nowe",
-    "Komaszyce Nowe",
-    "Komaszyce Nowe • lokalizacja przybliżona",
-    51.116663,
-    22.063551,
-    true,
-    []
-   ],
-   [
     "OSP Niezdów",
     "Niezdów",
-    "Niezdów • lokalizacja przybliżona",
-    51.149738,
-    21.936478,
+    "Niezdów 64",
+    51.15242,
+    21.92955,
     true,
     [
      [
@@ -1203,20 +1031,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Rozalin",
-    "Rozalin",
-    "Rozalin • lokalizacja przybliżona",
-    51.19333,
-    21.99722,
-    true,
-    []
-   ],
-   [
     "OSP Skoków",
     "Skoków",
-    "Skoków • lokalizacja przybliżona",
-    51.11611,
-    22.02028,
+    "Skoków 82A",
+    51.11439,
+    22.02763,
     true,
     [
      [
@@ -1227,38 +1046,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Trzebiesza",
-    "Trzebiesza",
-    "Trzebiesza • lokalizacja przybliżona",
-    51.183,
-    22.033,
-    true,
-    []
-   ],
-   [
-    "OSP Wandalin",
-    "Wandalin",
-    "Wandalin • lokalizacja przybliżona",
-    51.06733,
-    22.01828,
-    true,
-    []
-   ],
-   [
-    "OSP Wólka Komaszycka",
-    "Wólka Komaszycka",
-    "Wólka Komaszycka • lokalizacja przybliżona",
-    51.11878,
-    22.0848,
-    true,
-    []
-   ],
-   [
     "OSP KSRG Kraczewice",
     "Kraczewice",
-    "Kraczewice • lokalizacja przybliżona",
-    51.21306,
-    22.05306,
+    "Kraczewice 111",
+    51.20253,
+    22.10741,
     true,
     [
      [
@@ -1276,9 +1068,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Poniatowa-Miasto",
     "Poniatowa",
-    "Poniatowa-Miasto • lokalizacja przybliżona",
-    51.19278,
-    22.06472,
+    "Poniatowa, 11 Listopada 4",
+    51.18686,
+    22.071985,
     true,
     [
      [
@@ -1301,9 +1093,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Poniatowa Wieś",
     "Poniatowa Wieś",
-    "Poniatowa Wieś • lokalizacja przybliżona",
-    51.18139,
-    22.1175,
+    "Poniatowa Wieś 33A",
+    51.179547,
+    22.130244,
     true,
     [
      [
@@ -1316,9 +1108,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Kowala Pierwsza",
     "Kowala Pierwsza",
-    "Kowala Pierwsza • lokalizacja przybliżona",
-    51.21861,
-    22.07806,
+    "Kowala Pierwsza 44A",
+    51.219708,
+    22.072251,
     true,
     [
      [
@@ -1334,20 +1126,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Dąbrowa Wronowska",
-    "Dąbrowa Wronowska",
-    "Dąbrowa Wronowska • lokalizacja przybliżona",
-    51.16194,
-    22.10278,
-    true,
-    []
-   ],
-   [
     "OSP Kowala Druga",
     "Kowala Druga",
-    "Kowala Druga • lokalizacja przybliżona",
-    51.21601,
-    22.05565,
+    "Kowala Druga 51",
+    51.216536,
+    22.058359,
     true,
     [
      [
@@ -1360,9 +1143,9 @@ var RAW_PROFILES = [
    [
     "OSP Niezabitów",
     "Niezabitów",
-    "Niezabitów • lokalizacja przybliżona",
-    51.25,
-    22.133,
+    "Niezabitów 71A",
+    51.252306,
+    22.121587,
     true,
     [
      [
@@ -1383,56 +1166,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Obliźniak",
-    "Obliźniak",
-    "Obliźniak • lokalizacja przybliżona",
-    51.267,
-    22.1,
-    true,
-    []
-   ],
-   [
-    "OSP Plizin",
-    "Plizin",
-    "Plizin • lokalizacja przybliżona",
-    51.16056,
-    22.0725,
-    true,
-    []
-   ],
-   [
-    "OSP Spławy (gm. Poniatowa)",
-    "Spławy (gm. Poniatowa)",
-    "Spławy (gm. Poniatowa) • lokalizacja przybliżona",
-    51.22,
-    22.09889,
-    true,
-    []
-   ],
-   [
-    "OSP Szczuczki Kolonia",
-    "Szczuczki Kolonia",
-    "Szczuczki Kolonia • lokalizacja przybliżona",
-    51.21472,
-    22.12944,
-    true,
-    []
-   ],
-   [
-    "OSP Zofianka",
-    "Zofianka",
-    "Zofianka • lokalizacja przybliżona",
-    51.283,
-    22.117,
-    true,
-    []
-   ],
-   [
     "OSP KSRG Rogów",
     "Rogów",
-    "Rogów • lokalizacja przybliżona",
-    51.26,
-    21.95833,
+    "Rogów 92A",
+    51.255436,
+    21.945859,
     true,
     [
      [
@@ -1455,9 +1193,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Wilków",
     "Wilków",
-    "Wilków • lokalizacja przybliżona",
-    51.26028,
-    21.87333,
+    "Wilków 11",
+    51.258943,
+    21.87089,
     true,
     [
      [
@@ -1470,9 +1208,9 @@ var RAW_PROFILES = [
    [
     "OSP KSRG Wólka Polanowska",
     "Wólka Polanowska",
-    "Wólka Polanowska • lokalizacja przybliżona",
-    51.2531,
-    21.91485,
+    "Wólka Polanowska 86",
+    51.254068,
+    21.912728,
     true,
     [
      [
@@ -1483,20 +1221,11 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP Żmijowiska",
-    "Żmijowiska",
-    "Żmijowiska • lokalizacja przybliżona",
-    51.233,
-    21.9,
-    true,
-    []
-   ],
-   [
     "OSP Dobre",
     "Dobre",
-    "Dobre • lokalizacja przybliżona",
-    51.27172,
-    21.90041,
+    "Dobre 13A",
+    51.2711242,
+    21.9002655,
     true,
     [
      [
@@ -1509,9 +1238,9 @@ var RAW_PROFILES = [
    [
     "OSP Kosiorów",
     "Kosiorów",
-    "Kosiorów • lokalizacja przybliżona",
-    51.22417,
-    21.89333,
+    "Kosiorów",
+    51.224977,
+    21.890141,
     true,
     [
      [

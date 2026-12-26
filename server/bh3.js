@@ -161,6 +161,21 @@ return async function engine(saved, sound, county="lubelski") {
   );
   if (saved) {
     const profile = w.swdState();
+    if(county==='opolski'){
+      const oldName='OSP Ratoszyn Drugi',newName='OSP Ratoszyn';
+      saved.unitsOSP=(saved.unitsOSP||[]).filter(u=>{
+        if(u.vehicles?.length)return true;
+        if(saved.unitExactLocations)delete saved.unitExactLocations[u.name];
+        return false;
+      });
+      const old=saved.unitsOSP.find(u=>u.name===oldName);
+      if(old&&!saved.unitsOSP.some(u=>u.name===newName)){
+        old.name=newName;
+        if(saved.unitExactLocations)delete saved.unitExactLocations[oldName];
+        for(const e of saved.events||[])for(const v of e.vehicles||[])if(v.unitName===oldName)v.unitName=newName;
+        for(const x of [...(saved.plannedOutings||[]),...(saved.eremizaRecords||[])])if(x.unit===oldName)x.unit=newName;
+      }
+    }
     const active = new Set();
     for (const e of saved.events || []) {
       for (const v of e.vehicles || []) {

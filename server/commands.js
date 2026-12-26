@@ -557,6 +557,8 @@ function dispatchWords(text){
    .replace(/\b(trojeczki|trojka|trojecki)\b/g,'trojki');
 }
 function radioCandidates(list,n){
+ if(currentCountyId==='opolski'&&/\b(?:48[01789]|[789]) (?:l )?\d{2}\b/.test(n))
+   return list.filter(v=>radioHasId(n,v.id));
  const has=word=>word&&(' '+n+' ').includes(' '+word+' ');
  const code=n.match(/\b(?:30)?([1-6]) (?:l )?(\d\d)\b/);
  if(code)return list.filter(v=>v.id==='30'+code[1]+'[L]'+code[2]||commanderForVehicle(v.id)===code[1]+'-'+code[2]);
@@ -589,7 +591,7 @@ function radioRecallOrder(q,text,selected){
    const parts=pspParts(v.id), alias=commanderForVehicle(v.id);
    return [v.id,v.id.replace('[L]','-'),parts?parts[1]+'-'+parts[2]:null,alias,alias?'30'+alias:null].filter(Boolean).some(id=>radioHasId(text,id));
  });
- const explicitCode=/\b(?:30[1-6]|[1-6]) (?:l )?\d{2}\b|\b3[0-9]{2} (?:l )?[a-z]?\d{2}\b/.test(n);
+ const explicitCode=(currentCountyId==='opolski'&&/\b(?:48[01789]|[789]) (?:l )?\d{2}\b/.test(n))||/\b(?:30[1-6]|[1-6]) (?:l )?\d{2}\b|\b3[0-9]{2} (?:l )?[a-z]?\d{2}\b/.test(n);
  const group=explicitGroupTargets(text);
  const named=group.length===1&&unitsOSP.includes(group[0].unit)?group[0].unit:null;
  const byName=named&&!explicitCode?pool.filter(({v})=>v.unitName===named.name):[];
@@ -1214,7 +1216,7 @@ function ospLocation81(q,text,selected){
   }
  }
  if(!active.length)return;
- const explicit=/^(?:osp |jrg |[0-9]{3} (?:l )?[0-9]{2}\b|[1-6] [1-9]\d\b)/.test(n);
+ const explicit=(currentCountyId==='opolski'&&/^(?:[789]) \d{2}\b/.test(n))||/^(?:osp |jrg |[0-9]{3} (?:l )?[0-9]{2}\b|[1-6] [1-9]\d\b)/.test(n);
  const named=explicitGroupTargets(text);
  const eligible=active.filter(p=>p.waiting||p.location&&(incident||/\d/.test(n)));
  const match=eligible.filter(p=>p.location&&(p.waiting||incident&&p.v.askedPrep6&&(p.v.id===recent||p.v.id===prior)));
@@ -1235,7 +1237,7 @@ function ospLocation81(q,text,selected){
  if(ack&&waiting){
   if(prep){ask.contactEstablished=true;ask.stage='address';ask.next=now+40000;}
   if(v.address6){v.address6.stage=2;v.address6.until=now+65000;}
-  return say(ospRadioName(unit)+', potwierdź mi jeszcze adres zdarzenia.');
+  return say((opoleNumber(v.id)?opoleSpoken(v.id):ospRadioName(unit))+', potwierdź mi jeszcze adres zdarzenia.');
  }
  if(!location&&!incident&&!/^(?:jak na (?:tablecie|terminalu)|adres zgodny|jak w karcie)$/.test(n))return;
  const number=street.match(/(?:^| )(\d+[a-z]?)$/)?.[1];

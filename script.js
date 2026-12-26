@@ -1,10 +1,24 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = window.RAW_PROFILES?.[0]?.id==="opolski"?"SWDST 8.23 • SKKP Opole Lubelskie • mapa orientacyjna":"SWDST 8.22.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = window.RAW_PROFILES?.[0]?.id==="opolski"?"SWDST 8.24 • SKKP Opole Lubelskie":"SWDST 8.22.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
 const audioSelektKSRG = new Audio('selekty/selektksrg.wav'); // OSP KSRG
-const audioCpr = new Audio('nowe zdarzenie odbierz.mp3');
+const opoleAudio = window.RAW_PROFILES?.[0]?.id === 'opolski';
+// Klient wybiera pierwsze dostępne nagranie. Serwer przekazuje tylko nazwę.
+function countyClip(path, fallback) {
+    if (!fallback || window.swdEngine) return new Audio(path);
+    const clip = new Audio();
+    clip.preload = 'none';
+    for (const src of [path, fallback]) {
+        const source = document.createElement('source');
+        source.src = src;
+        clip.appendChild(source);
+    }
+    return clip;
+}
+const defaultCprFile='nowe zdarzenie odbierz.mp3';
+const audioCpr = opoleAudio ? countyClip('audio/opole/nowe-zgloszenie.mp3',defaultCprFile) : new Audio(defaultCprFile);
 audioCpr.loop = true;
 const audioMonitoring = new Audio('monitoring.mp3');
 audioMonitoring.loop = true;
@@ -77,7 +91,23 @@ function normalizeOspSelectUnitName(name) {
 }
 const ospSelectByName = new Map(Object.entries(OSP_SELECT_FILES).map(([name,file])=>[normalizeOspSelectUnitName(name),file]));
 const validOspSelectFiles = new Set(['selekty/selekt.wav','selekty/selektksrg.wav',...Object.values(OSP_SELECT_FILES)]);
+const opoleFallbacks = new Map();
+if (opoleAudio) {
+    ospSelectByName.clear();
+    validOspSelectFiles.clear();
+    for (const [name] of RAW_PROFILES[0].osp) {
+        const key = normalizeOspSelectUnitName(name);
+        const file = 'audio/opole/selekt.wav';
+        ospSelectByName.set(key, file);
+        validOspSelectFiles.add(file);
+        opoleFallbacks.set(file, 'selekty/selekt.wav');
+    }
+    validOspSelectFiles.add('selekty/selekt.wav');
+    validOspSelectFiles.add('selekty/selektksrg.wav');
+}
+function ospClip(src){return countyClip(src,opoleFallbacks.get(src));}
 function ospSelectFile(unit){
+    if(opoleAudio)return 'audio/opole/selekt.wav';
     return ospSelectByName.get(normalizeOspSelectUnitName(unit?.name)) ||
         (/\bKSRG\b/i.test(unit?.name||'')?'selekty/selektksrg.wav':'selekty/selekt.wav');
 }
@@ -93,7 +123,7 @@ function enqueueOspSound(src){
     ospSoundQueue.push(src);
     const next=()=>{
         if(currentOspSound||!ospSoundQueue.length)return;
-        const clip=new Audio(ospSoundQueue.shift());
+        const clip=ospClip(ospSoundQueue.shift());
         currentOspSound=clip;
         const done=()=>{if(currentOspSound!==clip)return;clip.onended=null;clip.onerror=null;currentOspSound=null;next();};
         clip.onended=done;clip.onerror=done;clip.play().catch(done);
@@ -1988,7 +2018,8 @@ function askOspDispatch(ev,v) {
     v.askedPrep6=true;ospDispatchQuestions.set(unit.name,q); repeatOspDispatch(q);
 }
 function ospStation7(){return outingPick(['Lublin 998','Lublin 98','998','98']);}
-function ospCall(unit){
+function ospCall(unit,id){
+    if(opoleNumber(id))return 'Opole 998 dla '+opoleSpoken(id);
     const number=ospStation7();
     const label=Math.random()<.5?ospRadioName(unit):ospGenitive(unit);
     return number+' dla '+label;
@@ -1996,11 +2027,11 @@ function ospCall(unit){
 function repeatOspDispatch(q) {
     if(!events.includes(q.ev)||q.ev.status!=='ACTIVE'||!q.ev.vehicles.includes(q.v)||q.v.phase!=='PREP') {ospDispatchQuestions.delete(q.unit.name);return;}
     q.next=Date.now()+35000+Math.random()*5000;
-    if(q.stage==='call') ospDispatchSay(q,`${ospCall(q.unit)}.`);
+    if(q.stage==='call') ospDispatchSay(q,`${ospCall(q.unit,q.v.id)}.`);
     else if(q.stage==='offer') ospDispatchSay(q,q.offer && ospExtraAvailable(q.offer)?`Mamy obsadę na dwa samochody, możemy wyjechać ${ospInstrument(q.v)} i ${ospInstrument(q.offer)}?`:'Czy wyjeżdżać tylko jednym samochodem?');
     else {
         const question = q.question ||= 'Potwierdź proszę adres zdarzenia.';
-        ospDispatchSay(q,q.contactEstablished ? question : `${ospCall(q.unit)}, ${question.charAt(0).toLowerCase()+question.slice(1)}`);
+        ospDispatchSay(q,q.contactEstablished ? question : `${ospCall(q.unit,q.v.id)}, ${question.charAt(0).toLowerCase()+question.slice(1)}`);
     }
 }
 async function handleOspDispatchReply(text, forcedUnit=null) {
@@ -2081,7 +2112,7 @@ function announcePendingRadio(key,q){
     if(key!=='main'&&!ev){pendingRadioCalls.delete(key);return;}
     const id=q.items[0].id;
     const unit=unitsOSP.find(u=>u.vehicles.some(v=>v.id===id));
-    const msg=(unit?ospCall(unit):currentCountyCallsign+' dla '+(plannedOutings.find(p=>p.vehicleId===id&&['departed','returning'].includes(p.state))?.callSign||movementRadioLabel({id})))+'.';
+    const msg=(unit?ospCall(unit,id):currentCountyCallsign+' dla '+(plannedOutings.find(p=>p.vehicleId===id&&['departed','returning'].includes(p.state))?.callSign||movementRadioLabel({id})))+'.';
     if(ev){ev.radioLogs ||= [];ev.radioLogs.push(`<div style="color:#ffcc00">[${getSimulationTimeOnly()}] ${radioVehicleLabel(id)} ➔ ${currentCountyCallsign}: ${msg}</div>`);rememberRadioSender(key,id);showIncomingEventRadio(ev.id);audioMotorola.currentTime=0;audioMotorola.play().catch(()=>{});}
     else {logToMainRadio(`${id} ➔ ${currentCountyCallsign}`,msg,'#ffcc00',true,true);openMainRadio();}
     q.timer=setTimeout(()=>announcePendingRadio(key,q),35000+Math.random()*5000);
@@ -2110,7 +2141,8 @@ function queueEventMeld(ev,id,format){
     queueRadioCall(`event:${ev.id}`,id,deliver);
 }
 function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = true, direct = false, opening = false) {
-    const sender = String(callsign).split(' ➔ ')[0];
+    const rawSender = String(callsign).split(' ➔ ')[0];
+    const sender=currentCountyId==='opolski'?rawSender.replace(/^48([01789])-(\d{2})$/,'48$1[L]$2'):rawSender;
     const incoming = [...unitsPSP,...unitsOSP].flatMap(u=>u.vehicles).find(v=>sender===v.id||sender.startsWith(v.id+' (')||sender.includes('('+v.id+')'));
     if(incoming && !direct && /wyjazd|wyjeżdż|dojech|na miejscu|przybyci|powrót|powróc|wracamy|zakończ|gotowo|nie możemy wyjechać/i.test(messageText) && !/pilne|bezpośrednie zagrożenie życia/i.test(messageText)) {
         queueRadioCall('main',incoming.id,answered=>logToMainRadio(callsign,messageText,color,playBeep,true,!answered));return;
@@ -2119,7 +2151,7 @@ function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = tru
     const osp = unitsOSP.find(u => (u.vehicles || []).some(v => sender === v.id || sender.startsWith(v.id + ' (')));
     if (osp) {
         const id = osp.vehicles.find(v => sender === v.id || sender.startsWith(v.id + ' (')).id;
-        callsign = radioVehicleLabel(id) + String(callsign).slice(sender.length);
+        callsign = radioVehicleLabel(id) + String(callsign).slice(rawSender.length);
         messageText = String(messageText).split(id).join(radioSpokenCallsign(id));
     }
     messageText = String(messageText).replace(/\bBez odbioru[.!]?/gi, '').trim();
@@ -2128,7 +2160,7 @@ function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = tru
         if(osp&&incoming&&/^(?:wyjeżdżamy|wyjazd)(?: (?:lekkim|średnim|ciężkim),?)? zgodnie z (?:kartą|dyspozycją)[.!]?$/i.test(messageText))
           messageText=ospDeparture85(null,[incoming],osp);
         messageText = radioTransmission(messageText);
-        if(opening && !/^(?:Lublin )?(?:998|98)\b/i.test(messageText)) messageText=(/wyjazd|wyjeżdż/i.test(messageText)?outingPick(['Lublin 998','Lublin 98']):osp?ospStation7():currentCountyCallsign)+', '+messageText;
+        if(opening && !/^(?:(?:Lublin|Opole) )?(?:998|98)\b/i.test(messageText)) messageText=(/wyjazd|wyjeżdż/i.test(messageText)?outingPick(['Lublin 998','Lublin 98']):osp?ospStation7():currentCountyCallsign)+', '+messageText;
     }
     ensureMainRadioWindow();
     if (playBeep) { audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {}); }
@@ -2136,7 +2168,8 @@ function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = tru
     air88.push(Date.now());if(air88.length>10)air88.shift();
     if(currentCountyId==='opolski'){
       const local=x=>String(x).replace(/Lublin (?=998|98)/g,'Opole ').replaceAll('SKKM','SKKP').replaceAll('KM PSP Lublin','KP PSP Opole Lubelskie');
-      callsign=local(callsign);messageText=local(messageText);
+      callsign=local(callsign).replace(/\b(48\d)\[L\](\d\d)/g,'$1-$2');
+      messageText=local(messageText).replace(/\b(48\d)\[L\](\d\d)/g,'$1-$2');
     }
     mainRadioLogs.push(`<div style="margin-bottom: 6px; color: ${color}; border-bottom: 1px dashed #333; padding-bottom: 3px;"><span style="color:#cccccc;">[${timeStr}]</span> <b>${callsign}:</b><br>"${messageText}"</div>`);
     updateMainRadioChat();
@@ -2265,11 +2298,12 @@ function resolveRadioTarget(text, scope, key) {
     if(supportIntent(q)&&!explicitGroupTargets(text).length)return from(recent(radioConversation))||from(recent(radioLastSender));
     if(radioAck(text)&&!explicitGroupTargets(text).length) return from(recent(radioLastSender))||from(recent(radioConversation));
     let target=null;
-    const head=q.replace(/^(?:lublin )?(?:998|98)(?: dla)? /,'').replace(/^(?:zglaszam(?: sie)?|nadaje|wywoluje) dla /,'');
+    const head=q.replace(/^(?:(?:lublin|opole) )?(?:998|98)(?: dla)? /,'').replace(/^(?:zglaszam(?: sie)?|nadaje|wywoluje) dla /,'');
     const begins=n=>head===n||head.startsWith(n+' ');
     for(const x of all) {
         const alias=commanderForVehicle(x.vehicle.id);
         const codes=[normalizeRadioText(x.vehicle.id),normalizeRadioText(x.vehicle.id.replace('[L]','-'))];
+        if(opoleNumber(x.vehicle.id))codes.push(normalizeRadioText(opoleNumber(x.vehicle.id,true)));
         const parts=pspParts(x.vehicle.id); if(parts) codes.push(`${parts[1]} ${parts[2]}`);
         if(alias && [normalizeRadioText(alias),normalizeRadioText('30'+alias)].some(begins)) {target={...x,alias};break;}
         if(codes.some(begins)) {target=x;break;}
@@ -2305,17 +2339,31 @@ function ospRadioName(unit) {
 }
 const ospGenitiveNames = {"Babin": "Babina", "Bełżyce": "Bełżyc", "Borzechów": "Borzechowa", "Chmiel": "Chmielu", "Dragany": "Dragan", "Garbów": "Garbowa", "Kozubszczyzna": "Kozubszczyzny", "Krasienin": "Krasienina", "Maciejów Stary": "Maciejowa Starego", "Matczyn-Wojcieszyn": "Matczyna-Wojcieszyna", "Mętów": "Mętowa", "Moszenki": "Moszenek", "Nasutów": "Nasutowa", "Niedrzwica Kościelna": "Niedrzwicy Kościelnej", "Niedrzwica Duża": "Niedrzwicy Dużej", "Niemce": "Niemiec", "Piotrków": "Piotrkowa", "Pawlin": "Pawlina", "Piotrowice": "Piotrowic", "Płouszowice": "Płouszowic", "Radawiec Duży": "Radawca Dużego", "Stara Wieś Druga": "Starej Wsi Drugiej", "Strzeszkowice Duże": "Strzeszkowic Dużych", "Świdnik Duży": "Świdnika Dużego", "Turka": "Turki", "Wilczopole": "Wilczopola", "Wojciechów": "Wojciechowa", "Wojciechów Kolonia Pierwsza": "Wojciechowa Kolonii Pierwszej", "Wola Przybysławska": "Woli Przybysławskiej", "Zakrzew": "Zakrzewa", "Żabia Wola": "Żabiej Woli", "Żuków": "Żukowa", "Konopnica": "Konopnicy", "Jastków": "Jastkowa", "Piotrowice Wielkie": "Piotrowic Wielkich", "Jakubowice Konińskie - Kolonia": "Jakubowic Konińskich-Kolonii", "Dys": "Dysu", "Bystrzyca": "Bystrzycy", "Lublin - Głusk": "Lublina-Głuska", "Miłocin - Czajki": "Miłocina-Czajek", "Chmielnik - Kolonia": "Chmielnika-Kolonii", "Pliszczyn": "Pliszczyna", "Łuszczów - Pierwszy": "Łuszczowa Pierwszego", "Stoczek - Kolonia": "Stoczka-Kolonii", "Kawka": "Kawki", "Majdan Krasieniński": "Majdanu Krasienińskiego", "Tomaszowice": "Tomaszowic", "Ługów": "Ługowa", "Ożarów": "Ożarowa", "Leśce": "Leśc", "Motycz": "Motycza", "Motycz - Leśny": "Motycza Leśnego", "Zemborzyce": "Zemborzyc", "Tereszyn": "Tereszyna", "Wzgórze": "Wzgórza", "Sobieszczany": "Sobieszczan", "Krężnica Jara": "Krężnicy Jarej", "Stasin": "Stasina", "Palikije Pierwsze": "Palikij Pierwszych", "Ignaców": "Ignacowa", "Podole": "Podola", "Zagórze": "Zagórza", "Wronów": "Wronowa", "Jaroszewice": "Jaroszewic", "Czółna": "Czółen", "Majdan Borzechowski": "Majdanu Borzechowskiego", "Stare Wierzchowiska": "Starych Wierzchowisk", "Kłodnica": "Kłodnicy", "Marianka": "Marianki", "Zalesie": "Zalesia", "Szerokie": "Szerokiego", "Ćmiłów": "Ćmiłowa", "Uniszowice": "Uniszowic", "Jabłonna": "Jabłonny", "Tuszów": "Tuszowa", "Czerniejów": "Czerniejowa", "Prawiedniki": "Prawiednik"};
 function ospGenitive(unit) { const name=ospRadioName(unit).replace(/^OSP /,''); return ospGenitiveNames[name] || name; }
+function opoleNumber(id,short=false){
+    const match=String(id).match(/^48([01789])(?:\[L\]|-)(\d{2})$/i);
+    if(!match||currentCountyId!=='opolski')return '';
+    return (short&&Number(match[1])>=7?'':'48')+match[1]+'-'+match[2];
+}
+function opoleSpoken(id){
+    return opoleNumber(id,Math.random()<.5);
+}
 function radioHasId(message, id) {
+    if(currentCountyId==='opolski'&&opoleNumber(id)){
+        const words=' '+normalizeRadioText(message)+' ';
+        if([opoleNumber(id),opoleNumber(id,true)].some(c=>words.includes(' '+normalizeRadioText(c)+' ')))return true;
+    }
     return (' ' + normalizeRadioText(message) + ' ').includes(' ' + normalizeRadioText(id) + ' ');
 }
 function findExplicitlyCalledOspUnit(message) {
     return explicitGroupTargets(message).find(t=>unitsOSP.includes(t.unit))?.unit||null;
 }
 function radioSpokenCallsign(id) {
+    if(opoleNumber(id))return opoleSpoken(id);
     const unit = unitsOSP.find(u => (u.vehicles || []).some(v => v.id === id));
     return unit && unit.vehicles.length === 1 ? ospRadioName(unit) : id;
 }
 function radioVehicleLabel(id) {
+    if(opoleNumber(id))return opoleNumber(id);
     const unit = unitsOSP.find(u => (u.vehicles || []).some(v => v.id === id));
     return unit ? `${id} (${ospRadioName(unit)})` : id;
 }
@@ -2330,9 +2378,9 @@ function cleanRadioReply(reply, id, label) {
 function isSimpleRadioCall(message) {
     const q = normalizeRadioText(message);
     if (!q || /\b(pozar|wypadek|kolizja|jedzie|jedz|udaj|udac|alarm|dysponuje|jak|jaka|jaki|ile|gdzie|kiedy|czy|co|obsada|wyjazd|status|rozpoznanie|sytuacja|podaj|zameld)\b/.test(q)) return false;
-    if (/\b(zglos sie|zgloscie sie|odezwij sie|dla (?:lublin )?(?:998|98))\b/.test(q) && q.split(' ').length <= 9) return true;
-    if (/^(?:(?:lublin )?(?:998|98) )?(?:zglaszam(?: sie)?|nadaje|wywoluje) dla .+$/.test(q) && q.split(' ').length <= 9) return true;
-    if (/^(?:(?:lublin )?(?:998|98) dla )?\d{1,3} (?:l )?\d{2}(?: odbior)?$/.test(q)) return true;
+    if (/\b(zglos sie|zgloscie sie|odezwij sie|dla (?:(?:lublin|opole) )?(?:998|98))\b/.test(q) && q.split(' ').length <= 9) return true;
+    if (/^(?:(?:(?:lublin|opole) )?(?:998|98) )?(?:zglaszam(?: sie)?|nadaje|wywoluje) dla .+$/.test(q) && q.split(' ').length <= 9) return true;
+    if (/^(?:(?:(?:lublin|opole) )?(?:998|98) dla )?\d{1,3} (?:l )?\d{2}(?: odbior)?$/.test(q)) return true;
     return false;
 }
 function isCrewRadioQuestion(message) {
@@ -2437,7 +2485,7 @@ Jeżeli pytanie dotyczy marki, modelu, podwozia, zabudowy lub typu samochodu, od
 
 // Czytamy tylko listę wywoławczą na początku transmisji.
 function radioAddressHead(text){
-    return normalizeRadioText(text).replace(/^(?:lublin )?(?:998|98)(?: dla)? /,'')
+    return normalizeRadioText(text).replace(/^(?:(?:lublin|opole) )?(?:998|98)(?: dla)? /,'')
         .replace(/^(?:zglaszam(?: sie)?|slucham|nadaj|nadawaj)(?: dla)? /,'')
         .replace(/^(?:wywoluje|dla|do) /,'')
         .split(/\b(?:udaj\w*|kieruj\w*|jedz\w*|wyje\w*|wyjazd|adres|na|do|w|ulica|ul|miejscowosc|pozar|zglasza\w*|czy|jak|gdzie|podaj\w*|macie|potrzeb\w*|przyjalem)\b/)[0].trim();
@@ -2449,20 +2497,20 @@ function explicitGroupTargets(text) {
         if(unitsOSP.includes(unit)) {
             const names=[ospRadioName(unit).replace(/^OSP /,''),ospGenitive(unit)].map(normalizeRadioText);
             for(const name of names) {const i=n.indexOf(' '+name+' ');if(i>=0) hits.push({unit,i,len:name.length,vehicle:unit.vehicles.find(v=>events.some(e=>e.status==='ACTIVE'&&e.vehicles.some(x=>x.id===v.id&&['PREP','TRAVEL','ONSITE'].includes(x.phase))))||unit.vehicles[0]});}
-            for(const vehicle of unit.vehicles)for(const id of [vehicle.id,vehicle.id.replace('[L]','-')]){
+            for(const vehicle of unit.vehicles)for(const id of new Set([vehicle.id,vehicle.id.replace('[L]','-'),opoleNumber(vehicle.id,true)].filter(Boolean))){
                 const code=normalizeRadioText(id),i=n.indexOf(' '+code+' ');
                 if(i>=0)hits.push({unit,vehicle,i,len:code.length});
             }
         } else for(const vehicle of unit.vehicles) {
             const alias=commanderForVehicle(vehicle.id), parts=pspParts(vehicle.id);
-            for(const code of [alias,parts?`${parts[1]}-${parts[2]}`:null,vehicle.id].filter(Boolean)) {
+            for(const code of [alias,parts?`${parts[1]}-${parts[2]}`:null,vehicle.id,opoleNumber(vehicle.id)].filter(Boolean)) {
                 const i=n.indexOf(' '+normalizeRadioText(code)+' '); if(i>=0)hits.push({unit,vehicle,alias:code===alias?alias:null,i,len:normalizeRadioText(code).length});
             }
         }
     }
     const result=[];
     for(const h of hits.sort((a,b)=>a.i-b.i||b.len-a.len)) {
-        if(!h.vehicle||result.some(x=>h.i<x.i+x.len+1&&x.i<h.i+h.len+1)||result.some(x=>x.vehicle.id===h.vehicle.id||unitsOSP.includes(h.unit)&&x.unit===h.unit))continue;
+        if(!h.vehicle||result.some(x=>h.i<x.i+x.len+1&&x.i<h.i+h.len+1)||result.some(x=>x.vehicle.id===h.vehicle.id||currentCountyId!=='opolski'&&unitsOSP.includes(h.unit)&&x.unit===h.unit))continue;
         const end=result.length?result.at(-1).i+result.at(-1).len+1:0;
         if(!/^(?:(?:i|oraz|osp|ksrg|jrg|psp) *)*$/.test(n.slice(end,h.i+1).trim()))break;
         if(result.length&&unitsOSP.includes(h.unit)&&/^\s*\d+[a-z]?\b/.test(n.slice(h.i+h.len+1)))break;
@@ -2923,14 +2971,18 @@ function updateMapMarkers() {
             return `<div style="font-size:11px; color:#000;"><span style="color:${color}; font-weight:bold;">●</span> <b>${v.id}</b> - ${v.name}</div>`;
         }).join('');
 
+        const shared=currentCountyId==='opolski'&&[...unitsPSP,...unitsOSP].filter(x=>{
+          const p=unitExactLocations[x.name];return p&&p.lat===loc.lat&&p.lng===loc.lng&&viewFlags[unitsPSP.includes(x)?'PSP':'OSP'];
+        });
+        const dy=shared?(shared.indexOf(u)-(shared.length-1)/2)*25:0;
         const marker = L.marker([loc.lat, loc.lng], {
             icon: L.divIcon({
                 className: '',
-                html: `<div style="transform:translate(-50%, -50%); background:${bgBadge}; color:#000000; border:2px solid ${borderColor}; border-radius:4px; padding:2px 6px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 2px 5px rgba(0,0,0,0.45); cursor:pointer;">🚒 ${u.name}</div>`,
+                html: `<div style="transform:translate(-50%, calc(-50% + ${dy}px)); background:${bgBadge}; color:#000000; border:2px solid ${borderColor}; border-radius:4px; padding:2px 6px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 2px 5px rgba(0,0,0,0.45); cursor:pointer;">🚒 ${u.name}</div>`,
                 iconSize: [0, 0], iconAnchor: [0, 0]
             })
         });
-        marker.bindPopup(`<div style="min-width:220px; color:#000;"><div style="font-weight:bold; color:${borderColor}; font-size:12px;">${u.name}</div><div style="font-size:10px; color:#222; border-bottom:1px solid #ccc; margin-bottom:4px; padding-bottom:3px;">📍 <b>Adres:</b> ${loc.address}</div>${vehListHtml}</div>`);
+        marker.bindPopup(`<div style="min-width:220px; color:#000;"><div style="font-weight:bold; color:${borderColor}; font-size:12px;">${u.name}</div><div style="font-size:10px; color:#222; border-bottom:1px solid #ccc; margin-bottom:4px; padding-bottom:3px;">📍 <b>Adres:</b> ${loc.address}</div>${currentCountyId==='opolski'?'<a href="https://www.google.com/maps/search/?api=1&amp;query='+loc.lat+'%2C'+loc.lng+'" target="_blank" rel="noopener noreferrer">Pokaż w Mapach Google</a>':''}${vehListHtml}</div>`);
         stationLayer.addLayer(marker);
     });
     }
@@ -4037,7 +4089,7 @@ async function sendRadioReplyDynamic(evId, text, forced=null) {
     const vehicles = Array.isArray(ev.vehicles) ? ev.vehicles.filter(v=>!v.detachedReturn) : [];
     let target=forced||resolveRadioTarget(question,vehicles,`event:${evId}`);
     const q = normalizeRadioText(question);
-    const generic = ewidTopic(q)|| /bojem|rozpozn/.test(q)|| !!supportIntent(q) || /^(za ile|kto |co robicie|jak idzie|kiedy|grupa|potrzebna|co sie dzieje|postep|ile jeszcze)/.test(q) || /^(?:(?:lublin )?(?:998|98) )?(?:co zastal|co macie|meldunek|powtorz|sytuacja|czy|jak|ile|gdzie|kiedy|podaj|przyjalem|potrzeb|wymag|dodatkow|rozpoznanie)/.test(q);
+    const generic = ewidTopic(q)|| /bojem|rozpozn/.test(q)|| !!supportIntent(q) || /^(za ile|kto |co robicie|jak idzie|kiedy|grupa|potrzebna|co sie dzieje|postep|ile jeszcze)/.test(q) || /^(?:(?:(?:lublin|opole) )?(?:998|98) )?(?:co zastal|co macie|meldunek|powtorz|sytuacja|czy|jak|ile|gdzie|kiedy|podaj|przyjalem|potrzeb|wymag|dodatkow|rozpoznanie)/.test(q);
     if ((generic||(!target&&!/^(?:osp |jrg |pa |\d+ )/.test(q))) && (!target || (supportIntent(q)&&!vehicles.some(x=>x.id===target.vehicle.id&&x.phase==="ONSITE"))) && !explicitGroupTargets(question).length) {
         const fallback = vehicles.find(v=>v.id===ev.kdrVehicleId && v.phase==='ONSITE') || vehicles.find(v=>v.phase==='ONSITE') || vehicles.find(v=>['TRAVEL','PREP'].includes(v.phase));
         if (fallback && (generic || !target) && !/^(?:do )?wszystkich/.test(q)) target = {vehicle:fallback, alias:commanderForVehicle(fallback.id)};
@@ -5657,7 +5709,7 @@ function ospMovementWord(v, preferBrand=false) {
     return (preferBrand?brand||kind:kind||brand)||'zastępem';
 }
 function movementRadioLabel(vehicle) {
-    if(currentCountyId==='opolski'&&/^48[01]/.test(vehicle.id))return vehicle.id.replace('[L]','-');
+    if(opoleNumber(vehicle.id))return opoleNumber(vehicle.id);
     const unit=unitsOSP.find(u=>u.vehicles.some(v=>v.id===vehicle.id));
     if(!unit){const m=pspParts(vehicle.id);return m?`${m[1]}-${m[2]}`:vehicle.id;}
     const companions=events.flatMap(e=>e.vehicles||[]).filter(v=>v.unitName===unit.name&&v.phase!=='DONE'&&v.id!==vehicle.id);
@@ -5695,7 +5747,7 @@ function emitDepartureGroup(ev, group) {
     if (!group.length) return;
     const first=group[0], m=pspParts(first.id), osp=unitsOSP.find(u=>u.vehicles.some(v=>v.id===first.id));
     const dest=ev.type==='PZR'?'na zabezpieczenie rejonu w '+getSafePlace(ev):'do zdarzenia, '+getSafePlace(ev);
-    let senderId=first.id, label=osp?ospRadioName(osp).slice(4):movementRadioLabel(first);
+    let senderId=first.id, label=currentCountyId==='opolski'?list88(group):osp?ospRadioName(osp).slice(4):movementRadioLabel(first);
     let departure=m&&group.length===1?outingPick(['wyjazd','wyjeżdżamy','zgłaszam wyjazd']):'wyjazd';
     if(osp && group.length>1){
         const kinds=group.map(v=>{
@@ -8888,6 +8940,27 @@ function setEventFlags(flags){
 }
 function readEventFlags(){return validatedEventFlags([...document.querySelectorAll('#event-flags input:checked')].map(b=>b.value));}
 function setupJrgMapLayer(){
+ if(currentCountyId==='opolski'){
+   const data=window.opoleMap;
+   if(!data){installView(null);return;}
+   const border=L.geoJSON(data.county,{interactive:false,style:{color:'#156441',weight:3,fillOpacity:0,opacity:.88}}).addTo(leafletMap);
+   const municipalities=L.layerGroup();
+   for(const [name,geo] of Object.entries(data.gminy)){
+     L.geoJSON(geo,{style:{weight:1.6,color:'#3b5f9e',dashArray:'6 4',fillOpacity:.035}}).bindTooltip(name,{sticky:true}).addTo(municipalities);
+   }
+   municipalities.addTo(leafletMap);
+   installView(border,municipalities);
+   const fit=()=>leafletMap.fitBounds(border.getBounds(),{padding:[15,15]});
+   const control=L.control({position:'topleft'});
+   control.onAdd=()=>{
+     const button=L.DomUtil.create('button','btn-win');
+     button.type='button';button.textContent='Cały powiat';button.onclick=fit;
+     L.DomEvent.disableClickPropagation(button);return button;
+   };
+   control.addTo(leafletMap);
+   if(leafletMap.getContainer().clientWidth)fit();
+   return;
+ }
  if(currentCountyId!=='lubelski')return;
  const names=COUNTY_PROFILES.lubelski.jrgList;
  const colors=['#27f48d','#28d6e0','#a3d666','#a314e0','#28d6e0','#a3d666'];
@@ -9010,7 +9083,7 @@ function openDspPanel(){
    if(index===queue.length){testAudio=null;status.textContent='Zakończono test: '+queue.length+' jednostek.';return;}
    const u=queue[index++],src=ospSelectFile(u);
    status.textContent='Odtwarzanie '+index+' / '+queue.length+': '+u.name;
-   const clip=new Audio(src);testAudio=clip;
+   const clip=ospClip(src);testAudio=clip;
    clip.onended=()=>{if(id===runId&&testAudio===clip)next();};
    const failed=()=>{if(id===runId){stop();status.textContent='Nie udało się odtworzyć dźwięku: '+u.name;}};
    clip.onerror=failed;
@@ -10728,13 +10801,13 @@ let roadsMain,roadStamp;
 function visibleKey(key){
  return viewFlags[key.startsWith('event:')||key==='cpr'?'Zdarzenia':key.startsWith('point:')?'PKSiŚ':'Pojazdy'];
 }
-function installView(regions){
- const layers={'Rejony JRG':regions};
+function installView(regions,municipalities){
+ const layers=municipalities?{'Powiat opolski • JRG Opole Lubelskie':regions,'Granice gmin':municipalities}:regions?{'Rejony JRG':regions}:{};
  for(const k of Object.keys(viewFlags)){
   const g=layers[k]=L.layerGroup();if(viewFlags[k])g.addTo(leafletMap);
   g.on('add remove',ev=>{viewFlags[k]=ev.type==='add';stationStamp=null;updateMapMarkers();});
  }
- L.control.layers({},layers,{collapsed:true,position:'topleft'}).addTo(leafletMap);
+ L.control.layers({},layers,{collapsed:currentCountyId!=='opolski',position:'topleft'}).addTo(leafletMap);
  roadsMain=L.layerGroup().addTo(leafletMap);
  roadStamp=null;
 }
@@ -12663,7 +12736,7 @@ function ospDeparture85(e,group,osp,equipment=''){
  });
  const same=words.length===2&&words[0]===words[1];
  const kind=same?'na dwa':words.length>1?words.slice(0,-1).join(', ')+' i '+words.at(-1):words[0];
- const who=ospRadioName(osp),options=group[0].brief88&&!group[0].eremizaInformed?[' zgodnie z dyspozycją']:[' zgodnie z kartą',' zgodnie z dyspozycją'];
+ const who=currentCountyId==='opolski'?group.map(v=>opoleSpoken(v.id)||v.id).join(' i '):ospRadioName(osp),options=group[0].brief88&&!group[0].eremizaInformed?[' zgodnie z dyspozycją']:[' zgodnie z kartą',' zgodnie z dyspozycją'];
  if(e?.city&&!e.highway&&(!e.search||e.search.fixed)){
    if(e.city!=='Lublin')options.push(', '+e.city);
    if(e.street)options.push(', '+getSafePlace(e));
@@ -13275,10 +13348,11 @@ function busy88(){
 function code88(v){return movementRadioLabel(v).replace('[L]','-')}
 function label88(v){
  if(!v)return currentCountyCallsign;
+ if(opoleNumber(v.id))return opoleNumber(v.id);
  const u=unitsOSP.find(u=>u.name===v.unitName||!v.unitName&&u.vehicles.some(x=>x.id===v.id));
  return u?ospRadioName(u):code88(v);
 }
-function sk88(name){return outingPick(['Lublin 98','Lublin 998'])+', '+name+', '}
+function sk88(name){if(currentCountyId==='opolski')return 'Opole 998, '+name+', ';return outingPick(['Lublin 98','Lublin 998'])+', '+name+', '}
 function list88(group){
  const names=[];
  for(const v of group){
@@ -13300,11 +13374,11 @@ function alarmHold88(e,v){
  const other=e.vehicles.find(x=>x.unitName===v.unitName&&x.phase==='PREP'&&x.wait88&&!x.eremizaInformed);
  if(!other||other===v&&simClockSeconds>=v.wait88){
   v.wait88=simClockSeconds+420;
-  const who=ospRadioName(unit);
+  const who=opoleNumber(v.id)?opoleSpoken(v.id):ospRadioName(unit);
   if(!v.sirenMode882)v.sirenMode882=Math.random()<.5?'call':'direct';
   const station=outingPick(['Lublin 998','Lublin 98']);
   if(v.place88||v.nature88)ospDispatchSay({v},station+', '+who+', '+(v.place88?'podaj jeszcze rodzaj zdarzenia.':'podaj jeszcze adres.'));
-  else if(v.sirenMode882==='call')ospDispatchSay({v},vary88('sirenCall'+who,[station+' dla '+who+'.',station+', zgłoś się dla '+ospGenitive(unit)+'.']));
+  else if(v.sirenMode882==='call')ospDispatchSay({v},vary88('sirenCall'+who,[station+' dla '+who+'.',station+', zgłoś się dla '+(opoleNumber(v.id)?who:ospGenitive(unit))+'.']));
   else ospDispatchSay({v},'Lublin 998, '+who+', załączyłeś mi alarmowanie, słucham dyspozycji.');
  }
  return true;
@@ -13334,7 +13408,7 @@ function briefReply88(raw,channel,ctx){
   else{logToMainRadio(currentCountyCallsign+' ➔ '+v.id,raw.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),'#00ffff',true,true);ospDispatchSay({v},msg)}
   return {last:v.id,event:e.id,until:Date.now()+120000};
  };
- const body=n.replace(/^(?:lublin )?(?:998|98) /,'').replace(/^\d{3} (?:l )?\d{2} /,'');
+ const body=n.replace(/^(?:(?:lublin|opole) )?(?:998|98) /,'').replace(/^\d{3} (?:l )?\d{2} /,'');
  const has=t=>t&&(' '+body+' ').includes(' '+t+' ');
  const st=streetNorm(e.street),road=st.replace(/(?:^| )\d+[a-z]?$/,'').trim(),num=st.match(/\b(\d+[a-z]?)$/)?.[1];
  const place=has(normalizeRadioText(getTownBaseName(e.city)))||has(road)||has(st);
