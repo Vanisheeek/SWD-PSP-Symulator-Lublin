@@ -1,5 +1,5 @@
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = window.RAW_PROFILES?.[0]?.id==="opolski"?"SWDST 8.24.2 • SKKP Opole Lubelskie":"SWDST 8.22.0 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = window.RAW_PROFILES?.[0]?.id==="opolski"?"SWDST 8.25 • SKKP Opole Lubelskie":"SWDST 8.22.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -1540,7 +1540,7 @@ function scheduleAutomaticWeatherChange() {
             currentWeather=getWeatherSnapshot(getSimulationClockParts().date);
             updateWeatherDisplay(false);
         }
-        scheduleNextAutoCPR(false);
+        if(currentCountyId!=='opolski'||activeWeatherEpisode)scheduleNextAutoCPR(false);
         if (!activeWeatherEpisode) scheduleAutomaticWeatherChange();
     }, delay);
 }
@@ -2943,14 +2943,13 @@ function updateMapMarkers() {
     const seen=new Set();
     const opole=currentCountyId==='opolski';
     // Kilka kart może mieć wspólny punkt miejscowości. Przesuwamy tylko opisy.
-    const pin=opole?'<span style="position:absolute;left:-6px;top:-6px;width:9px;height:9px;background:#c30000;border:2px solid white;border-radius:50%;box-shadow:0 0 3px #430000"></span>':'';
     const slots=new Map();
     function labelShift(lat,lng){
         if(!opole)return 'translate(-50%, -50%)';
         const k=Number(lat).toFixed(5)+','+Number(lng).toFixed(5);
         const row=slots.get(k)||0;
         slots.set(k,row+1);
-        return 'translate(-50%, calc(-50% - '+(32+row*28)+'px))';
+        return row?'translate(-50%, calc(-50% - '+row*28+'px))':'translate(-50%, -50%)';
     }
     function put(key,marker){
         if(!visibleKey(key))return;seen.add(key); const old=swdMarkerCache.get(key);
@@ -3086,7 +3085,7 @@ function updateMapMarkers() {
             zIndexOffset:opole?2300:0,
             icon: L.divIcon({
                 className: '',
-                html: pin+`<div style="width:max-content;transform:${labelShift(evLat,evLng)}; background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${ev.approximate?'≈ ':''}${markerLabel}</div>`,
+                html: `<div style="transform:${labelShift(evLat,evLng)}; background:${bgEv}; color:#000000; border:2.5px solid ${borderEv}; border-radius:4px; padding:2px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.5); cursor:pointer;">${ev.approximate?'≈ ':''}${markerLabel}</div>`,
                 iconSize: [0, 0], iconAnchor: [0, 0]
             })
         });
@@ -3126,7 +3125,7 @@ function updateMapMarkers() {
     if (report && (opole || !report.approximate) && report.lat!=null && report.lng!=null && Number.isFinite(Number(report.lat)) && Number.isFinite(Number(report.lng))) {
         const cprMarker = L.marker([Number(report.lat), Number(report.lng)], {
             zIndexOffset:opole?2400:0,
-            icon: L.divIcon({ className: '', html: pin+`<div style="width:max-content;transform:${labelShift(report.lat,report.lng)}; background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 ${key==='draft'?'Karta':'CPR'} – ${opole?(report.approximate?'≈ ':'')+report.city:'oczekuje na przyjęcie'}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
+            icon: L.divIcon({ className: '', html: `<div style="transform:${labelShift(report.lat,report.lng)}; background:#fff0a8; color:#7b241c; border:2px solid #b30000; border-radius:4px; padding:3px 7px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,.55);">📟 ${key==='draft'?'Karta':'CPR'} – ${key==='draft'?report.city:'oczekuje na przyjęcie'}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] })
         });
         cprMarker.bindPopup(`<b>${key==='draft'?'KARTA W EDYCJI':'NOWA FORMATKA CPR'}</b><br>${report.approximate?'Lokalizacja orientacyjna • ':''}${report.city || ''}, ${report.street || ''}<br>${report.desc || ''}`);
         put(key,cprMarker);
@@ -4478,6 +4477,48 @@ function grassFire(item){
  return /\btraw(?:a|y|ę|ie|ami|ach)?\b|nieużytk/iu.test(item.desc)&&!['field','forest','water','river','pond','bridge'].includes(terrainKind(item));
 }
 
+function standardCprTemplate(urban,chosenType,activeSeason,allowed=()=>true,local=[]){
+        const ruralOnly = /gospodarstw|stodoł|obora|pastwisk|kombajn|prasa rolnicz|ciągnik rolnicz|suszarnia zbóż|za wsią|skraju lasu|ściernisk|torfowisk|droga gminna|krowa|ambona myśliwska/i;
+        const cityOnly = /trolejbus|komunikacji miejskiej|przejścia podziemnego|parkingu podziemnym|bloku|kamienic|rondzie|dworcu autobusowym|szpitala|lotnisk|lokomotyw|bocznic/i;
+        const suitable = item => allowed(item) && incidentMatchesWeather(item, activeSeason) &&
+            !(urban && ruralOnly.test(item.desc)) && !(!urban && cityOnly.test(item.desc)) &&
+            !(activeSeason === 'Zima' && /traw|ściernisk|nieużyt|trzcin|torfow|żniw/i.test(item.desc)) &&
+            !(activeSeason !== 'Lato' && /żniw|kombajn|prasa rolnicz/i.test(item.desc));
+        const own = [...(cprEventTemplates[chosenType] || []),...local].filter(suitable);
+        const extra = [...(regionalExtraTemplates[urban?'city':'rural'][chosenType] || []), ...(assistantEventTemplates[chosenType] || [])].filter(suitable);
+        const useExtra = nextCprExtra();
+        const group = chosenType==='P'?'P':Math.random()<0.55?'D':'L';
+        const inGroup = item=>group==='P'||isRoadCall(item)===(group==='D');
+        const custom=dispatchScenarios.filter(x=>x.group===group&&suitable(x)
+            && !(urban && /na polu|prac polowych|rolnika|rolnicz|młodnik|suszarn|stogu/i.test(x.desc))
+            && !(activeSeason==='Zima' && /szerszeni|stogu|młodnik/i.test(x.desc)));
+        const regular=own.filter(inGroup), other=extra.filter(inGroup);
+        const preferred = useExtra && other.length ? other :
+            custom.length && (!regular.length||Math.random()<0.72) ? custom : regular.length?regular:other;
+        let chosenTemplate = pickCprWithoutRepeat(preferred.length ? preferred : (useExtra ? own : extra), activeSeason, chosenType);
+        if (!chosenTemplate) chosenTemplate = chosenType === 'P' ? {desc:'Dym wydobywa się z budynku mieszkalnego.',subtype:'P - Obiekty mieszkalne'} : {desc:'Zderzenie dwóch samochodów, utrudnienia w ruchu.',subtype:'MZ - Kolizja'};
+
+        return chosenTemplate;
+}
+function stormCprTemplates(stormFire){
+        return stormFire ? [
+            { desc: 'Zgłoszenie pożaru poddasza budynku mieszkalnego. Zgłaszający podejrzewa, że wcześniej w dach uderzył piorun; widoczny jest dym.', subtype: 'P - Obiekty mieszkalne' },
+            { desc: 'Po silnym wyładowaniu atmosferycznym pojawił się dym z dachu budynku gospodarczego. Nie ma potwierdzenia, czy doszło do bezpośredniego uderzenia pioruna.', subtype: 'P - Obiekty gospodarcze i inne rolnicze' },
+            { desc: 'Po uderzeniu pioruna zgłoszono pożar instalacji na poddaszu budynku. Osoby zgłaszające opuściły obiekt.', subtype: 'P - Obiekty mieszkalne' }
+        ] : [
+            { desc: 'Silny wiatr powalił drzewo na jezdnię. Przejazd jest zablokowany, nie ma informacji o osobach poszkodowanych.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Zgłoszono zerwanie przewodów energetycznych, które leżą na ziemi w pobliżu drogi. Nie wiadomo, czy przewody są pod napięciem.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Po gwałtownej burzy uszkodzona została część pokrycia dachowego. Elementy dachu mogą spaść na chodnik.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Woda opadowa zalewa posesję i wdziera się do pomieszczeń piwnicznych budynku mieszkalnego.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Na skutek intensywnych opadów zalana została ulica, woda utrudnia przejazd samochodów.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Zgłoszono zalanie kilku posesji po gwałtownych opadach. Poziom wody nadal się podnosi.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Duży konar spadł na zaparkowany samochód podczas silnego wiatru. Nie ma potwierdzenia, czy ktoś znajduje się w pojeździe.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Po wyładowaniu atmosferycznym doszło do uszkodzenia urządzeń elektrycznych w budynku. Zgłaszający obawia się zwarcia.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Silny wiatr zerwał fragment elewacji i obluzował elementy mocowania na wysokości. Istnieje ryzyko ich spadnięcia.', subtype: 'MZ - Budowlane' },
+            { desc: 'Woda opadowa zebrała się pod wiaduktem i unieruchomiła samochód. Kierowca oczekuje na pomoc.', subtype: 'MZ - Atmosferyczne' },
+            { desc: 'Po burzy na jezdni leżą połamane gałęzie i konary, ruch odbywa się z utrudnieniami.', subtype: 'MZ - Atmosferyczne' }
+        ];
+}
 async function simulateIncomingCPR(){
     if(cprBusy||currentCPRData)return;
     cprBusy=true;
@@ -4612,23 +4653,7 @@ async function createIncomingCPR(retries=2) {
         // Większość zgłoszeń to MZ; rzadziej pożar budynku po możliwym uderzeniu pioruna.
         const stormFire = chosenType === 'P'&&activeWeatherEpisode?.kind==='burza';
         const stormType = stormFire ? 'P' : 'MZ';
-        const stormTemplates = stormFire ? [
-            { desc: 'Zgłoszenie pożaru poddasza budynku mieszkalnego. Zgłaszający podejrzewa, że wcześniej w dach uderzył piorun; widoczny jest dym.', subtype: 'P - Obiekty mieszkalne' },
-            { desc: 'Po silnym wyładowaniu atmosferycznym pojawił się dym z dachu budynku gospodarczego. Nie ma potwierdzenia, czy doszło do bezpośredniego uderzenia pioruna.', subtype: 'P - Obiekty gospodarcze i inne rolnicze' },
-            { desc: 'Po uderzeniu pioruna zgłoszono pożar instalacji na poddaszu budynku. Osoby zgłaszające opuściły obiekt.', subtype: 'P - Obiekty mieszkalne' }
-        ] : [
-            { desc: 'Silny wiatr powalił drzewo na jezdnię. Przejazd jest zablokowany, nie ma informacji o osobach poszkodowanych.', subtype: 'MZ - Atmosferyczne' },
-            { desc: 'Zgłoszono zerwanie przewodów energetycznych, które leżą na ziemi w pobliżu drogi. Nie wiadomo, czy przewody są pod napięciem.', subtype: 'MZ - Atmosferyczne' },
-            { desc: 'Po gwałtownej burzy uszkodzona została część pokrycia dachowego. Elementy dachu mogą spaść na chodnik.', subtype: 'MZ - Atmosferyczne' },
-            { desc: 'Woda opadowa zalewa posesję i wdziera się do pomieszczeń piwnicznych budynku mieszkalnego.', subtype: 'MZ - Atmosferyczne' },
-            { desc: 'Na skutek intensywnych opadów zalana została ulica, woda utrudnia przejazd samochodów.', subtype: 'MZ - Atmosferyczne' },
-            { desc: 'Zgłoszono zalanie kilku posesji po gwałtownych opadach. Poziom wody nadal się podnosi.', subtype: 'MZ - Atmosferyczne' },
-            { desc: 'Duży konar spadł na zaparkowany samochód podczas silnego wiatru. Nie ma potwierdzenia, czy ktoś znajduje się w pojeździe.', subtype: 'MZ - Atmosferyczne' },
-            { desc: 'Po wyładowaniu atmosferycznym doszło do uszkodzenia urządzeń elektrycznych w budynku. Zgłaszający obawia się zwarcia.', subtype: 'MZ - Atmosferyczne' },
-            { desc: 'Silny wiatr zerwał fragment elewacji i obluzował elementy mocowania na wysokości. Istnieje ryzyko ich spadnięcia.', subtype: 'MZ - Budowlane' },
-            { desc: 'Woda opadowa zebrała się pod wiaduktem i unieruchomiła samochód. Kierowca oczekuje na pomoc.', subtype: 'MZ - Atmosferyczne' },
-            { desc: 'Po burzy na jezdni leżą połamane gałęzie i konary, ruch odbywa się z utrudnieniami.', subtype: 'MZ - Atmosferyczne' }
-        ];
+        const stormTemplates=stormCprTemplates(stormFire);
         let stormAiTemplate = null;
         if(activeWeatherEpisode?.kind==='deszcz')stormTemplates.splice(0,stormTemplates.length,...stormTemplates.filter(o=>/zalan|woda/i.test(o.desc)));
         if (activeWeatherEpisode?.kind==='burza'&&Math.random() < 0.25) stormAiTemplate = await generateAIEventTemplate(stormType, randomTown);
@@ -4708,26 +4733,7 @@ async function createIncomingCPR(retries=2) {
         incidentClassification = { type: 'P', subtype: chosenTemplate.subtype };
     } else {
         const urban = lublinCityTowns.includes(randomTown) || belzyceTowns.includes(randomTown) || bychawaTowns.includes(randomTown);
-        const ruralOnly = /gospodarstw|stodoł|obora|pastwisk|kombajn|prasa rolnicz|ciągnik rolnicz|suszarnia zbóż|za wsią|skraju lasu|ściernisk|torfowisk|droga gminna|krowa|ambona myśliwska/i;
-        const cityOnly = /trolejbus|komunikacji miejskiej|przejścia podziemnego|parkingu podziemnym|bloku|kamienic|rondzie|dworcu autobusowym|szpitala|lotnisk|lokomotyw|bocznic/i;
-        const suitable = item => incidentMatchesWeather(item, activeSeason) &&
-            !(urban && ruralOnly.test(item.desc)) && !(!urban && cityOnly.test(item.desc)) &&
-            !(activeSeason === 'Zima' && /traw|ściernisk|nieużyt|trzcin|torfow|żniw/i.test(item.desc)) &&
-            !(activeSeason !== 'Lato' && /żniw|kombajn|prasa rolnicz/i.test(item.desc));
-        const own = (cprEventTemplates[chosenType] || []).filter(suitable);
-        const extra = [...(regionalExtraTemplates[urban?'city':'rural'][chosenType] || []), ...(assistantEventTemplates[chosenType] || [])].filter(suitable);
-        const useExtra = nextCprExtra();
-        const group = chosenType==='P'?'P':Math.random()<0.55?'D':'L';
-        const inGroup = item=>group==='P'||isRoadCall(item)===(group==='D');
-        const custom=dispatchScenarios.filter(x=>x.group===group&&suitable(x)
-            && !(urban && /na polu|prac polowych|rolnika|rolnicz|młodnik|suszarn|stogu/i.test(x.desc))
-            && !(activeSeason==='Zima' && /szerszeni|stogu|młodnik/i.test(x.desc)));
-        const regular=own.filter(inGroup), other=extra.filter(inGroup);
-        const preferred = useExtra && other.length ? other :
-            custom.length && (!regular.length||Math.random()<0.72) ? custom : regular.length?regular:other;
-        chosenTemplate = pickCprWithoutRepeat(preferred.length ? preferred : (useExtra ? own : extra), activeSeason, chosenType);
-        if (!chosenTemplate) chosenTemplate = chosenType === 'P' ? {desc:'Dym wydobywa się z budynku mieszkalnego.',subtype:'P - Obiekty mieszkalne'} : {desc:'Zderzenie dwóch samochodów, utrudnienia w ruchu.',subtype:'MZ - Kolizja'};
-
+        chosenTemplate=standardCprTemplate(urban,chosenType,activeSeason);
         incidentClassification = { type: chosenType, subtype: chosenTemplate.subtype };
     }
 
@@ -6178,13 +6184,17 @@ function scheduleNextAutoCPR(isBurstEvent = false) {
             ? Math.max(8000, Math.round(burstDelay * 1000 / simSpeed))
             : Math.max(8000, Math.round(normalDelay / simSpeed)));
 
-    autoCprTimeoutId = setTimeout(() => {
+    autoCprTimeoutId = setTimeout(function tryCpr() {
         const cprModal = document.getElementById('cpr-modal');
         const launcherModal = document.getElementById('modal-launcher');
         const isLauncherOpen = launcherModal && launcherModal.style.display === 'flex';
         const isCprOpen = cprModal && cprModal.style.display === 'flex';
 
         // Nie nadpisujemy aktywnej formatki CPR. Czekamy krótko i próbujemy ponownie.
+        if(currentCountyId==='opolski' && !isLauncherOpen && (isCprOpen||currentCPRData||cprBusy)){
+            autoCprTimeoutId=setTimeout(tryCpr,15000);
+            return;
+        }
         if (isLauncherOpen || isCprOpen) {
             scheduleNextAutoCPR(autoCprBurstRemaining > 0);
             return;
@@ -8986,48 +8996,41 @@ function setEventFlags(flags){
 }
 function readEventFlags(){return validatedEventFlags([...document.querySelectorAll('#event-flags input:checked')].map(b=>b.value));}
 function setupJrgMapLayer(){
- if(currentCountyId==='opolski'){
+ const local=currentCountyId==='opolski';
+ if(!local&&currentCountyId!=='lubelski')return;
+ const names=COUNTY_PROFILES[currentCountyId].jrgList;
+ const colors=['#27f48d','#28d6e0','#a3d666','#a314e0','#28d6e0','#a3d666'];
+ let layer,municipalities,extent,images=[];
+ if(local){
    const data=window.opoleMap;
    if(!data){installView(null);return;}
-   const border=L.geoJSON(data.county,{interactive:false,style:{color:'#156441',weight:3,fillOpacity:0,opacity:.88}}).addTo(leafletMap);
-   const municipalities=L.layerGroup();
-   for(const [name,geo] of Object.entries(data.gminy)){
-     L.geoJSON(geo,{style:{weight:1.6,color:'#3b5f9e',dashArray:'6 4',fillOpacity:.035}}).bindTooltip(name,{sticky:true}).addTo(municipalities);
+   layer=L.geoJSON(data.county,{interactive:false,style:{color:'#2770d5',weight:1,fillColor:colors[0],fillOpacity:48/255}});
+   extent=layer.getBounds();
+   municipalities=L.layerGroup();
+   for(const geo of Object.values(data.gminy)){
+     L.geoJSON(geo,{interactive:false,style:{weight:1,color:'#3b5f9e',dashArray:'6 4',fill:false}}).addTo(municipalities);
    }
    municipalities.addTo(leafletMap);
-   installView(border,municipalities);
-   const fit=()=>leafletMap.fitBounds(border.getBounds(),{padding:[15,15]});
-   const control=L.control({position:'topleft'});
-   control.onAdd=()=>{
-     const button=L.DomUtil.create('button','btn-win');
-     button.type='button';button.textContent='Cały powiat';button.onclick=fit;
-     L.DomEvent.disableClickPropagation(button);return button;
-   };
-   control.addTo(leafletMap);
-   if(leafletMap.getContainer().clientWidth)fit();
-   return;
- }
- if(currentCountyId!=='lubelski')return;
- const names=COUNTY_PROFILES.lubelski.jrgList;
- const colors=['#27f48d','#28d6e0','#a3d666','#a314e0','#28d6e0','#a3d666'];
+ }else{
  const attribution='<a href="https://abakus.net.pl/oferta/serwer-abakusosm" target="_blank" rel="noopener">AbakusOSM</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>';
  const bounds=[[50.75,21.95],[51.48,23.05]], cityBounds=[[51.1,22.4],[51.34,22.72]];
  const large=L.imageOverlay('jrg-map-county.png?v=8.10.5',bounds,{attribution});
  const cut=L.imageOverlay('jrg-map-county-cut.png?v=8.10.5',bounds,{attribution});
  const city=L.imageOverlay('jrg-map-city.png?v=8.10.5',cityBounds,{attribution});
- const layer=L.layerGroup([large]);
+ layer=L.layerGroup([large]);extent=bounds;images=[large,cut,city];
  const detail=()=>{const high=leafletMap.getZoom()>=12;if(high===layer.hasLayer(city))return;layer.clearLayers();if(high){layer.addLayer(cut);layer.addLayer(city);}else layer.addLayer(large);};
  leafletMap.on('zoomend',detail);detail();
+ }
  const legend=L.control({position:'bottomleft'});
  let status;
- legend.onAdd=()=>{const el=L.DomUtil.create('div','jrg-map-legend');L.DomEvent.disableClickPropagation(el);const title=document.createElement('b');title.textContent='Rejony JRG – AbakusOSM';el.append(title);
+ legend.onAdd=()=>{const el=L.DomUtil.create('div','jrg-map-legend');L.DomEvent.disableClickPropagation(el);const title=document.createElement('b');title.textContent=local?'Rejony JRG – Opole Lubelskie':'Rejony JRG – AbakusOSM';el.append(title);
  for(const [i,name] of names.entries()){const row=document.createElement('div'),square=document.createElement('span');square.style.cssText='display:inline-block;width:11px;height:11px;margin-right:5px;background:'+colors[i]+';border:1px solid #777';row.append(square,name);el.append(row);}
- const source=document.createElement('small');source.textContent='AbakusOSM, stan 18.12.2026. Granice rastrowe.';el.append(source);
+ const source=document.createElement('small');source.textContent=local?'Granice powiatu • OpenStreetMap':'AbakusOSM, stan 18.12.2026. Granice rastrowe.';el.append(source);
  status=document.createElement('small');status.setAttribute('role','status');el.append(status);
- const fit=document.createElement('button');fit.type='button';fit.textContent='Pokaż cały powiat';fit.onclick=()=>leafletMap.fitBounds([[50.75,21.95],[51.48,23.05]],{padding:[15,15]});el.append(fit);
+ const fit=document.createElement('button');fit.type='button';fit.textContent='Pokaż cały powiat';fit.onclick=()=>leafletMap.fitBounds(extent,{padding:[15,15]});el.append(fit);
  return el;};
- installView(layer);
- for(const image of [large,cut,city])image.on('error',()=>{if(status)status.textContent='Brak lokalnego obrazu rejonów. Sprawdź pliki aktualizacji.';});
+ installView(layer,municipalities);
+ for(const image of images)image.on('error',()=>{if(status)status.textContent='Brak lokalnego obrazu rejonów. Sprawdź pliki aktualizacji.';});
  leafletMap.on('overlayadd',e=>{if(e.layer===layer)legend.addTo(leafletMap);});
  leafletMap.on('overlayremove',e=>{if(e.layer===layer)legend.remove();});
  legend.addTo(leafletMap);layer.addTo(leafletMap);
@@ -10848,12 +10851,12 @@ function visibleKey(key){
  return viewFlags[key.startsWith('event:')||(key==='cpr'||key==='draft')?'Zdarzenia':key.startsWith('point:')?'PKSiŚ':'Pojazdy'];
 }
 function installView(regions,municipalities){
- const layers=municipalities?{'Powiat opolski • JRG Opole Lubelskie':regions,'Granice gmin':municipalities}:regions?{'Rejony JRG':regions}:{};
+ const layers=municipalities?{'Rejony JRG':regions,'Granice gmin':municipalities}:regions?{'Rejony JRG':regions}:{};
  for(const k of Object.keys(viewFlags)){
   const g=layers[k]=L.layerGroup();if(viewFlags[k])g.addTo(leafletMap);
   g.on('add remove',ev=>{viewFlags[k]=ev.type==='add';stationStamp=null;updateMapMarkers();});
  }
- L.control.layers({},layers,{collapsed:currentCountyId!=='opolski',position:'topleft'}).addTo(leafletMap);
+ L.control.layers({},layers,{collapsed:true,position:'topleft'}).addTo(leafletMap);
  roadsMain=L.layerGroup().addTo(leafletMap);
  roadStamp=null;
 }

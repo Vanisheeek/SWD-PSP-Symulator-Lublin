@@ -2468,14 +2468,34 @@ function incomingOpole(id){
  'MZ Pies wpadł do niezabezpieczonej studni.'
  ];
  if(!streetName) pool.push('MZ Ciągnik przewrócił się w sadzie. Kierowca uwięziony pod pojazdem.','P Pożar skrzyniopalet w przechowalni owoców.');
- const storms=['MZ Powalone drzewo blokuje przejazd w obu kierunkach.','MZ Zerwane pokrycie dachu domu mieszkalnego.','MZ Zalana piwnica, woda zagraża instalacji elektrycznej.','MZ Zerwana linia energetyczna nad drogą.','P Po uderzeniu pioruna dym wydobywa się z dachu stodoły.'];
- const item=outingPick(isStormWeather()?storms:pool.filter(x=>(currentWeather?.season||getSeasonInfo(getSimulationClockParts().date).name)!=='Zima'||!x.includes('sadzie')));
- const type=item.split(' ')[0];
- let desc=item.slice(type.length+1);
- if(/^(Zderzenie|Samochód osobowy w rowie|Plama oleju|Powalone drzewo|Zerwana linia|Konar drzewa)/.test(desc))desc+=' Na wysokości wskazanego adresu.';
- const cls=inferIncidentClassification(desc,type);
+ const season=currentWeather?.season||getSeasonInfo(getSimulationClockParts().date).name;
+ const urban=['Opole Lubelskie','Poniatowa','Józefów nad Wisłą'].includes(city);
+ let type=Math.random()<(season==='Wiosna'?.55:season==='Lato'?.50:.45)?'P':'MZ';
+ let item;
+ if(isStormWeather()){
+   const kind=activeWeatherEpisode?.kind||(/burz/i.test(currentWeather.condition)?'burza':/ulew/i.test(currentWeather.condition)?'deszcz':'wiatr');
+   if(kind!=='burza')type='MZ';
+   const possible=stormCprTemplates(type==='P').filter(x=>{
+     if(/wiadukt/i.test(x.desc))return false;
+     if(kind==='deszcz')return /zalan|woda/i.test(x.desc);
+     if(kind==='wiatr')return /wiatr|przewod/i.test(x.desc);
+     return true;
+   });
+   item=pickCprWithoutRepeat(possible,season,type);
+ }else{
+   const local=pool.filter(x=>x.startsWith(type+' ')).map(x=>{
+     const desc=x.slice(type.length+1);
+     return {desc,subtype:inferIncidentClassification(desc,type).subtype};
+   });
+   const allowed=x=>!landing(x.desc)&&!/lublin|lubelsk|trolejbus|lotnisk|przejazd kolej|torowisk|pociąg|wiadukt|ekspresow|autostrad|S1[279]|zalew|kąpielisk|akwen|jezior|rzek[aię]|na wodzie|brak dokładn/i.test(x.desc)
+     &&(urban||!/wielorodzinn|windzie|windy|piętrze|klatki schodowej/i.test(x.desc))
+     &&(season!=='Zima'||!/w sadzie|szerszen|gniazdo os/i.test(x.desc));
+   item=standardCprTemplate(urban,type,season,allowed,local);
+ }
+ let desc=expandScenario(item,'drodze lokalnej');
+ if(isRoadCall(item))desc=desc.trim().replace(/([^.!?])$/,'$1.')+' Na wysokości wskazanego adresu.';
  currentCPRData={id,city,street,lat,lng,desc,caller:generateRandomPolishCaller(),jrg:'JRG Opole Lubelskie',scenario:true,isExpressway:false,approximate:false,
- ...dispatchLocation({desc},desc,'',''),type:cls.type,subtype:cls.subtype};
+ ...dispatchLocation(item,desc,'',''),type,subtype:item.subtype};
  if(activeWeatherEpisode?.id&&isStormWeather())currentCPRData.wx87=activeWeatherEpisode.id;
  rememberCprPoint(currentCPRData);
  shiftStats.cprTotalGenerated++;
