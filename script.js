@@ -2365,7 +2365,7 @@ function ospRadioName(unit) {
 const ospGenitiveNames = {"Babin": "Babina", "Bełżyce": "Bełżyc", "Borzechów": "Borzechowa", "Chmiel": "Chmielu", "Dragany": "Dragan", "Garbów": "Garbowa", "Kozubszczyzna": "Kozubszczyzny", "Krasienin": "Krasienina", "Maciejów Stary": "Maciejowa Starego", "Matczyn-Wojcieszyn": "Matczyna-Wojcieszyna", "Mętów": "Mętowa", "Moszenki": "Moszenek", "Nasutów": "Nasutowa", "Niedrzwica Kościelna": "Niedrzwicy Kościelnej", "Niedrzwica Duża": "Niedrzwicy Dużej", "Niemce": "Niemiec", "Piotrków": "Piotrkowa", "Pawlin": "Pawlina", "Piotrowice": "Piotrowic", "Płouszowice": "Płouszowic", "Radawiec Duży": "Radawca Dużego", "Stara Wieś Druga": "Starej Wsi Drugiej", "Strzeszkowice Duże": "Strzeszkowic Dużych", "Świdnik Duży": "Świdnika Dużego", "Turka": "Turki", "Wilczopole": "Wilczopola", "Wojciechów": "Wojciechowa", "Wojciechów Kolonia Pierwsza": "Wojciechowa Kolonii Pierwszej", "Wola Przybysławska": "Woli Przybysławskiej", "Zakrzew": "Zakrzewa", "Żabia Wola": "Żabiej Woli", "Żuków": "Żukowa", "Konopnica": "Konopnicy", "Jastków": "Jastkowa", "Piotrowice Wielkie": "Piotrowic Wielkich", "Jakubowice Konińskie - Kolonia": "Jakubowic Konińskich-Kolonii", "Dys": "Dysu", "Bystrzyca": "Bystrzycy", "Lublin - Głusk": "Lublina-Głuska", "Miłocin - Czajki": "Miłocina-Czajek", "Chmielnik - Kolonia": "Chmielnika-Kolonii", "Pliszczyn": "Pliszczyna", "Łuszczów - Pierwszy": "Łuszczowa Pierwszego", "Stoczek - Kolonia": "Stoczka-Kolonii", "Kawka": "Kawki", "Majdan Krasieniński": "Majdanu Krasienińskiego", "Tomaszowice": "Tomaszowic", "Ługów": "Ługowa", "Ożarów": "Ożarowa", "Leśce": "Leśc", "Motycz": "Motycza", "Motycz - Leśny": "Motycza Leśnego", "Zemborzyce": "Zemborzyc", "Tereszyn": "Tereszyna", "Wzgórze": "Wzgórza", "Sobieszczany": "Sobieszczan", "Krężnica Jara": "Krężnicy Jarej", "Stasin": "Stasina", "Palikije Pierwsze": "Palikij Pierwszych", "Ignaców": "Ignacowa", "Podole": "Podola", "Zagórze": "Zagórza", "Wronów": "Wronowa", "Jaroszewice": "Jaroszewic", "Czółna": "Czółen", "Majdan Borzechowski": "Majdanu Borzechowskiego", "Stare Wierzchowiska": "Starych Wierzchowisk", "Kłodnica": "Kłodnicy", "Marianka": "Marianki", "Zalesie": "Zalesia", "Szerokie": "Szerokiego", "Ćmiłów": "Ćmiłowa", "Uniszowice": "Uniszowic", "Jabłonna": "Jabłonny", "Tuszów": "Tuszowa", "Czerniejów": "Czerniejowa", "Prawiedniki": "Prawiednik"};
 function ospGenitive(unit) { const name=ospRadioName(unit).replace(/^OSP /,''); return ospGenitiveNames[name] || name; }
 function opoleNumber(id,short=false){
-    const match=String(id).match(/^(?:48|50)([01789])(?:\[L\]|-)(\d{2})$/i);
+    const match=String(id).match(/^(?:48|50)([01789])(?:\[L\]|-)(Q?\d{2})$/i);
     if(!match||!isDistrictDesk||!String(id).startsWith(isPulawy?'50':'48'))return '';
     return (short&&Number(match[1])>=7?'':isPulawy?'50':'48')+match[1]+'-'+match[2];
 }
@@ -12993,7 +12993,12 @@ function crewStatus84(e,v){
 }
 function ospDeparture85(e,group,osp,equipment=''){
  if(isDistrictDesk){
-   const who=(osp?ospRadioName(osp).slice(4)+' ':'')+group.map(v=>{v.introduced831=true;return opoleSpoken(v.id)||v.id}).join(' i ');
+   // Jeden wariant dla całej grupy wyjeżdżającej z tej samej remizy.
+   const roll=Math.random();
+   const who=(roll<.40&&osp?ospRadioName(osp).slice(4)+' ':'')+group.map(v=>{
+     v.introduced831=true;
+     return opoleNumber(v.id,roll>=.70)||v.id;
+   }).join(' i ');
    const place=e?.city&&(!e.search||e.search.fixed)?', kierunek '+e.city:' zgodnie z dyspozycją';
    return sk88(who)+vary88('ospVerb'+who,['wyjazd','wyjeżdżamy','zgłaszam wyjazd'])+place+(equipment?', '+equipment:'')+'.';
  }
