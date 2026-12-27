@@ -1,0 +1,69 @@
+OSP KSRG Chodel  →  selekt-osp-chodel.wav
+OSP KSRG Osiny  →  selekt-osp-osiny.wav
+OSP Godów  →  selekt-osp-godow.wav
+OSP Granice  →  selekt-osp-granice.wav
+OSP Radlin  →  selekt-osp-radlin.wav
+OSP Trzciniec (gm. Chodel)  →  selekt-osp-trzciniec-gm-chodel.wav
+OSP Świdno  →  selekt-osp-swidno.wav
+OSP Ratoszyn Drugi  →  selekt-osp-ratoszyn-drugi.wav
+OSP KSRG Boiska-Kolonia  →  selekt-osp-boiska-kolonia.wav
+OSP KSRG Józefów nad Wisłą  →  selekt-osp-jozefow-nad-wisla.wav
+OSP Basonia  →  selekt-osp-basonia.wav
+OSP Chruślanki Józefowskie  →  selekt-osp-chruslanki-jozefowskie.wav
+OSP Chruślina  →  selekt-osp-chruslina.wav
+OSP Kaliszany  →  selekt-osp-kaliszany.wav
+OSP Mazanów  →  selekt-osp-mazanow.wav
+OSP Spławy (gm. Józefów nad Wisłą)  →  selekt-osp-splawy-gm-jozefow-nad-wisla.wav
+OSP Stefanówka  →  selekt-osp-stefanowka.wav
+OSP Studnisko  →  selekt-osp-studnisko.wav
+OSP KSRG Karczmiska  →  selekt-osp-karczmiska.wav
+OSP KSRG Noworąblów  →  selekt-osp-noworablow.wav
+OSP Chodlik  →  selekt-osp-chodlik.wav
+OSP Głusko  →  selekt-osp-glusko.wav
+OSP Słotwiny  →  selekt-osp-slotwiny.wav
+OSP Uściąż  →  selekt-osp-usciaz.wav
+OSP Wolica  →  selekt-osp-wolica.wav
+OSP Wymysłów  →  selekt-osp-wymyslow.wav
+OSP Zaborze  →  selekt-osp-zaborze.wav
+OSP KSRG Las Dębowy  →  selekt-osp-las-debowy.wav
+OSP KSRG Łaziska  →  selekt-osp-laziska.wav
+OSP KSRG Braciejowice  →  selekt-osp-braciejowice.wav
+OSP Głodno  →  selekt-osp-glodno.wav
+OSP Kamień  →  selekt-osp-kamien.wav
+OSP Kępa Gostecka  →  selekt-osp-kepa-gostecka.wav
+OSP Niedźwiada  →  selekt-osp-niedzwiada.wav
+OSP Piotrawin  →  selekt-osp-piotrawin.wav
+OSP Trzciniec (gm. Łaziska)  →  selekt-osp-trzciniec-gm-laziska.wav
+OSP Wrzelów  →  selekt-osp-wrzelow.wav
+OSP Zakrzów  →  selekt-osp-zakrzow.wav
+OSP KSRG Opole Lubelskie  →  selekt-osp-opole-lubelskie.wav
+OSP KSRG Puszno Godowskie  →  selekt-osp-puszno-godowskie.wav
+OSP KSRG Wrzelowiec  →  selekt-osp-wrzelowiec.wav
+OSP Janiszkowice  →  selekt-osp-janiszkowice.wav
+OSP Kamionka  →  selekt-osp-kamionka.wav
+OSP Kluczkowice  →  selekt-osp-kluczkowice.wav
+OSP Komaszyce Nowe  →  selekt-osp-komaszyce-nowe.wav
+OSP Niezdów  →  selekt-osp-niezdow.wav
+OSP Rozalin  →  selekt-osp-rozalin.wav
+OSP Skoków  →  selekt-osp-skokow.wav
+OSP Trzebiesza  →  selekt-osp-trzebiesza.wav
+OSP Wandalin  →  selekt-osp-wandalin.wav
+OSP Wólka Komaszycka  →  selekt-osp-wolka-komaszycka.wav
+OSP KSRG Kraczewice  →  selekt-osp-kraczewice.wav
+OSP KSRG Poniatowa-Miasto  →  selekt-osp-poniatowa-miasto.wav
+OSP KSRG Poniatowa Wieś  →  selekt-osp-poniatowa-wies.wav
+OSP KSRG Kowala Pierwsza  →  selekt-osp-kowala-pierwsza.wav
+OSP Dąbrowa Wronowska  →  selekt-osp-dabrowa-wronowska.wav
+OSP Kowala Druga  →  selekt-osp-kowala-druga.wav
+OSP Niezabitów  →  selekt-osp-niezabitow.wav
+OSP Obliźniak  →  selekt-osp-oblizniak.wav
+OSP Plizin  →  selekt-osp-plizin.wav
+OSP Spławy (gm. Poniatowa)  →  selekt-osp-splawy-gm-poniatowa.wav
+OSP Szczuczki Kolonia  →  selekt-osp-szczuczki-kolonia.wav
+OSP Zofianka  →  selekt-osp-zofianka.wav
+OSP KSRG Rogów  →  selekt-osp-rogow.wav
+OSP KSRG Wilków  →  selekt-osp-wilkow.wav
+OSP KSRG Wólka Polanowska  →  selekt-osp-wolka-polanowska.wav
+OSP Żmijowiska  →  selekt-osp-zmijowiska.wav
+OSP Dobre  →  selekt-osp-dobre.wav
+OSP Kosiorów  →  selekt-osp-kosiorow.wav

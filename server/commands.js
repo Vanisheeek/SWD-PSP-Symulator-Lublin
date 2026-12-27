@@ -738,7 +738,7 @@ async function changeAssignment(source,v,n){
 function recordEwid(e,q){
  checkCommand(ewEligible8(e),'Brak karty.');
  checkCommand(q.version===(e.ewid?.version||0),'Zmieniono meldunek. Wczytaj bieżącą wersję.');
- const user=clean(q.operator||'SKKM',250);
+ const user=clean(q.operator||commandDesk,250);
  if(q.unlock){
   checkCommand(q.canUnlock===true&&ewidLocked(e),'Wymagany administrator.');
   ewLog8(e,user,'Blokada',true,false);e.ewid.unlocked=true;e.ewid.version++;return e.ewid;
@@ -1073,7 +1073,7 @@ async function decideAid(q){
  const c=swdPhoneCalls.find(x=>x.key===q.key&&x.aid&&!x.decision&&x.status==='active');
  checkCommand(c&&typeof q.accept==='boolean','Prośba jest już obsłużona lub nie odebrano telefonu.');
  if(!q.accept){
-   c.decision='declined';c.status='ended';c.logs.push('SKKM: Brak wolnych sił.','SKKW: Przyjąłem odmowę.');
+   c.decision='declined';c.status='ended';c.logs.push(commandDesk+': Brak wolnych sił.','SKKW: Przyjąłem odmowę.');
    return;
  }
  const a=c.aid,spec=localGroups[a.kind];
@@ -1105,7 +1105,7 @@ async function decideAid(q){
  }
  playOspAlarmRepeated(e.vehicles);
  c.id=e.id;c.decision='accepted';c.status='ended';
- c.logs.push('SKKM: Wysyłam '+q.ids.join(', ')+'.','SKKW: Przyjąłem. Karta '+e.id+'.');
+ c.logs.push(commandDesk+': Wysyłam '+q.ids.join(', ')+'.','SKKW: Przyjąłem. Karta '+e.id+'.');
  logToMainRadio('SKKW ➔ SKKM','Pomoc sąsiedzka – '+e.city+', karta '+e.id+', '+q.ids.join(', ')+'.');
 }
 
@@ -1331,3 +1331,54 @@ async function watchOrder88(q,text,channel){
  for(const x of [e,dest]){x.revision=(x.revision||0)+1;log8(x,v.id,'Z nasłuchu do karty '+dest.id)}
  return answer('Przyjąłem, jedziemy. '+getSafePlace(dest)+'.');
 }
+
+// Operacje międzykomendowe. Wywoływane wyłącznie przez moduł koordynacji serwera.
+function kwFleet(){
+ return [...unitsPSP,...unitsOSP].flatMap(u=>!unitExactLocations[u.name]?[]:
+   u.vehicles.filter(car=>ospExtraAvailable(car)&&Number(car.obsada)>0).map(car=>({u,car})));
+}
+function kwStorm(source,prior){
+ if(activeWeatherEpisode)return false;
+ const duration=Math.max(15,Math.min(120,Number(source.durationMinutes)||45));
+ const t=simClockSeconds+1200;
+ const x=activeWeatherEpisode={id:regional.wxSeq87=(regional.wxSeq87||0)+1,kind:'burza',
+  degree:source.degree||1,startGame:t,endGame:t+duration*60,durationMinutes:duration,
+  zones:[],changes:[],icon:'⛈️',kwPath:prior};
+ notice87(x,'Burza nadciąga z sąsiedniego powiatu • od '+wxTime87(t)+' do '+wxTime87(x.endGame));
+ return true;
+}
+async function kwDispatch(seed,ids,guard){
+ const chosen=kwFleet().filter(x=>ids.includes(x.car.id));
+ checkCommand(chosen.length===ids.length&&chosen.length>0,'Sprawdź dostępność i obsadę zastępów.');
+ const units=[...new Set(chosen.map(x=>x.u))];
+ const routes=await Promise.all(units.map(u=>getUnitProximityAsync(u.name,seed.city,seed.lat,seed.lng)));
+ guard();
+ const old=events.find(e=>e.kwGroup===seed.kwGroup&&e.status==='ACTIVE');
+ const e=old||{...seed,id:Math.max(0,...events.map(x=>Number(x.id)||0))+1,time:getSimulationTimeOnly(),
+  ewidYear:getSimulationClockParts().date.getFullYear(),regionalTrip:true,jrg:units[0].name,
+  remainingSeconds:seed.kwKind==='reserve'?900:240,firstArrived:false,radioLogs:[],services:{},vehicles:[],status:'ACTIVE'};
+ const added=chosen.map(({u,car})=>{
+   checkCommand(ospExtraAvailable(car)&&!e.vehicles.some(v=>v.id===car.id&&v.phase!=='DONE'),'Zastęp już zajęty.');
+   const route=routes[units.indexOf(u)],sec=Math.max(5,Math.round(route.sec||60)),path=route.coordinates||[];
+   const v={...car,unitName:u.name,phase:'PREP',prepTime:generateDeparturePrepSeconds(u.name),
+    travelTime:sec,baseRouteSeconds:sec,returnTime:sec,returnRouteSeconds:sec,travelGeometry:path,
+    returnGeometry:[...path].reverse(),staffCommander:staffCommander(commanderForVehicle(car.id))};
+   if(unitsOSP.includes(u)){
+    const reason=getOspTurnoutRefusal(u,v);
+    checkCommand(!reason,u.name+' – '+reason+'. Wybierz inny zastęp.');
+    v.confirmedOspCrew=true;
+   }
+   return v;
+ });
+ staffValidate(added);
+ e.vehicles=e.vehicles.filter(v=>!ids.includes(v.id)).concat(added);
+ if(!old)events.push(e);
+ for(const {u,car} of chosen){
+  car.status='orange';
+  if(unitsOSP.includes(u))recordEremiza(e,u.name,car.id);
+ }
+ playOspAlarmRepeated(added);
+ logToMainRadio('SKKW ➔ '+commandDesk,'Karta '+e.id+' • '+ids.join(', ')+'.');
+ return e.id;
+}
+function kwWeather(){return activeWeatherEpisode}

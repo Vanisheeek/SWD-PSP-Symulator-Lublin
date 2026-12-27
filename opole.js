@@ -1726,22 +1726,22 @@ var RAW_PROFILES = [
     [
      [
       "480[L]55",
-      "SLBus Ford Transit Custom",
+      "SLBus Ford Transit Custom (dane archiwalne)",
       3
      ],
      [
       "480[L]81",
-      "SLKw Opel Vivaro",
+      "SLKw Opel Vivaro (dane archiwalne)",
       2
      ],
      [
       "480[L]91",
-      "SLOp Honda Civic",
+      "SLOp Honda Civic (dane archiwalne)",
       1
      ],
      [
       "480[L]92",
-      "SLRR Ford Ranger",
+      "SLRR Ford Ranger (dane archiwalne)",
       2
      ]
     ]
@@ -1761,7 +1761,7 @@ var RAW_PROFILES = [
      ],
      [
       "481[L]22",
-      "GBARt 4/24 Mercedes Atego",
+      "GBARt 4/24 Mercedes Atego (dane archiwalne)",
       6
      ],
      [
@@ -1776,12 +1776,12 @@ var RAW_PROFILES = [
      ],
      [
       "481[L]77",
-      "Quad Yamaha Grizzly",
+      "Quad Yamaha Grizzly (dane archiwalne)",
       1
      ],
      [
       "481[L]91",
-      "SLRr Škoda Kodiaq",
+      "SLOp Honda CR-V (dane archiwalne)",
       1
      ]
     ]
@@ -1795,8 +1795,8 @@ var RAW_PROFILES = [
     true,
     [
      [
-      "481[L]25",
-      "GCBA 5/30 Man TGM 18.320",
+      "481[L]23",
+      "GBARt 2,5/24/250 Mercedes Atego 1329 (dane archiwalne)",
       6
      ]
     ]
@@ -1899,7 +1899,7 @@ var RAW_PROFILES = [
     ]
    ],
    [
-    "OSP KSRG Boiska S.1",
+    "OSP KSRG Boiska-Kolonia",
     "Boiska-Kolonia",
     "Boiska-Kolonia 15",
     51.004738,
@@ -1909,21 +1909,6 @@ var RAW_PROFILES = [
      [
       "489[L]34",
       "GBA 3,5/16 Kamaz",
-      6
-     ]
-    ]
-   ],
-      [
-    "OSP KSRG Boiska S.2",
-    "Boiska-Kolonia",
-    "Boiska-Kolonia 15",
-    51.004738,
-    21.94889,
-    true,
-    [
-     [
-      "489[L]35",
-      "GBA 3/16 Renault D16",
       6
      ]
     ]
@@ -1945,11 +1930,6 @@ var RAW_PROFILES = [
       "489[L]28",
       "SLRr  Toyota Hilux",
       3
-     ],
-     [
-      "489[L]Q09",
-      "Quad Polaris 1000",
-      2
      ]
     ]
    ],
@@ -1979,11 +1959,6 @@ var RAW_PROFILES = [
      [
       "489[L]04",
       "GBARt 4/24 Mercedes Atego",
-      6
-     ],
-     [
-      "489[L]05",
-      "GBA Star",
       6
      ]
     ]
@@ -2039,11 +2014,6 @@ var RAW_PROFILES = [
      [
       "489[L]08",
       "GBART 4,1/24 Mercedes Atego",
-      6
-     ],
-     [
-      "489[L]20",
-      "SLOp Ford Transit",
       6
      ]
     ]
@@ -2272,11 +2242,6 @@ var RAW_PROFILES = [
       6
      ],
      [
-      "489[L]51",
-      "SD-30 IFA W50L",
-      6
-     ],
-     [
       "489[L]13",
       "GBA 2,5/16 Star 244",
       6
@@ -2319,11 +2284,6 @@ var RAW_PROFILES = [
      [
       "489[L]15",
       "GBART 4/24 Mercedes Atego",
-      6
-     ],
-     [
-      "489[L]14",
-      "GBM 2/8 Star 200",
       6
      ]
     ]
@@ -2476,12 +2436,26 @@ var RAW_PROFILES = [
   ]
  }
 ];
+// Scenariusze imprez są symulowane. Adres oznacza punkt dojazdu.
+const opoleVenues=[
+ ['Opole Lubelskie','Parkowa 1','festyn rodzinny'],
+ ['Opole Lubelskie','Stary Rynek 2','jarmark'],
+ ['Chodel','Sportowa 5','zawody sportowe'],
+ ['Józefów nad Wisłą','Parkowa 1','koncert plenerowy'],
+ ['Poniatowa','Aleja Spacerowa 1','bieg uliczny'],
+ ['Wrzelowiec','Rynek 1','kiermasz']
+];
+const opoleZones=[
+ ['Chodel','Opole Lubelskie'],['Józefów nad Wisłą','Łaziska'],
+ ['Karczmiska','Poniatowa'],['Łaziska','Wilków'],
+ ['Opole Lubelskie','Łaziska'],['Poniatowa','Chodel'],['Wilków','Karczmiska']
+];
+const opoleCentres=['Opole Lubelskie','Poniatowa','Chodel','Józefów nad Wisłą','Karczmiska Pierwsze','Łaziska','Wilków'];
 function incomingOpole(id){
- const available=townsList.filter(t=>PRG_ADDRESS_DATA[t]?.length&&!(regional.recentOpole||[]).includes(t));
- const centres=['Opole Lubelskie','Poniatowa','Chodel','Józefów nad Wisłą','Karczmiska Pierwsze','Łaziska','Wilków'];
- const central=available.filter(t=>centres.includes(t));
- const city=outingPick(central.length&&Math.random()<.42?central:available);
- regional.recentOpole=[city,...(regional.recentOpole||[])].slice(0,5);
+ const season=currentWeather?.season||getSeasonInfo(getSimulationClockParts().date).name;
+ let type=Math.random()<(season==='Wiosna'?.55:season==='Lato'?.50:.45)?'P':'MZ';
+ const monitorRoll=type==='P'&&!isStormWeather()&&Math.random()<.08;
+ const city=pickDistrictTown();
  const addresses=PRG_ADDRESS_DATA[city];
  const start=Math.floor(Math.random()*addresses.length);
  let row=addresses[start];
@@ -2508,11 +2482,11 @@ function incomingOpole(id){
  'MZ Pies wpadł do niezabezpieczonej studni.'
  ];
  if(!streetName) pool.push('MZ Ciągnik przewrócił się w sadzie. Kierowca uwięziony pod pojazdem.','P Pożar skrzyniopalet w przechowalni owoców.');
- const season=currentWeather?.season||getSeasonInfo(getSimulationClockParts().date).name;
  const urban=['Opole Lubelskie','Poniatowa','Józefów nad Wisłą'].includes(city);
- let type=Math.random()<(season==='Wiosna'?.55:season==='Lato'?.50:.45)?'P':'MZ';
+ const monitoringAlarm=monitorRoll&&!off90({city,street,monitoringAlarm:true});
  let item;
- if(isStormWeather()){
+ if(monitoringAlarm)item=monitoringTemplate();
+ else if(isStormWeather()){
    const kind=activeWeatherEpisode?.kind||(/burz/i.test(currentWeather.condition)?'burza':/ulew/i.test(currentWeather.condition)?'deszcz':'wiatr');
    if(kind!=='burza')type='MZ';
    const possible=stormCprTemplates(type==='P').filter(x=>{
@@ -2534,8 +2508,9 @@ function incomingOpole(id){
  }
  let desc=expandScenario(item,'drodze lokalnej');
  if(isRoadCall(item))desc=desc.trim().replace(/([^.!?])$/,'$1.')+' Na wysokości wskazanego adresu.';
- currentCPRData={id,city,street,lat,lng,desc,caller:generateRandomPolishCaller(),jrg:'JRG Opole Lubelskie',scenario:true,isExpressway:false,approximate:false,
+ currentCPRData={id,city,street,lat,lng,desc,monitoringAlarm,caller:monitoringAlarm?'Centrala monitoringu':generateRandomPolishCaller(),jrg:'JRG Opole Lubelskie',scenario:true,isExpressway:false,approximate:false,
  ...dispatchLocation(item,desc,'',''),type,subtype:item.subtype};
+ if(monitoringAlarm)prepMonitor8(currentCPRData);
  if(activeWeatherEpisode?.id&&isStormWeather())currentCPRData.wx87=activeWeatherEpisode.id;
  rememberCprPoint(currentCPRData);
  shiftStats.cprTotalGenerated++;

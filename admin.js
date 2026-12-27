@@ -51,7 +51,7 @@ function swdAdmin(u) {
         blocked: "zablokowane",
         rejected: "odrzucone",
       }[v.status] +
-      (v.admin ? " • administrator" : "") +
+      (v.admin ? " • administrator" : "") + (v.skkw?" • SKKW":"") +
       (v.shift ? " • Zmiana " + shiftName(v.shift) : "");
     dates.textContent =
       "Rejestracja " +
@@ -72,6 +72,7 @@ function swdAdmin(u) {
     if (v.status === "rejected") act("approve", "Zatwierdź");
     if (v.status === "blocked") act("unblock", "Odblokuj");
     if (v.status === "active") {
+      if(u.canGrantProvince)act(v.skkw?"removeProvince":"grantProvince",v.skkw?"Odbierz SKKW":"Nadaj SKKW");
       act("block", "Zablokuj");
       if (v.admin) act("remove", "Odbierz administratora");
       else act("grant", "Nadaj administratora");

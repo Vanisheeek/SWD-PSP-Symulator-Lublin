@@ -5,14 +5,10 @@ const opoleVenues=[["Puławy","Parkowa 1","festyn rodzinny"],["Kazimierz Dolny",
 const opoleZones=[["Puławy","Żyrzyn"],["Baranów","Żyrzyn"],["Janowiec","Puławy"],["Kazimierz Dolny","Wąwolnica"],["Końskowola","Kurów"],["Kurów","Markuszów"],["Markuszów","Nałęczów"],["Nałęczów","Wąwolnica"],["Wąwolnica","Końskowola"],["Żyrzyn","Końskowola"]];
 const opoleCentres=["Puławy","Baranów","Janowiec","Kazimierz Dolny","Końskowola","Kurów","Markuszów","Nałęczów","Wąwolnica","Żyrzyn","Gołąb"];
 function incomingOpole(id){
- const available=townsList.filter(t=>PRG_ADDRESS_DATA[t]?.length&&!(regional.recentOpole||[]).includes(t));
- const centres=opoleCentres;
  const season=currentWeather?.season||getSeasonInfo(getSimulationClockParts().date).name;
  let type=Math.random()<(season==='Wiosna'?.55:season==='Lato'?.50:.45)?'P':'MZ';
  const monitorRoll=type==='P'&&!isStormWeather()&&Math.random()<.08;
- const central=available.filter(t=>centres.includes(t));
- const city=outingPick(central.length&&(monitorRoll||Math.random()<.42)?central:available);
- regional.recentOpole=[city,...(regional.recentOpole||[])].slice(0,5);
+ const city=pickDistrictTown();
  const addresses=PRG_ADDRESS_DATA[city];
  const start=Math.floor(Math.random()*addresses.length);
  let row=addresses[start];

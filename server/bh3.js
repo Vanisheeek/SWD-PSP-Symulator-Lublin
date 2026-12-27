@@ -302,7 +302,9 @@ function enqueue(r, f) {
   r.queue = p.catch(() => {});
   return p;
 }
+const province=require('./province')({rooms,users,online,approved,ADMIN_UID,requireOk,enqueue});
 function notice() {
+  const crews=province.roster(),desks=province.deskNames();
   const shifts = rooms.map((r) =>
     Array.from(r.players, (s) => users.get(s.uid).nick),
   );
@@ -316,6 +318,10 @@ function notice() {
     const offset=s.county==="pulawski"?6:s.county==="opolski"?3:0;
     s.emit("account", {
       ...u, county:s.county,
+      canProvince:province.entitled(s),provinceDuty:!!s.provinceDuty,
+      canGrantProvince:approved(s)&&s.uid===ADMIN_UID,
+      crews:approved(s)&&(s.room||province.entitled(s))?crews:[],
+      desks:approved(s)?desks:[],
       shifts: approved(s) ? shifts.slice(offset,offset+3) : [],
       roster: approved(s) && s.room ? roster.slice(offset,offset+3) : [],
       users: isAdmin(s)
@@ -356,14 +362,17 @@ function frame(r, force = false) {
 }
 async function persist(r) {
   if (!r.game) return;
-  const json = JSON.stringify(r.game.state());
+  const image=r.game.state();
+  const json = JSON.stringify(image);
   const key = signature(json);
   if (r.saved !== key) {
     await r.ref.set(json);
     r.saved = key;
+    province.saved(r,image);
   }
 }
 function leave(s) {
+  province.offline(s);
   const r = s.room;
   if (!r) return;
   r.players.delete(s);
@@ -390,6 +399,14 @@ async function change(s, q) {
   const { uid, action } = q,
     u = users.get(uid);
   requireOk(u && uid !== ADMIN_UID && uid !== s.uid);
+  if(action==='grantProvince'||action==='removeProvince'){
+    requireOk(s.uid===ADMIN_UID && (action==='removeProvince'||u.status==='active'));
+    const skkw=action==='grantProvince';
+    await accounts.child(uid).update({skkw});
+    u.skkw=skkw;
+    if(!skkw)for(const p of online)if(p.uid===uid)province.offline(p);
+    notice();return;
+  }
   if (action === "kickShift") {
     requireOk(s.uid === ADMIN_UID);
     const r = roomFor(q.id,s.county);
@@ -429,7 +446,7 @@ async function change(s, q) {
     typeof patch.status === "string" || typeof patch.admin === "boolean",
   );
   if (patch.admin) requireOk(u.status === "active");
-  if (patch.status && patch.status !== "active") patch.admin = false;
+  if (patch.status && patch.status !== "active") {patch.admin = false;patch.skkw=false;}
   await accounts.child(uid).update(patch);
   Object.assign(u, patch);
   if (u.status !== "active") kick(uid);
@@ -489,6 +506,7 @@ function validArchive(data) {
 }
 async function handle(s, q) {
   requireOk(approved(s));
+  if (q.op === "province")return province.request(s,q,notice);
   if (q.op === "admin") return change(s, q);
   if (q.op === "profile") {
     const profile = {};
@@ -684,6 +702,7 @@ async function start() {
   const data = (await accounts.get()).val() || {};
   for (const [id, u] of Object.entries(data)) users.set(id, u);
   setInterval(() => {
+    province.tick();
     for (const r of rooms) frame(r);
   }, 1000);
   setInterval(() => {

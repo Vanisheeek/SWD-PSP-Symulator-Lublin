@@ -126,9 +126,9 @@ function swdRoster(){
     btn.className='tab-btn';
     panel=document.createElement('dialog');
     panel.id='swd-roster';
-    panel.style.cssText='padding:10px;background:#ece9d8;color:#121212;border:2px outset #ddd;width:390px;max-width:90vw;font:12px Tahoma,sans-serif;margin:auto';
+    panel.style.cssText='padding:10px;background:#ece9d8;color:#121212;border:2px outset #ddd;width:1100px;max-width:94vw;overflow:auto;font:12px Tahoma,sans-serif;margin:auto';
     const title=document.createElement('strong'),list=document.createElement('div'),close=document.createElement('button');
-    title.textContent=swdCounty!=='lubelski'?'Obsada SKKP • wszystkie zmiany':'Obsada SKKM • wszystkie zmiany';
+    title.textContent='Gracze • obsada komend';
     list.id='swd-roster-list';
     list.setAttribute('aria-live','polite');
     close.className='btn-win';
@@ -139,21 +139,31 @@ function swdRoster(){
     bar.append(btn);
     document.body.append(panel);
   }
-  const lines=swdUser.shifts.map((names,i)=>{
-    const line=document.createElement('div');
-    line.style.cssText='padding:8px;margin:6px 0;background:white;overflow-wrap:anywhere;border:1px solid #aaa';
-    if(i+1===swdRoom)line.style.background='#dbeaff';
-    line.style.whiteSpace='pre-line';
-    const players=names.map((nick,j)=>{
-      const profile=swdUser.roster?.[i]?.[j];
-      return profile ? profile+' — '+nick : nick;
-    });
-    line.textContent='Zmiana '+shiftName(i+1)+' ('+names.length+'/3)'+(players.length?'\n'+players.join('\n'):' • Wolna');
-    return line;
-  });
-  swdEl('swd-roster-list').replaceChildren(...lines);
-  btn.textContent='Gracze ('+swdUser.shifts.flat().length+')';
-  btn.title=lines.map(x=>x.textContent).join('\n');
+  const crews=swdUser.crews||[];
+  const table=document.createElement('table');
+  table.style.cssText='width:100%;min-width:780px;border-collapse:collapse;table-layout:fixed;margin:8px 0;color:black;font:12px Tahoma;text-align:left;background:white';
+  const head=table.insertRow();
+  for(const label of ['Komenda','Zmiana I','Zmiana II','Zmiana III']){
+    const cell=head.insertCell();cell.textContent=label;cell.style.cssText='padding:7px;background:#082565;color:white;font-weight:bold;border:1px solid #aaa';
+  }
+  head.cells[0].style.width='155px';
+  for(const county of ['lubelski','opolski','pulawski']){
+    const row=table.insertRow();
+    const label=row.insertCell();
+    label.textContent={lubelski:'SKKM Lublin',opolski:'SKKP Opole Lubelskie',pulawski:'SKKP Puławy'}[county];
+    label.style.cssText='padding:7px;background:#e6e6e6;border:1px solid #aaa;font-weight:bold';
+    for(let id=1;id<=3;id++){
+      const data=crews.find(r=>r.county===county&&r.id===id);
+      const cell=row.insertCell();
+      cell.style.cssText='border:1px solid #aaa;vertical-align:top;white-space:pre-line;padding:7px;line-height:1.55;overflow-wrap:anywhere';
+      if(county===swdCounty&&id===swdRoom)cell.style.background='#dbeaff';
+      const players=data?.players||[];
+      cell.textContent=players.length?players.length+'/3\n'+players.map(p=>[p.profile,p.nick].filter(Boolean).join(' — ')).join('\n'):'0/3 • Wolna';
+    }
+  }
+  swdEl('swd-roster-list').replaceChildren(table);
+  btn.textContent='Gracze ('+crews.reduce((a,r)=>a+r.players.length,0)+')';
+  btn.title='Obsada wszystkich komend i zmian';
 }
 function swdIdentity() {
   swdRoster();
@@ -176,6 +186,7 @@ function swdIdentity() {
 }
 async function swdAccount(u) {
   swdUser = u;
+  window.provinceUI?.account(u);
   if (swdLogin) {
     swdEl("login").hidden = true;
     swdEl("lobby").hidden = false;
@@ -257,6 +268,7 @@ function swdConnect(user) {
       }
     },
   });
+  window.provinceUI?.bind(swdSocket);
   swdSocket.on("account", async (u) => {
     if((u.county||"lubelski")!==(countyChoice?.value||swdCounty)){
       swdMessage("Zaktualizuj serwer do wersji z obsługą powiatów.");return;

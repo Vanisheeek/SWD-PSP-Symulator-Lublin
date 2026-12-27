@@ -19,7 +19,7 @@ const files = new Set([
   "login.css",
   "style.css",
   "multiplayer.js",
-  "auth.js",
+  "auth.js", "province.js",
   "admin.js",
   "script.js",
   "profiles.js",
