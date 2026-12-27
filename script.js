@@ -18,7 +18,7 @@ function pickDistrictTown(){
  return town;
 }
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = isDistrictDesk?"SWDST 8.34 • SKKP "+deskPlace:"SWDST 8.34 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = isDistrictDesk?"SWDST 8.34 • SKKP "+deskPlace:"SWDST 8.34 (Lublin SKKW - Województwo Lubelskie)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
