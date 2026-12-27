@@ -37,7 +37,7 @@ function countyClip(path, fallback) {
     return clip;
 }
 const defaultCprFile='nowe zdarzenie odbierz.mp3';
-const audioCpr = opoleAudio ? countyClip(districtAudio+'nowe-zgloszenie.mp3',defaultCprFile) : new Audio(defaultCprFile);
+const audioCpr = opoleAudio ? countyClip(districtAudio+'nowe zdarzenie odbierz.mp3',defaultCprFile) : new Audio(defaultCprFile);
 audioCpr.loop = true;
 const audioMonitoring = new Audio('monitoring.mp3');
 audioMonitoring.loop = true;
