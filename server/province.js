@@ -1,7 +1,7 @@
 'use strict';
 // Stan operacyjny jest tylko do odczytu. Nie uruchamiamy silników pustych zmian.
 module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireOk,enqueue,persist,frame}){
- const countyNames={lubelski:'SKKM Lublin',opolski:'SKKP Opole Lubelskie',pulawski:'SKKP Puławy'};
+ const countyNames={lubelski:'SKKM Lublin',opolski:'SKKP Opole Lubelskie',pulawski:'SKKP Puławy',leczynski:'SKKP Łęczna'};
  const entitled=s=>approved(s)&&(s.uid===ADMIN_UID||users.get(s.uid)?.skkw===true);
  const nick=s=>users.get(s.uid)?.nick;
  const roomName=r=>countyNames[r.county]+' • '+['','I','II','III'][r.id];
@@ -33,9 +33,9 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
    review:review.summary(e),ewid:game?.window?.ewidNumber?.(e),year:e.ewidYear,group:e.kwGroup,kind:e.kwKind,injured:e.people?.injured||0,dead:e.people?.dead||0,
    jam:e.status==='ACTIVE'&&e.road822?.jam&&!e.road822.done&&e.road822.size>0?{size:e.road822.size,path:game?.window?.jamLine?.(e)?.path}:null,
    id:e.id,status:e.status,type:e.type,subtype:e.subtype,city:e.city,street:e.street,time:e.time,
-   jrg:e.jrg,desc:e.desc,lat:e.lat,lng:e.lng,kdr:e.kdrVehicleId,report:e.reconReport,
+   highway:e.highway,approximate:e.approximate,planned:!!e.plannedOuting,jrg:e.jrg,desc:e.desc,lat:e.lat,lng:e.lng,kdr:e.kdrVehicleId,report:e.reconReport,
    services:Object.keys(e.services||{}).filter(k=>e.services[k]),
-   cars:(e.vehicles||[]).map(v=>({pos:position(v),id:v.id,unit:v.unitName,phase:v.awaitAlarm?'ASSIGN':v.phase,crew:v.obsada}))
+   cars:(e.vehicles||[]).map(v=>({pos:position(v),movement:v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':v.roadStop?'Postój – zgłoszenie':v.phase==='RETURN'?'Powrót':'Dojazd',id:v.id,unit:v.unitName,phase:v.awaitAlarm?'ASSIGN':v.phase,crew:v.obsada}))
   }));
   const c=state.currentCPRData;
   if(c)cards.unshift({id:c.id,status:'CPR',time:'—',type:c.type,subtype:c.subtype,city:c.city,street:c.street,desc:c.desc,jrg:c.jrg,lat:c.lat,lng:c.lng,cars:[]});

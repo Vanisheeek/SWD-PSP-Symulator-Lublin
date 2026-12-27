@@ -1,13 +1,14 @@
 const isPulawy=window.RAW_PROFILES?.[0]?.id==='pulawski';
-const isDistrictDesk=isPulawy||window.RAW_PROFILES?.[0]?.id==='opolski';
-const deskCity=isPulawy?'Puławy':'Opole';
-const deskPlace=isPulawy?'Puławy':'Opole Lubelskie';
-const districtAudio=isPulawy?'audio/pulawy/':'audio/opole/';
+const isLeczna=window.RAW_PROFILES?.[0]?.id==='leczynski';
+const isDistrictDesk=isLeczna||isPulawy||window.RAW_PROFILES?.[0]?.id==='opolski';
+const deskCity=isLeczna?'Łęczna':isPulawy?'Puławy':'Opole';
+const deskPlace=isLeczna?'Łęczna':isPulawy?'Puławy':'Opole Lubelskie';
+const districtAudio=isLeczna?'audio/leczna/':isPulawy?'audio/pulawy/':'audio/opole/';
 const commandKind=isDistrictDesk?'KP PSP':'KM PSP';
 const commandName=commandKind+' '+(isDistrictDesk?deskPlace:'Lublin');
 const commandDesk=isDistrictDesk?'SKKP':'SKKM';
 const commandStation=commandDesk+' '+(isDistrictDesk?deskPlace:'Lublin');
-const districtTowns=new Set(isPulawy?['Puławy','Kazimierz Dolny','Nałęczów','Kurów','Końskowola','Wąwolnica']:['Opole Lubelskie','Poniatowa','Józefów nad Wisłą']);
+const districtTowns=new Set(isLeczna?['Łęczna']:isPulawy?['Puławy','Kazimierz Dolny','Nałęczów','Kurów','Końskowola','Wąwolnica']:['Opole Lubelskie','Poniatowa','Józefów nad Wisłą']);
 function pickDistrictTown(){
  if(Math.random()<(isPulawy?.60:.55))return deskPlace;
  const recent=regional.recentVillages||[];
@@ -18,7 +19,7 @@ function pickDistrictTown(){
  return town;
 }
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = isDistrictDesk?"SWDST 8.34 • SKKP "+deskPlace:"SWDST 8.34 (Lublin SKKW - Województwo Lubelskie)";
+const APP_VERSION = isDistrictDesk?"SWDST 8.36 • SKKP "+deskPlace:"SWDST 8.36 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -37,7 +38,7 @@ function countyClip(path, fallback) {
     return clip;
 }
 const defaultCprFile='nowe zdarzenie odbierz.mp3';
-const audioCpr = opoleAudio ? countyClip(districtAudio+'nowe zdarzenie odbierz.mp3',defaultCprFile) : new Audio(defaultCprFile);
+const audioCpr = new Audio(isPulawy?'audio/pulawy/nowe-zgloszenie.mp3?v=836':defaultCprFile);
 audioCpr.loop = true;
 const audioMonitoring = new Audio('monitoring.mp3');
 audioMonitoring.loop = true;
@@ -726,6 +727,7 @@ function calculateActionDurationSeconds(desc, subtype, type) {
 function getJRGForCoordinates(lat,lng){
     if(lat===null||lat===undefined||lat===''||lng===null||lng===undefined||lng==='')return '';
     const x=Number(lng),y=Number(lat);
+    if(isLeczna)return x>22.66&&x<23.27&&y>51.17&&y<51.44?"JRG Łęczna":"";
     if(isPulawy)return x>21.75&&x<22.32&&y>51.25&&y<51.59?"JRG Puławy":"";
     if(isDistrictDesk)return x>21.74&&x<22.26&&y>50.93&&y<51.34?"JRG Opole Lubelskie":"";
     if(!Number.isFinite(x)||!Number.isFinite(y)||currentCountyId!=='lubelski'||typeof SWD_ABAKUS_RASTER==='undefined')return '';
@@ -2167,7 +2169,7 @@ function queueEventMeld(ev,id,format){
 }
 function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = true, direct = false, opening = false) {
     const rawSender = String(callsign).split(' ➔ ')[0];
-    const sender=isDistrictDesk?rawSender.replace(/^((?:48|50)[01789])-(\d{2})$/,'$1[L]$2'):rawSender;
+    const sender=isDistrictDesk?rawSender.replace(/^((?:46|48|50)[01789])-(\d{2})$/,'$1[L]$2'):rawSender;
     const incoming = [...unitsPSP,...unitsOSP].flatMap(u=>u.vehicles).find(v=>sender===v.id||sender.startsWith(v.id+' (')||sender.includes('('+v.id+')'));
     if(incoming && !direct && /wyjazd|wyjeżdż|dojech|na miejscu|przybyci|powrót|powróc|wracamy|zakończ|gotowo|nie możemy wyjechać/i.test(messageText) && !/pilne|bezpośrednie zagrożenie życia/i.test(messageText)) {
         queueRadioCall('main',incoming.id,answered=>logToMainRadio(callsign,messageText,color,playBeep,true,!answered));return;
@@ -2185,7 +2187,7 @@ function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = tru
         if(osp&&incoming&&/^(?:wyjeżdżamy|wyjazd)(?: (?:lekkim|średnim|ciężkim),?)? zgodnie z (?:kartą|dyspozycją)[.!]?$/i.test(messageText))
           messageText=ospDeparture85(null,[incoming],osp);
         messageText = radioTransmission(messageText);
-        if(opening && !/^(?:(?:Lublin|Opole|Puławy) )?(?:998|98)\b/i.test(messageText)) messageText=(/wyjazd|wyjeżdż/i.test(messageText)?outingPick(['Lublin 998','Lublin 98']):osp?ospStation7():currentCountyCallsign)+', '+messageText;
+        if(opening && !/^(?:(?:Lublin|Opole|Puławy|Łęczna) )?(?:998|98)\b/i.test(messageText)) messageText=(/wyjazd|wyjeżdż/i.test(messageText)?outingPick(['Lublin 998','Lublin 98']):osp?ospStation7():currentCountyCallsign)+', '+messageText;
     }
     ensureMainRadioWindow();
     if (playBeep) { audioMotorola.currentTime = 0; audioMotorola.play().catch(() => {}); }
@@ -2193,8 +2195,8 @@ function logToMainRadio(callsign, messageText, color = '#7CFC00', playBeep = tru
     air88.push(Date.now());if(air88.length>10)air88.shift();
     if(isDistrictDesk){
       const local=x=>String(x).replace(/Lublin (?=998|98)/g,deskCity+' ').replaceAll('SKKM','SKKP').replaceAll('SKKP Lublin',commandStation).replaceAll('KM PSP Lublin',commandName).replaceAll('KM PSP',commandKind);
-      callsign=local(callsign).replace(/\b((?:48|50)\d)\[L\](\d\d)/g,'$1-$2');
-      messageText=local(messageText).replace(/\b((?:48|50)\d)\[L\](\d\d)/g,'$1-$2');
+      callsign=local(callsign).replace(/\b((?:46|48|50)\d)\[L\](\d\d)/g,'$1-$2');
+      messageText=local(messageText).replace(/\b((?:46|48|50)\d)\[L\](\d\d)/g,'$1-$2');
     }
     mainRadioLogs.push(`<div style="margin-bottom: 6px; color: ${color}; border-bottom: 1px dashed #333; padding-bottom: 3px;"><span style="color:#cccccc;">[${timeStr}]</span> <b>${callsign}:</b><br>"${messageText}"</div>`);
     updateMainRadioChat();
@@ -2365,9 +2367,9 @@ function ospRadioName(unit) {
 const ospGenitiveNames = {"Babin": "Babina", "Bełżyce": "Bełżyc", "Borzechów": "Borzechowa", "Chmiel": "Chmielu", "Dragany": "Dragan", "Garbów": "Garbowa", "Kozubszczyzna": "Kozubszczyzny", "Krasienin": "Krasienina", "Maciejów Stary": "Maciejowa Starego", "Matczyn-Wojcieszyn": "Matczyna-Wojcieszyna", "Mętów": "Mętowa", "Moszenki": "Moszenek", "Nasutów": "Nasutowa", "Niedrzwica Kościelna": "Niedrzwicy Kościelnej", "Niedrzwica Duża": "Niedrzwicy Dużej", "Niemce": "Niemiec", "Piotrków": "Piotrkowa", "Pawlin": "Pawlina", "Piotrowice": "Piotrowic", "Płouszowice": "Płouszowic", "Radawiec Duży": "Radawca Dużego", "Stara Wieś Druga": "Starej Wsi Drugiej", "Strzeszkowice Duże": "Strzeszkowic Dużych", "Świdnik Duży": "Świdnika Dużego", "Turka": "Turki", "Wilczopole": "Wilczopola", "Wojciechów": "Wojciechowa", "Wojciechów Kolonia Pierwsza": "Wojciechowa Kolonii Pierwszej", "Wola Przybysławska": "Woli Przybysławskiej", "Zakrzew": "Zakrzewa", "Żabia Wola": "Żabiej Woli", "Żuków": "Żukowa", "Konopnica": "Konopnicy", "Jastków": "Jastkowa", "Piotrowice Wielkie": "Piotrowic Wielkich", "Jakubowice Konińskie - Kolonia": "Jakubowic Konińskich-Kolonii", "Dys": "Dysu", "Bystrzyca": "Bystrzycy", "Lublin - Głusk": "Lublina-Głuska", "Miłocin - Czajki": "Miłocina-Czajek", "Chmielnik - Kolonia": "Chmielnika-Kolonii", "Pliszczyn": "Pliszczyna", "Łuszczów - Pierwszy": "Łuszczowa Pierwszego", "Stoczek - Kolonia": "Stoczka-Kolonii", "Kawka": "Kawki", "Majdan Krasieniński": "Majdanu Krasienińskiego", "Tomaszowice": "Tomaszowic", "Ługów": "Ługowa", "Ożarów": "Ożarowa", "Leśce": "Leśc", "Motycz": "Motycza", "Motycz - Leśny": "Motycza Leśnego", "Zemborzyce": "Zemborzyc", "Tereszyn": "Tereszyna", "Wzgórze": "Wzgórza", "Sobieszczany": "Sobieszczan", "Krężnica Jara": "Krężnicy Jarej", "Stasin": "Stasina", "Palikije Pierwsze": "Palikij Pierwszych", "Ignaców": "Ignacowa", "Podole": "Podola", "Zagórze": "Zagórza", "Wronów": "Wronowa", "Jaroszewice": "Jaroszewic", "Czółna": "Czółen", "Majdan Borzechowski": "Majdanu Borzechowskiego", "Stare Wierzchowiska": "Starych Wierzchowisk", "Kłodnica": "Kłodnicy", "Marianka": "Marianki", "Zalesie": "Zalesia", "Szerokie": "Szerokiego", "Ćmiłów": "Ćmiłowa", "Uniszowice": "Uniszowic", "Jabłonna": "Jabłonny", "Tuszów": "Tuszowa", "Czerniejów": "Czerniejowa", "Prawiedniki": "Prawiednik"};
 function ospGenitive(unit) { const name=ospRadioName(unit).replace(/^OSP /,''); return ospGenitiveNames[name] || name; }
 function opoleNumber(id,short=false){
-    const match=String(id).match(/^(?:48|50)([01789])(?:\[L\]|-)(Q?\d{2})$/i);
-    if(!match||!isDistrictDesk||!String(id).startsWith(isPulawy?'50':'48'))return '';
-    return (short&&Number(match[1])>=7?'':isPulawy?'50':'48')+match[1]+'-'+match[2];
+    const match=String(id).match(/^(?:46|48|50)([01789])(?:\[L\]|-)(Q?\d{2})$/i);
+    if(!match||!isDistrictDesk||!String(id).startsWith(isLeczna?'46':isPulawy?'50':'48'))return '';
+    return (short&&Number(match[1])>=7?'':isLeczna?'46':isPulawy?'50':'48')+match[1]+'-'+match[2];
 }
 // Raz przy pierwszym kontakcie danego zastępu po alarmowaniu.
 function firstOspCall(v,u){
@@ -8192,7 +8194,7 @@ function kdrRelease(e){
 const ewidCauses=['Nie ustalono','Nieostrożność osób dorosłych','Niezachowanie zasad bezpieczeństwa ruchu środków transportu','Wady urządzeń i instalacji elektrycznych','Podpalenie umyślne','Silne wiatry / zjawiska atmosferyczne','Inna przyczyna'];
 const ewidLabels={rescue:'Zdarzenie ratownicze',partial:'Meldunek częściowy',owner:'Właściciel obiektu / poszkodowany',cause:'Przypuszczalna przyczyna',loss:'Straty ogółem (tys. zł)',saved:'Uratowane mienie (tys. zł)',actions:'Opis działań ratowniczych'};
 function ewidType(e){return e.falseAlarmDetected?'AF':e.type}
-function ewidNumber(e){return (isPulawy?'500[L]':isDistrictDesk?'480[L]':'300[L]')+String(e.id).padStart(4,'0')+'/'+(e.ewidYear||getSimulationClockParts().date.getFullYear())}
+function ewidNumber(e){return (isLeczna?'460[L]':isPulawy?'500[L]':isDistrictDesk?'480[L]':'300[L]')+String(e.id).padStart(4,'0')+'/'+(e.ewidYear||getSimulationClockParts().date.getFullYear())}
 function ewidValues(e){
     const type=ewidType(e);
     const data={partial:true,owner:'',cause:ewidCauses[0],loss:'',saved:'',actions:'',...e.ewid?.data};
@@ -11073,6 +11075,7 @@ function refreshView(){
 
 // Telefony między stanowiskami. Tylko silnik zmiany tworzy i rozstrzyga wezwania.
 function neighborCities(){
+ if(isLeczna)return regionalCities.filter(([city])=>['Lublin','Świdnik','Lubartów','Parczew','Włodawa','Chełm'].includes(city));
  if(isPulawy)return regionalCities.filter(([city])=>['Ryki','Lubartów','Opole Lubelskie'].includes(city));
  if(isDistrictDesk)return regionalCities.filter(([city])=>['Kraśnik','Puławy'].includes(city));
  return regionalCities.filter(([city])=>['Świdnik','Lubartów','Łęczna','Kraśnik','Opole Lubelskie','Puławy'].includes(city));

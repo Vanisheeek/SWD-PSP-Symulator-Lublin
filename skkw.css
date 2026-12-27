@@ -4,10 +4,12 @@
 #kwStation .kwMap .leaflet-control-zoom a{font-size:18px}
 #kwStation .kwMap .leaflet-control-attribution{font-size:10px}
 #kwStation .kwMap .leaflet-tooltip{font:12px Tahoma;color:black;white-space:pre-line}
-#kwStation .kwMarker{position:absolute;display:block;transform:translate(-50%,-50%);white-space:nowrap;padding:2px 6px;font-weight:bold;color:black;background:#fcc;border:2px solid #b30000;border-radius:4px;box-shadow:0 1px 3px #0005}
+#kwStation .kwMarker,#kwStation .kwBase{position:relative;display:block;transform:translate(-50%,-50%);white-space:nowrap;cursor:pointer;padding:2px 7px;font-weight:bold;font-size:11px;color:black;background:#fcc;border:2.5px solid #b30000;border-radius:4px;box-shadow:0 0 8px #0008}
 #kwStation .kwMarker.cpr{background:#eee0ff;border-color:#723498}
-#kwStation .kwMarker.truck{background:#e74c3c;border-color:#922b21;border-radius:12px;text-shadow:0 0 2px white}
-#kwStation .kwMarker.back{background:#63b7f0;border-color:#1b4f72;border-radius:12px}
+#kwStation .kwMarker.pzr{background:#fff3a1;border-color:#d4ac0d}
+#kwStation .kwMarker.truck,#kwStation .kwMarker.back{padding:2px 8px;background:#e74c3c;border:2px solid #78281f;border-radius:12px;box-shadow:0 0 8px #0009;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff}
+#kwStation .kwMarker.back{background:#3498db;border-color:#1b4f72}
+#kwStation .kwMarker.truck.planned{background:#20844a;border-color:#155724}
 #kwStation .kwWork{display:grid;height:100dvh;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0;padding:0 4px;gap:4px;color:#111;background:var(--win-bg);font:11px Tahoma,Arial,sans-serif}
 #kwStation .kwWork [hidden]{display:none!important}
 #kwStation .kwWork .top-menu{align-items:center;gap:6px;flex-wrap:wrap}
@@ -52,3 +54,6 @@
  #kwStation .kwWork .tab-btn{padding:2px 4px}
  #kwStation .kwWork .right-details{min-width:180px}
 }
+
+#kwStation .kwBase{padding:2px 6px;border:2px solid #b30000;background:#ffe6e6;box-shadow:0 2px 5px #0007}
+#kwStation .kwBase.osp{background:white;border-color:#0a246a}

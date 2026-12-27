@@ -1,0 +1,17 @@
+SWD-PSP 8.36 • Lublin, Opole Lubelskie, Puławy, Łęczna i SKKW
+
+Instalacja na działającej wersji 8.35.1
+1. Zachowaj kopię serwera i klienta, dotychczasowe zmienne środowiskowe oraz własny firebase-config.js. Zakończ otwarte rozmowy i polecenia SKKW przed restartem.
+2. Na GitHub Pages oraz na hostingu zaktualizuj pliki index.html, login.html, skkw.html, skkw.css, auth.js, script.js, province.js, leczna.js, leczna-mapa.js oraz folder audio. Pliki muszą być na tym samym poziomie co dotychczas.
+3. Na hostingu Node zaktualizuj też katalog server. Nie publikuj go ani danych logowania na stronie. Uruchom ponownie dotychczasowy proces Node. Nie resetuj zapisów. W przeglądarce użyj Ctrl+F5.
+4. Wybierz na ekranie logowania SKKP PSP Łęczna, a następnie zmianę I, II lub III. Każda ma odrębny zapis w shifts-leczynski. Konta, uprawnienia i zapisy pozostałych komend pozostają w dotychczasowych miejscach.
+
+Paczka zawiera także pozostałe pliki projektu, w tym wcześniejsze funkcje 8.35.1. Na czystym hostingu użyj Node 22, zależności z package.json i dotychczasowej konfiguracji Firebase oraz ORIGIN. Start przez node server/index.js. Przed instalacją na innym serwerze sprawdź adres backendu w firebase-config.js. Archiwum nie zawiera bazy rozgrywki ani prywatnych kluczy serwera.
+
+Łęczna
+• KP, JRG, 20 OSP, 52 pozycje floty ze sprzętem wodnym. Źródłem jest przesłana lista. Wersja poprawiona znajduje się w message11-poprawione.json. Gra wczytuje leczna.js. Pozostawiono dwa auta KP oznaczone jako archiwalne. Pominięto wpis Ford Ranger 480[L]92, posterunek Poniatowa i jednostki powiatu opolskiego. Numer 480[L]92 należy w grze do floty Opola. Przy autobusie RAMZES przyjęto 40 miejsc i bazową obsadę 3. Zasady losowania obsady OSP pozostają wspólne.
+• Poprawiono składnię, długość geograficzną Starego Radzica oraz dopasowano współrzędne do punktów adresowych tam, gdzie znaleziono zgodny adres. Współrzędne mają charakter orientacyjny. Brakujące w przesłanej liście jednostki nie zostały dopisane na podstawie domysłów.
+• Sześć gmin, 121 miejscowości z 15 948 punktami adresowymi. Źródło granic i adresów © OpenStreetMap contributors, Geofabrik, ODbL 1.0, https://www.openstreetmap.org/copyright
+• Dla zwykłych zgłoszeń przyjęto 55% Łęczna i 45% pozostałe miejscowości. Meldunki 460[L], kryptonim Łęczna 998, wyjazdy OSP według wariantów 40/30/30. Selekty w audio/leczna/selekt.wav korzystają na start z kopii selektu Opola.
+• Puławy jako jedyne odtwarzają głos „Nowe zdarzenie, odbierz”. Lublin, Opole i Łęczna używają sygnału dźwiękowego. Monitoring zachowuje osobny alarm.
+• SKKW pokazuje ID z adresem i numer pojazdu ze statusem. Najedź na znacznik, by sprawdzić komendę, zmianę i informację o zapisie. Kliknięcie otwiera szczegóły. Wybór komendy i zmiany pozwala ograniczyć liczbę widocznych kart.

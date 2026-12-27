@@ -23,7 +23,7 @@ const files = new Set([
   "admin.js",
   "script.js",
   "profiles.js",
-  "opole.js", "opole-mapa.js", "pulawy.js", "pulawy-mapa.js", "zatory.js",
+  "leczna.js", "leczna-mapa.js", "audio/leczna/selekt.wav", "opole.js", "opole-mapa.js", "pulawy.js", "pulawy-mapa.js", "zatory.js",
   "audio/pulawy/selekt.wav", "audio/pulawy/nowe-zgloszenie.mp3", "audio/opole/selekt.wav",
   "jrg-abakus-index.js",
   "jrg-map-county.png",
