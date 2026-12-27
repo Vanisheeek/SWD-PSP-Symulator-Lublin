@@ -309,14 +309,145 @@ window.provinceUI=(()=>{
   const bounds={lubelski:[[50.86,22.05],[51.53,22.97]],opolski:[[50.95,21.73],[51.34,22.33]],pulawski:[[51.26,21.72],[51.68,22.4]]};
   workspaceMap?.fitBounds(bounds[area.value]||[[50.24,21.55],[52.3,24.18]],{animate:false,padding:[8,8]})
  }
+ const names834={kw:'Oczekuje na KW',change:'Do poprawy',done:'Zatwierdzony',review:'Kontrola w komendzie',fix:'Zwrócony do JRG',desk:'W opracowaniu',jrg:'W JRG',partial:'Częściowy',osp:'Oczekuje na OSP',base:'Powrót do bazy'};
+ const fields834={partial:'Częściowy',rescue:'Ratownicze',size:'Wielkość / rodzaj AF',object:'Obiekt',owner:'Właściciel / poszkodowany',cause:'Przyczyna',arrival:'Pierwszy dojazd',finish:'Koniec działań',vehicles:'Pojazdy',crew:'Ratownicy',gear:'Sprzęt',injured:'Ranni',dead:'Zgony',evacuated:'Ewakuowani',rescued:'Uratowani',area:'Powierzchnia',water:'Woda (l)',loss:'Straty (tys. zł)',saved:'Uratowane mienie (tys. zł)',measures:'Czynności',actions:'33 • Opis działań',remarks:'34 • Uwagi / odpowiedź dla KW'};
+ const reportNo=(r,e)=>e.ewid||({lubelski:'300',opolski:'480',pulawski:'500'}[r.county]+'[L]'+String(e.id).padStart(4,'0')+'/'+(e.year||'—'));
+ const reviewReq=(r,e,mode,extra={})=>req('review',{county:r.county,id:r.id,card:e?.id,mode,...extra});
+ let drawBuffer;
+ function buffer(){
+  const d=modal('EWID • meldunki ze wszystkich komend i zmian',960),line=row(d);
+  const scope=select(line,[['pending','Do obsługi'],['kw','Do zatwierdzenia'],['change','Do poprawy'],['done','Zatwierdzone'],['all','Wszystkie meldunki']]);
+  const term=input(line,'Numer, komenda lub adres');
+  const box=div(d,null,'pvbox');box.style.maxHeight='60vh';
+  const draw=drawBuffer=()=>{
+   box.replaceChildren();let n=0;
+   for(const r of all)for(const e of r.events){
+    const a=e.review;if(!a||!a.hasData&&!a.phone)continue;
+    if(scope.value==='pending'?!a.phone&&a.stage!=='kw':scope.value!=='all'&&a.stage!==scope.value)continue;
+    const label=[roomLabel(roomKey(r)),reportNo(r,e),e.city,e.street,a.phone?'Meldunek telefoniczny':names834[a.stage]||'W opracowaniu',r.live?'':'zapis'].filter(Boolean).join(' • ');
+    if(!label.toLowerCase().includes(term.value.trim().toLowerCase()))continue;
+    button(box,label,()=>inspect(r,e),'pvroom');n++;
+   }
+   if(!n)div(box,'Brak meldunków w tym widoku.');
+  };
+  scope.onchange=term.oninput=draw;draw();
+  d.addEventListener('close',()=>{if(drawBuffer===draw)drawBuffer=null})
+ }
+ async function inspect(r,e){
+  const a=await reviewReq(r,e,'read');
+  if(!user?.provinceDuty)return;
+  const d=modal('EWID • '+reportNo(r,e)+' • '+roomLabel(roomKey(r)),850);
+  title(d,a.place+' • '+(names834[a.stage]||'Działania w toku'));
+  div(d,[a.desc,a.recon,a.update,a.author&&'Sporządził • '+a.author,a.unit].filter(Boolean).join('\n'));
+  if(a.note)div(d,a.note,'pvred');
+  const box=div(d,null,'pvbox');box.style.maxHeight='43vh';
+  if(a.data){
+   const t=el(box,'table');
+   for(const [k,name] of Object.entries(fields834)){
+    const tr=el(t,'tr');el(tr,'td',name);
+    const v=a.data[k];el(tr,'td',typeof v==='boolean'?(v?'Tak':'Nie'):v||'—').style.whiteSpace='pre-wrap'
+   }
+  }
+  for(const v of a.participants)div(box,[v.id,v.unit,v.crew+' os.',v.gear].filter(Boolean).join(' • '));
+  if(a.history?.length){
+   const h=el(box,'details');el(h,'summary','Historia zmian');
+   for(const v of [...a.history].reverse())div(h,[new Date(v.time).toLocaleString('pl-PL'),v.user,v.field,v.after].join(' • '))
+  }
+  if(a.check)for(const t of [...a.check.errors,...a.check.warnings])div(d,t,'pvred');
+  if(a.stage!=='kw'&&!a.phone)return;
+  if(a.phone&&!r.live){div(d,'Oczekiwanie na obsadę zmiany.');return}
+  const reason=el(d,'textarea');reason.maxLength=a.phone?1000:400;reason.style.cssText='width:100%;height:64px;resize:vertical;user-select:text;background:white;color:black';
+  reason.placeholder=a.phone?'Wpisz treść meldunku odebranego od dyżurnego':'Uzasadnienie wymagane przy zwrocie do komendy';
+  const line=row(d);
+  const decide=async mode=>{
+   if(mode!=='approve'&&!reason.value.trim())throw Error('Uzupełnij treść.');
+   const result=await reviewReq(r,e,mode,{reason:reason.value,token:a.token});
+   for(const x of all.find(x=>roomKey(x)===roomKey(r))?.events||[])if(x.id===e.id)x.review={...x.review,...result,phone:false};
+   d.close();render();setTimeout(()=>{if(desk?.open)refresh()},1100)
+  };
+  if(a.phone){
+   button(line,'☎ Zadzwoń na zmianę',()=>dial(r,'',true));
+   submit(line,'Potwierdź odebrany meldunek',()=>decide('phone'));
+  }else{
+   submit(line,'Zatwierdź w SKKW',()=>decide('approve'));submit(line,'Zwróć do poprawy',()=>decide('return'))
+  }
+ }
+ async function orderPanel(){
+  const d=modal('Dyspozycje SKKW • zmiany na służbie',730);
+  const live=all.filter(r=>r.live);
+  if(!live.length){div(d,'Brak obsadzonych zmian.');return}
+  const choice=select(row(d),live.map(r=>[roomKey(r),roomLabel(roomKey(r))]));
+  if(live.some(r=>roomKey(r)===selection))choice.value=selection;
+  const panel=div(d);
+  async function load(){
+   panel.replaceChildren();
+   const r=live.find(x=>roomKey(x)===choice.value),opt=await reviewReq(r,null,'options');
+   if(choice.value!==roomKey(r)||!d.open)return;
+   const line=row(panel);button(line,'☎ Zadzwoń na zmianę',()=>dial(r,'',true));
+   button(line,'Karty i obsada',()=>{d.close();scope(user.crews.find(x=>roomKey(x)===roomKey(r)))});
+   if(r.county==='lubelski')button(line,'Pluton • '+(r.platoon?.stage||'koncentracja'),()=>formation(r));
+   if(opt.groups.length){
+    title(panel,'Grupa specjalistyczna • wyjazd poza powiat');
+    const g=row(panel),group=select(g,opt.groups),place=select(g,opt.places.map(x=>[x,x]));
+    submit(g,'Wyślij dyspozycję',async()=>{await reviewReq(r,null,'group',{group:group.value,place:place.value});d.close()})
+   }
+   title(panel,'Inspekcja JRG • 08:00–14:00');
+   if(opt.inspection||!opt.units.length)div(panel,opt.inspection||'Brak dostępnej JRG.');
+   else{
+    const j=row(panel),unit=select(j,opt.units.map(n=>[n,n]));
+    submit(j,'Rozpocznij kontrolę',async()=>{await reviewReq(r,null,'inspection',{unit:unit.value});d.close()})
+   }
+  }
+  choice.onchange=()=>load().catch(e=>alert(e.message));await load()
+ }
+ function formation(r){
+  const d=modal('Pluton • '+roomLabel(roomKey(r)));
+  const p=r.platoon;
+  if(p)div(d,p.stage+' • '+p.target+' • '+p.list.join(', '));
+  const order=(text,mode)=>submit(d,text,async()=>{await reviewReq(r,p,mode);d.close();setTimeout(refresh,1100)});
+  if(!p)order('Zarządź koncentrację plutonu','mobilize');
+  if(p?.stage==='Kompletowanie')order('Odwołaj koncentrację','cancel');
+  if(p?.stage==='Oczekiwanie na SKKW'){order('Wydaj rozkaz wyjazdu','go');order('Odwołaj koncentrację','cancel')}
+ }
+ function renderFleet(){
+  if(!desk?.fleet||desk.fleet.hidden)return;
+  const box=desk.fleet,scroll=box.scrollTop;box.replaceChildren();
+  for(const r of all.filter(r=>inScope(r)&&r.live)){
+   for(const [name,cars] of r.fleet||[]){
+    if(/^OSP/.test(name)!==(desk.view==='OSP'))continue;
+    const unit=div(box,null,'unit-box');
+    const h=div(unit,name+' • '+shiftName(r.id),'unit-header');h.title=roomLabel(roomKey(r));
+    for(const [id,model,color,count] of cars){
+     const line=div(unit,null,'vehicle-row');el(line,'span',null,'status-dot '+color);
+     const desc=div(line,null,'pvfill');el(desc,'b',id);el(desc,'span',' • '+model);el(line,'span',count+' os.');
+    }
+   }
+  }
+  if(!box.children.length)div(box,'Brak obsadzonych zmian w tym widoku.');
+  box.scrollTop=scroll
+ }
  function mountStation(){
   desk=el(document.body,'main',null,'pv kwWork');
   desk.open=true;desk.close=function(){
    this.open=false;clearTimeout(this.next);workspaceMap?.remove();workspaceMap=null;
    paint=null;stations.clear();this.remove();contactButton=null
   };
-  const top=div(desk,null,'pvbar');
-  el(top,'b','SWD-PSP 8.33   •   SKKW PSP Lublin');
+  const top=div(desk,null,'top-menu');
+  const tabs=div(desk,null,'tabs-bar');
+  const view=name=>{
+   desk.view=name;center.hidden=name!=='map';desk.fleet.hidden=name==='map';
+   for(const b of tabs.children)b.classList.toggle('active',b.dataset.view===name);
+   if(name==='map')workspaceMap?.invalidateSize();else{renderFleet();setTimeout(refresh,1100)}
+  };
+  const crew=()=>{const d=modal('Gracze • wszystkie zmiany',780);for(const r of user.crews){title(d,r.name);div(d,r.players.map(p=>[p.nick,p.profile].filter(Boolean).join(' • ')).join('\n')||'Wolna zmiana')}};
+  for(const [t,fn] of [['System',crew],['Widok',()=>view('map')],['Rejestr wyjazdów',()=>{stage.value='all';render()}],['Ewid',buffer],['Karty',()=>{stage.value='live';render()}],['Siły i środki',()=>view('PSP')],['Mapy',()=>view('map')],['Zestawienia i raporty',()=>overview(false)],['Komunikator',contacts]])button(top,t,fn,'menu-item');
+  for(const [key,t] of [['PSP','PSP'],['OSP','OSP'],['map','🗺️ Mapa Operacyjna']])button(tabs,t,()=>view(key),'tab-btn'+(key==='map'?' active':'')).dataset.view=key;
+  desk.reports=button(tabs,'EWID',buffer,'tab-btn');
+  button(tabs,'Dyspozycje SKKW',orderPanel,'tab-btn');
+  button(tabs,'Zestawienia i raporty',()=>overview(false),'tab-btn');
+  button(tabs,'Gracze',crew,'tab-btn');
+  button(tabs,'Komendy',()=>{desk.classList.toggle('withRoster');workspaceMap?.invalidateSize()},'tab-btn');
+  desk.view='map';
   dutyLabel=div(top,'','pvfill');el(top,'span',user.nick);
   const tools=row(desk);
   area=select(tools,[['','Wszystkie komendy'],['lubelski','SKKM Lublin'],['opolski','SKKP Opole Lubelskie'],['pulawski','SKKP Puławy']]);
@@ -325,16 +456,18 @@ window.provinceUI=(()=>{
   filter=input(tools,'Szukaj po ID, adresie lub opisie');
   area.onchange=shift.onchange=()=>{choose(user.crews.find(r=>area.value&&shift.value&&inScope(r)));fitMap()};
   stage.onchange=filter.oninput=render;
-  button(tools,'Bilans',()=>overview(false));
-  desk.ops=button(tools,'Kanał KW / polecenia',openOps);kwBadge();
-  contactButton=button(tools,'☎ Łączność',contacts);badge();
+  desk.ops=button(tabs,'Kanał KW / polecenia',openOps,'tab-btn');kwBadge();
+  contactButton=button(tabs,'Połączenia telefoniczne',contacts,'tab-btn');badge();
   button(tools,'Zakończ służbę',async()=>{await req('duty',{enabled:false});location.replace('login.html')});
   const grid=div(desk,null,'pvgrid');
   source=div(grid,null,'pvbox kwSide');
   const center=div(grid,null,'kwCenter'),bar=div(center,null,'pvline kwMapBar');
   const box=div(center,null,'kwMap');
-  list=div(grid,null,'pvbox kwCalls');details=div(grid,null,'pvbox kwSide kwRight');
-  status=div(desk,'Łączenie…','kwStatus');
+  desk.fleet=div(grid,null,'units-grid');desk.fleet.hidden=true;
+  const lower=div(grid,null,'bottom-panel'),left=div(lower,null,'left-events'),right=div(lower,null,'right-details');
+  left.append(tools);div(right,'Szczegóły zdarzenia • SiS','details-bar');
+  list=div(left,null,'events-table-container kwCalls');details=div(right,null,'kwRight');
+  const foot=div(desk,null,'status-bar');div(foot,'SWD-PSP 8.34 • SKKW PSP Lublin','status-box');status=div(foot,'Łączenie…','status-box kwStatus');
   button(bar,'Całe województwo',()=>scope(null));
   const wide=button(bar,'Rozwiń mapę',()=>{wide.textContent=desk.classList.toggle('wide')?'Pokaż panele':'Rozwiń mapę';workspaceMap?.invalidateSize()});
   const vehicles=check(bar,'Zastępy',true),bases=check(bar,'JRG / OSP',true),wx=check(bar,'Burze',true),traffic=check(bar,'Utrudnienia',true);
@@ -400,12 +533,12 @@ window.provinceUI=(()=>{
   }
   desk=popup('SKKW Lublin • podgląd wojewódzki',1310);
   const own=desk;
-  desk.onclose=()=>{if(desk===own){clearInterval(timer);desk=null;all=[]}};
+  desk.onclose=()=>{if(desk===own){clearInterval(timer);desk=null;all=[];if(user?.provinceDuty)req('duty',{enabled:false}).catch(()=>{})}};
   const tools=row(desk);
   stage=el(tools,'select');for(const [id,t] of [['all','Wszystkie zdarzenia'],['live','Aktywne i CPR'],['past','Zakończone']])stage.add(new Option(t,id));
   filter=el(tools,'input',null,'pvfill');filter.placeholder='Szukaj po ID, adresie lub opisie';
   filter.oninput=stage.onchange=render;
-  button(tools,'Mapa',()=>overview(true));button(tools,'Bilans',()=>overview(false));
+  desk.reports=button(tools,'EWID',buffer);button(tools,'Mapa',()=>overview(true));button(tools,'Bilans',()=>overview(false));
   desk.ops=button(tools,'Kanał KW / polecenia',openOps);kwBadge();
   button(tools,'☎ Łączność',contacts);
   button(tools,'Zakończ służbę SKKW',async()=>{await req('duty',{enabled:false});closeBoard()});
@@ -419,9 +552,10 @@ window.provinceUI=(()=>{
   target.loading=true;
   const r=user.crews.find(x=>roomKey(x)===selection);
   try{
-   const data=await req('board',{stations:stationMode,known:[...stations.keys()],county:r?.county,id:r?.id,card,versions:Object.fromEntries(all.map(r=>[roomKey(r),r.version]))});
+   const data=await req('board',{fleet:stationMode&&desk.view!=='map'?Object.fromEntries(all.map(r=>[roomKey(r),r.fleetVersion])):null,stations:stationMode,known:[...stations.keys()],county:r?.county,id:r?.id,card,versions:Object.fromEntries(all.map(r=>[roomKey(r),r.version]))});
    if(desk!==target||!user?.canProvince)return;
    all=data.map(item=>{
+    if(item.fleetVersion&&!item.fleet)item.fleet=all.find(r=>roomKey(r)===roomKey(item))?.fleet;
     if(item.stations)stations.set(item.county,item.stations);
     if(item.unchanged)item.events=all.find(r=>roomKey(r)===roomKey(item))?.events||[];
     return item;
@@ -435,6 +569,9 @@ window.provinceUI=(()=>{
  }
  function render(){
   if(!desk?.open||!user?.canProvince)return;
+  const pending=all.reduce((n,r)=>n+r.events.filter(e=>e.review?.stage==='kw'||e.review?.phone).length,0);
+  desk.reports.textContent='EWID ('+pending+')';desk.reports.style.color=pending?'#b00000':'';
+  drawBuffer?.();renderFleet();
   const positions=[source,list,details].map(x=>x.scrollTop);
   source.replaceChildren();list.replaceChildren();details.replaceChildren();
   const rooms=user.crews||[];
@@ -459,19 +596,28 @@ window.provinceUI=(()=>{
   items.sort((a,b)=>Number(b.active)-Number(a.active));
   status.textContent='Zdarzenia • '+items.length+'    |    Aktualizacja co 5 s    |    Nieobsadzone zmiany pokazują ostatni zapis.'+(all.some(a=>a.error)?' ⚠ Nie odczytano części zapisów.':'');
   if(stationMode){
-   status.textContent='SKKW PSP Lublin   |   Obsadzonych zmian '+all.filter(r=>r.live).length+'/9   |   Widocznych kart '+items.length+'   |   '+(all.some(r=>r.error)?'⚠ Niepełne dane':'Odświeżanie co 5 s')+'   |   JRG i komendy • granatowe    OSP • zielone od zbliżenia 10    Burze • obszar orientacyjny';
+   status.textContent='Obsadzonych zmian '+all.filter(r=>r.live).length+'/9   |   Widocznych kart '+items.length+'   |   '+(all.some(r=>r.error)?'⚠ Niepełne dane':'Odświeżanie co 5 s')+'   |   JRG i komendy • granatowe    OSP • zielone od zbliżenia 10    Burze • obszar orientacyjny';
    paint?.(items)
   }
-  if(!items.length)div(list,'Brak zdarzeń w tym widoku.');
+  if(!items.length&&!stationMode)div(list,'Brak zdarzeń w tym widoku.');
   const table=el(list,'table'),head=el(table,'tr');
-  for(const t of ['Zmiana','ID / czas','Stan','Adres i zgłoszenie','SiS'])el(head,'th',t);
+  if(stationMode)table.className='events-table';
+  for(const t of stationMode?['ID zdarzenia','Nr meldunku','Godzina','KP/KM • zmiana','JRG','Miejsce','Zastępy','Rodzaj','Opis','Status']:['Zmiana','ID / czas','Stan','Adres i zgłoszenie','SiS'])el(head,'th',t);
   for(const {e,r,active} of items){
    const tr=el(table,'tr');tr.tabIndex=0;
    if(selection===roomKey(r)&&card===String(e.id))tr.className='picked';
+   if(stationMode){
+    tr.classList.add(active?'active-ev':'finished-ev');
+    if(tr.classList.contains('picked'))tr.classList.add('selected-ev');
+    const a=e.review||{},number=e.type==='PZR'||e.status==='CPR'?'—':reportNo(r,e);
+    for(const value of [e.id,number,e.time,r.name+(r.players.length?'':' (zapis)'),e.jrg,[e.city,e.street].filter(Boolean).join(', '),e.cars.length,e.type,e.desc,a.phone?'☎ Meldunek':names834[a.stage]||(active?'Aktywne':'Zakończone')])el(tr,'td',value||'—');
+    if(a.hasData||a.phone)tr.cells[1].onclick=ev=>{ev.stopPropagation();inspect(r,e).catch(err=>alert(err.message))};
+   }else{
    el(tr,'td',r.name+(stationMode&&!r.players.length?' (zapis)':''));el(tr,'td',e.id+' • '+(e.time||'—'));
    el(tr,'td',e.status==='CPR'?'CPR':active?e.type:'Zamknięte',active?'pvred':'');
    const cell=el(tr,'td');el(cell,'b',[e.city,e.street].filter(Boolean).join(', '));div(cell,e.desc);
    el(tr,'td',e.cars.filter(v=>v.phase!=='DONE').length);
+   }
    tr.onclick=()=>{
     choose(r,e.id);
     if(stationMode&&e.lat&&e.lng)workspaceMap?.setView([e.lat,e.lng],14)
@@ -480,6 +626,7 @@ window.provinceUI=(()=>{
   const r=rooms.find(x=>roomKey(x)===selection),data=all.find(x=>roomKey(x)===selection);
   if(r){
    title(details,r.name);
+   if(r.county==='lubelski'&&data?.live)button(details,data.platoon?.stage||'Pluton',()=>formation(data));
    if(r.players.length)button(details,'☎ Zadzwoń na zmianę',()=>dial(r,'',true));
    else div(details,'Zmiana nieobsadzona.');
    for(const p of r.players){
@@ -490,7 +637,11 @@ window.provinceUI=(()=>{
    }
    const e=data?.events.find(e=>String(e.id)===card);
    if(e){
+    if(e.review?.hasData||e.review?.phone)button(details,e.review.phone?'Odbierz meldunek telefoniczny':'Otwórz EWID',()=>inspect(r,e));
     if(stationMode){
+     const table=el(details,'table',null,'sis-table'),head=el(table,'tr');
+     for(const name of ['Nazwa','Obsada','Jednostka','Status SiS'])el(head,'th',name);
+     for(const v of e.cars){const line=el(table,'tr');for(const t of [v.id,v.crew,v.unit,phase[v.phase]||v.phase])el(line,'td',t)}
      title(details,[e.city,e.street].filter(Boolean).join(', '));div(details,e.desc);
      if(e.lat&&e.lng)button(details,'Wyśrodkuj na mapie',()=>workspaceMap?.setView([e.lat,e.lng],15));
     }
@@ -498,7 +649,7 @@ window.provinceUI=(()=>{
     title(details,'Karta '+e.id+' • '+e.type);
     if(e.type!=='PZR'&&e.status!=='CPR'&&(e.ewid||e.year))div(details,'EWID • '+(e.ewid||({lubelski:'300',opolski:'480',pulawski:'500'}[r.county]+'[L]'+String(e.id).padStart(4,'0')+'/'+e.year)));
     div(details,[e.subtype,e.jrg,e.report,e.kdr?'KDR '+e.kdr:'',e.services?.join(', ')].filter(Boolean).join('\n'));
-    for(const v of e.cars)div(details,v.id+' • '+v.unit+' • '+(phase[v.phase]||v.phase)+' • '+(v.crew||0)+' os.');
+    if(!stationMode)for(const v of e.cars)div(details,v.id+' • '+v.unit+' • '+(phase[v.phase]||v.phase)+' • '+(v.crew||0)+' os.');
     if(e.lat&&e.lng){const a=el(details,'a','Pokaż na mapie ↗');a.href='https://www.openstreetmap.org/?mlat='+Number(e.lat)+'&mlon='+Number(e.lng)+'#map=17/'+Number(e.lat)+'/'+Number(e.lng);a.target='_blank';a.rel='noopener noreferrer'}
    }
    if(data?.units){
@@ -588,6 +739,10 @@ window.provinceUI=(()=>{
  }
  return {account,bind,contacts,board,
   available:()=>user?.desks?.filter(n=>n!==user.nick)||[],
+  messageDesk:async text=>{
+   const target=user.desks.find(n=>n!==user.nick);if(!target)throw Error('Brak dyżurnego SKKW.');
+   await req('message',{target,text,asDesk:false});writeTo({county:user.county,id:swdRoom},target,false)
+  },
   callDesk:target=>dial(null,target,false)
  };
 })();

@@ -18,7 +18,7 @@ function pickDistrictTown(){
  return town;
 }
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = isDistrictDesk?"SWDST 8.33 • SKKP "+deskPlace:"SWDST 8.33 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = isDistrictDesk?"SWDST 8.34 • SKKP "+deskPlace:"SWDST 8.34 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -7795,7 +7795,7 @@ function tickRegional(){
         if(n.busy||now<n.expires)return;
         regional.notice=null;
     }
-    if(now<regional.nextAt)return;
+    if(window.kwHuman||now<regional.nextAt)return;
     regional.nextAt=regionalTime(now);
     const aid=regional.nextAid??(Math.random()<.10);
     delete regional.nextAid;
@@ -8339,6 +8339,8 @@ function tickEwid(){
   if(e.status!=='FINISHED'||!ewEligible8(e))continue;
   ewidFinish(e);
   const f=e.flow8,now=simClockSeconds;
+  if(!f)continue;
+  if(f.pendingNotice){ewNotice8(e,f.pendingNotice.msg,f.pendingNotice.back);delete f.pendingNotice}
   if(f.stage==='done'||ewidLocked(e))continue;
   if(['osp','jrg'].includes(f.stage)&&!f.received&&waitBase83(e)){
    f.stage='base';f.due=null;
@@ -8372,8 +8374,7 @@ function tickEwid(){
    ewNotice8(e,f.unit+' • meldunek do sprawdzenia.');continue;
   }
   if(f.stage==='kw'){
-   if(now<f.due)continue;
-   
+   if(window.kwHuman||now<f.due)continue;
    if(!f.kwAsked&&Math.random()<.10){
     f.kwAsked=true;f.oldReply=e.ewid.data.remarks;
     const note='Proszę zweryfikować '+(ewidType(e)==='P'?'powierzchnię pożaru i opis działań.':'liczbę ratowników i opis działań.');
@@ -8381,7 +8382,7 @@ function tickEwid(){
    }else{ewStage8(e,'done','KW PSP Lublin');ewNotice8(e,'Zatwierdzono w KW PSP Lublin.');}
    continue;
   }
-  if(now<e.ewidDue)continue;
+  if(window.kwHuman||now<e.ewidDue)continue;
   e.ewidDue=now+900;e.ewidWarnings=(e.ewidWarnings||0)+1;
   ewNotice8(e,'SKKW • '+(f.stage==='change'?'Oczekiwanie na korektę.':'Brak zatwierdzenia meldunku końcowego.'),true);
  }
@@ -9215,11 +9216,11 @@ function openCommunicator(){
  if(communicatorPanel?.isConnected)communicatorPanel.remove();
  const d=extraDialog('Komunikator służbowy – symulator',700);communicatorPanel=d;
  if(window.provinceUI)extraButton(d,'Wiadomości SKKW • gracze',()=>provinceUI.contacts());
- const recipient=document.createElement('select');for(const name of ['Dyspozytorzy','SKKW',...unitsPSP.filter(u=>/^JRG/.test(u.name)).map(u=>u.name)])recipient.add(new Option(name==='SKKW'?'SKKW (symulacja)':name,name));d.append(recipient);
+ const recipient=document.createElement('select');for(const name of ['Dyspozytorzy','SKKW',...unitsPSP.filter(u=>/^JRG/.test(u.name)).map(u=>u.name)])recipient.add(new Option(name==='SKKW'?(window.provinceUI?.available().length?'SKKW • dyżurny':'SKKW (symulacja)'):name,name));d.append(recipient);
  const logs=document.createElement('pre');logs.style.cssText='height:260px;overflow:auto;white-space:pre-wrap;background:white;border:1px solid #aaa;padding:8px';d.append(logs);
  const hint=document.createElement('div');hint.textContent='Dyspozycja do PA: „wyjazd 302-21 do karty 12” lub „zawróć 302-21”. Podaj dokładny kryptonim i ID zapisanej karty.';d.append(hint);
  const input=document.createElement('input');input.placeholder='Wpisz wiadomość';input.maxLength=1000;input.style.width='78%';d.append(input);
- const send=extraButton(d,'Wyślij',async()=>{const value=input.value.trim();if(!value)return;send.disabled=true;try{await swdRequest({op:'communicator',recipient:recipient.value,text:value});input.value='';}catch(e){alert(e.message);}finally{send.disabled=false;}});
+ const send=extraButton(d,'Wyślij',async()=>{const value=input.value.trim();if(!value)return;if(recipient.value==='SKKW'&&window.provinceUI?.available().length){return provinceUI.messageDesk(value).then(()=>{input.value='';d.remove()}).catch(e=>alert(e.message))}send.disabled=true;try{await swdRequest({op:'communicator',recipient:recipient.value,text:value});input.value='';}catch(e){alert(e.message);}finally{send.disabled=false;}});
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click();}};
  extraButton(d,'Zamknij',()=>d.remove());d.refresh=()=>{const wasBottom=logs.scrollHeight-logs.scrollTop-logs.clientHeight<25;refreshLog(logs,communicatorLogs.map(m=>'['+m.time+'] '+m.sender+' → '+m.recipient+'\n'+m.text).join('\n\n'),false,wasBottom);};d.refresh();
 }
@@ -9686,7 +9687,7 @@ function operationalCalls(e){
   swdPhoneRefresh();
  };
  if(!e.firstArrived&&!on.length&&age>=900)call('resident','Mieszkaniec','Dzwoniłem już na 112. Ile jeszcze mamy czekać na straż?',.15);
- if(on.length>=6&&e.reconReport&&!majorFire(e)&&!e.people?.dead)call('skkw','SKKW Lublin','Proszę o aktualną sytuację, liczbę zastępów i informację o potrzebnym wsparciu.',1);
+ if(!window.kwHuman&&on.length>=6&&e.reconReport&&!majorFire(e)&&!e.people?.dead)call('skkw','SKKW Lublin','Proszę o aktualną sytuację, liczbę zastępów i informację o potrzebnym wsparciu.',1);
  if(age<240)return;
  const questions={police:'Czy na miejscu trzeba zamknąć drogę?',prm:'Ile osób potrzebuje pomocy medycznej?',energy:'Czy nadal potrzebne jest odłączenie zasilania?',gas:'Czy potwierdzono zagrożenie gazowe?'};
  for(const k of Object.keys(questions))if(e.services?.[k]&&!serviceDone(e,k)&&!e.serviceArrivals?.[k])call(k,serviceTypes[k][0],questions[k],.45);
@@ -10584,6 +10585,7 @@ function fieldMessages(e){
 
 
 function deskCall(topic,opening,extra={}){
+ if(window.kwHuman&&topic!=='kw')return;
  return operationalPhone('desk',topic==='kw'?'KW PSP • inspekcja':'SKKW Lublin',opening,null,{topic,...extra});
 }
 function deskReply(c,text){
@@ -10622,7 +10624,7 @@ function operationsTick(){
  if(o.summary&&now>=o.summary){deskCall('summary','Proszę o podsumowanie służby – liczba zdarzeń i wyjazdów PSP oraz OSP.');o.summary=null;}
  if(o.ready&&now>=o.ready){deskCall('ready','Proszę sprawdzić gotowość odwodów i potwierdzić możliwość wzmocnienia obsady.');o.ready=null;}
  const gap=isDistrictDesk?Infinity:regional.nextAt-Date.now();
- if(!regional.notice&&!regional.advanceKind&&gap>0&&gap<=60000){
+ if(!window.kwHuman&&!regional.notice&&!regional.advanceKind&&gap>0&&gap<=60000){
   regional.nextAid??=Math.random()<.10;
   if(!regional.nextAid){
     const kind=regional.advanceKind=outingPick(Object.keys(localGroups));
@@ -10654,6 +10656,7 @@ function kwTick(){
  if(events.some(e=>e.status==='ACTIVE'&&!e.plannedOuting&&e.vehicles.some(v=>v.unitName===t.unit&&['PREP','TRAVEL','ONSITE'].includes(v.phase))))return kwEnd(t,'Inspekcja przerwana – dysponowanie do zdarzenia.');
  const close=t.day*86400+54000;
  if(t.state==='plan'){
+  if(window.kwHuman&&!t.orderedBy)return;
   if(now+t.duration>close){t.state='end';return;}
   t.state='out';t.origin=[51.2465,22.5684];
   deskCall('kw','Jedziemy na kontrolę do '+t.unit+'. Po naszym dojeździe proszę uruchomić alarm próbny dla 1–3 pojazdów w zakładce Inspekcje OSP / JRG.');
@@ -10673,13 +10676,17 @@ function kwTick(){
  }
  if(now>=t.until)return kwEnd(t,t.state==='drill'?'Kontrola zakończona. '+t.task+' – wykonano. '+kwResult(t):'Zakończono bez pełnej próby alarmowej.');
  if(t.state==='alarm'||t.state==='drill'){
-  if(t.cars.some(a=>!u.vehicles.some(v=>v.id===a.id&&ospExtraAvailable(v)))||t.total>staffFree(t.unit))return kwEnd(t,'Przerwano – zmiana dostępności załogi.');
+  if(t.cars.some(a=>!u.vehicles.some(v=>v.id===a.id&&ospExtraAvailable(v)))||t.total>kwAvailable834(u))return kwEnd(t,'Przerwano – zmiana dostępności załogi.');
   if(t.state==='alarm'&&now>=t.depart){
    t.state='drill';kwLog(t,kwResult(t)+' Zadanie na placu – '+t.task+'.');
   }
  }
 }
 function kwResult(t){return (t.cars||[]).map(x=>x.id+' • '+x.crew+' os. • '+formatMMSS(x.time)).join(', ');}
+function kwAvailable834(u){
+ if(staffLimit(u))return staffFree(u.name);
+ return u.vehicles.filter(v=>ospExtraAvailable(v)&&!gearKind(v)).reduce((n,v)=>n+staffCrew(v),0);
+}
 function kwOrder(q){
  const t=regional.kw;
  if(!t||q.day!==t.day||!['out','ready','alarm','drill'].includes(t.state))throw Error('Inspekcja nieaktywna.');
@@ -10688,7 +10695,7 @@ function kwOrder(q){
  if(t.state!=='ready'||!Array.isArray(q.vehicles)||q.vehicles.length<1||q.vehicles.length>3)throw Error('Wybierz 1–3 pojazdy po przyjeździe KW.');
  const a=u.vehicles.filter(v=>q.vehicles.includes(v.id)&&ospExtraAvailable(v)&&!gearKind(v));
  const total=a.reduce((s,v)=>s+staffCrew(v),0);
- if(a.length!==q.vehicles.length||total>staffFree(t.unit))throw Error('Sprawdź dostępność i obsadę pojazdów.');
+ if(a.length!==q.vehicles.length||total>kwAvailable834(u))throw Error('Sprawdź dostępność i obsadę pojazdów.');
  t.cars=a.map(v=>({id:v.id,crew:staffCrew(v),time:12*generateDeparturePrepSeconds(t.unit)}));
  t.total=total;t.state='alarm';t.alarm=simClockSeconds;t.depart=t.alarm+Math.max(...t.cars.map(x=>x.time));
  t.task=a.some(v=>/^G(C|L)?BA/.test(v.name))?'rozwinięcie linii gaśniczej':'przygotowanie sprzętu do działań';
@@ -10704,7 +10711,7 @@ function kwPanel(){
    last=state;box.replaceChildren();opsLine(box,kwLabel(t));
    const send=action=>opsRequest(action,{day:t.day,vehicles:[...box.querySelectorAll('input:checked')].map(b=>b.value)}).catch(e=>alert(e.message));
    if(t?.state==='ready'&&u){
-    opsLine(box,'Wybierz 1–3 pojazdy. Wolna obsada – '+staffFree(u.name)+' os.');
+    opsLine(box,'Wybierz 1–3 pojazdy. Wolna obsada – '+kwAvailable834(u)+' os.');
     for(const v of u.vehicles.filter(v=>ospExtraAvailable(v)&&!gearKind(v))){
      const l=document.createElement('label'),b=document.createElement('input');b.type='checkbox';b.value=v.id;l.append(b,v.id+' '+v.name+' • '+staffCrew(v)+' os.');box.append(l,document.createElement('br'));
     }
@@ -11060,6 +11067,7 @@ function callStation(q){
  const previous=q.key&&swdPhoneCalls.find(x=>x.key===q.key&&!x.radioOnly&&x.status==='ended');
  if(q.key&&!previous)throw Error('To połączenie nie jest dostępne.');
  const label=previous?.label||q.label;
+ if(window.kwHuman&&label==='SKKW Lublin'&&!previous?.aid)throw Error('Połącz się z dyżurnym SKKW z listy graczy.');
  if(!previous&&!phoneStations().includes(label))throw Error('Nieznane stanowisko.');
  if(swdPhoneCalls.some(x=>x.label===label&&['active','ringing','waiting'].includes(x.status)))throw Error('Odbierz lub zakończ poprzednie połączenie z tym stanowiskiem.');
  if(previous?.source==='report6'){
@@ -11091,10 +11099,11 @@ function phoneControls(d,eventSelect,select){
   }
   if([...contacts.options].some(o=>o.value===selected))contacts.value=selected;
  };
- filter.oninput=()=>{contacts.replaceChildren();for(const name of choicesList)if(normalizeRadioText(name).includes(normalizeRadioText(filter.value)))contacts.add(new Option(name==='SKKW Lublin'?'SKKW Lublin (symulacja)':name,name));refreshPlayers()};
+ filter.oninput=()=>{contacts.replaceChildren();for(const name of choicesList)if(normalizeRadioText(name).includes(normalizeRadioText(filter.value)))contacts.add(new Option(name==='SKKW Lublin'?(window.provinceUI?.available().length?'SKKW Lublin • dyżurny':'SKKW Lublin (symulacja)'):name,name));refreshPlayers()};
  filter.oninput();d.append(filter);
  d.append(document.createElement('br'),contacts);
  const dial=async key=>{
+   if(!key&&contacts.value==='SKKW Lublin'&&window.provinceUI?.available().length)return provinceUI.callDesk('').catch(e=>alert(e.message));
    if(!key&&contacts.value.startsWith('player:'))return window.provinceUI.callDesk(contacts.value.slice(7));
    try{select(await swdRequest({op:'phoneDial',label:contacts.value,id:Number(eventSelect.value)||null,key}));}catch(e){alert(e.message);}
  };
@@ -11603,6 +11612,7 @@ function specialPhoneReply(c,text,e){
     if(/pewn|na pewno|potwierdz/.test(n))return 'Mówię tylko, co widziałem. Nie mam pewności.';
     return e.story.reports[1];
  }
+ if(window.kwHuman&&c.label==='SKKW Lublin'&&!c.aid)return 'Dyżur przejął gracz. Połącz się z nim przez Łączność.';
  if(e?.province&&c.label==='SKKW Lublin'&&!c.aid){
    const reply=provinceReply(e,text,n);if(reply)return reply;
  }
@@ -11677,7 +11687,7 @@ function notifyProvince(e){
  if(prev&&prev.dead===dead)return;
  e.province={dead,requested:simClockSeconds,previous:prev?.report||prev?.previous||''};
  e.revision=(e.revision||0)+1;
- logToMainRadio('SKKW ➔ SKKM','Karta '+e.id+' • '+(dead?'Potwierdzony zgon':'Duży pożar')+'. Proszę o telefoniczny meldunek '+(prev?'uzupełniający.':'wstępny.'),'#ffbc47',true);
+ logToMainRadio(window.kwHuman?'System ➔ '+commandDesk:'SKKW ➔ '+commandDesk,'Karta '+e.id+' • '+(dead?'Potwierdzony zgon':'Duży pożar')+'. Proszę o telefoniczny meldunek '+(prev?'uzupełniający.':'wstępny.'),'#ffbc47',true);
 }
 function reportDue(e){return !!e?.province&&!e.province.report}
 function provinceSummary(e){
@@ -11780,6 +11790,7 @@ function roadEnd83(e,finishing=false){
 }
 
 function openProvince(e){
+ if(window.provinceUI?.available().length)return provinceUI.callDesk('').catch(err=>alert(err.message));
  const call=swdPhoneCalls.find(c=>c.id===e.id&&c.label==='SKKW Lublin'&&['waiting','active','ringing'].includes(c.status));
  if(call)return openSwdPhone(call.key);
  swdRequest({op:'phoneDial',label:'SKKW Lublin',id:e.id}).then(key=>openSwdPhone(key)).catch(err=>alert(err.message));
@@ -14073,9 +14084,9 @@ function tick90(){
    call90('offline','Administrator • '+x.admin,x.place+'. Serwis instalacji. Wyłączamy transmisję SSP do '+formatGameTime(x.until)+'. Po zakończeniu zadzwonię.',null,{site:x.key});
   }
  }
- if(s.platoon?.stage==='Kompletowanie'&&s.platoon.expires<=t){s.platoon.active=false;s.platoon.stage='Odwołano zbiórkę';call90('cancel','SKKW Lublin','Minął czas na zebranie plutonu. Odwołuję polecenie.')}
+ if(!window.kwHuman&&s.platoon?.stage==='Kompletowanie'&&s.platoon.expires<=t){s.platoon.active=false;s.platoon.stage='Odwołano zbiórkę';call90('cancel','SKKW Lublin','Minął czas na zebranie plutonu. Odwołuję polecenie.')}
  if(!s.tested&&t>=s.next&&!s.platoon?.active){
-  s.tested=true;if(currentCountyId==='lubelski'&&Math.random()<.24)invite90();
+  s.tested=true;if(!window.kwHuman&&currentCountyId==='lubelski'&&Math.random()<.24)invite90();
  }
  if(t>=s.works){
   s.works=t+7200;
@@ -14138,7 +14149,7 @@ function move90(e){
  if(p.stage==='Dojazd do koncentracji'){
   p.stage='Oczekiwanie na SKKW';p.due=t+300+Math.floor(Math.random()*600);
   notice90('Pluton w komplecie. Oczekiwanie na decyzję SKKW.');
- }else if(p.stage==='Oczekiwanie na SKKW'&&t>=p.due){
+ }else if(p.stage==='Oczekiwanie na SKKW'&&!window.kwHuman&&t>=p.due){
   if(Math.random()<.25){call90('cancel','SKKW Lublin','Odwołuję koncentrację. Zastępy wracają do jednostek.',e);finish();return}
   p.stage='Rozkaz wyjazdu';call90('go','SKKW Lublin','Kieruj pluton na '+p.target[0]+'. Potwierdź wyjazd w panelu Pluton.',e);
  }else if(p.stage==='W drodze'){p.stage='Poza województwem';p.end=t+14400;notice90('Pluton dotarł do '+p.target[0]+'.')}

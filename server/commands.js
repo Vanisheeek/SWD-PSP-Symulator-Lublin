@@ -1419,3 +1419,44 @@ async function kwDispatch(seed,ids,guard){
  return e.id;
 }
 function kwWeather(){return activeWeatherEpisode}
+
+function kwPlatoon(mode,id,operator){
+ checkCommand(window.kwHuman&&currentCountyId==='lubelski','Pluton jest dostępny w Lublinie.');
+ if(mode==='mobilize'){
+  checkCommand(!state90().platoon?.active,'Pluton jest już aktywny.');
+  invite90();
+  checkCommand(state90().platoon?.active,'Brak trzech wolnych zastępów gaśniczych.');
+ }else{
+  const p=state90().platoon,e=events.find(x=>x.id===id);
+  checkCommand(p?.active&&p.id===id&&(p.stage==='Oczekiwanie na SKKW'&&e?.status==='ACTIVE'||mode==='cancel'&&p.stage==='Kompletowanie'),'Pluton nie czeka na decyzję.');
+  if(mode==='cancel'){p.active=false;p.stage='Powrót';if(e)triggerEventFinishAndReturn(e)}
+  else p.stage='Rozkaz wyjazdu';
+ }
+ const p=state90().platoon;
+ logToMainRadio('SKKW • '+operator,mode==='mobilize'?plan90(p):mode==='cancel'?'Odwołuję koncentrację.':'Wyjazd do '+p.target[0]+'. Potwierdź wyjazd w panelu Pluton.','#ffcc00',true,true);
+}
+
+function kwOptions834(){
+ const p=regional.kw;
+ return {units:unitsPSP.filter(u=>/^JRG/.test(u.name)&&unitExactLocations[u.name]).map(u=>u.name),
+  inspection:p&&!['plan','end'].includes(p.state)?p.unit+' • '+kwLabel(p):'',
+  groups:isDistrictDesk?[]:Object.entries(localGroups).map(([id,g])=>[id,g.name]),places:isDistrictDesk?[]:regionalCities.map(x=>x[0])};
+}
+function kwOrder834(q,operator){
+ checkCommand(window.kwHuman);
+ const opt=kwOptions834(),time=simClockSeconds;
+ if(q.mode==='inspection'){
+  checkCommand(!opt.inspection&&opt.units.includes(q.unit),'Sprawdź dostępność jednostki.');
+  const day=Math.floor((time-28800)/86400);
+  checkCommand(time>=day*86400+28800&&time<=day*86400+50400,'Inspekcja JRG • rozpoczęcie od 08:00 do 14:00 czasu gry.');
+  checkCommand(!events.some(e=>e.status==='ACTIVE'&&e.vehicles.some(v=>v.unitName===q.unit&&v.phase!=='DONE')),'Jednostka prowadzi działania.');
+  regional.kw={day,unit:q.unit,start:time,state:'plan',duration:3600,orderedBy:operator};
+  kwTick();
+ }else{
+  checkCommand(!regional.notice&&opt.groups.some(([id])=>id===q.group)&&opt.places.includes(q.place),'Sprawdź grupę, cel i wcześniejszą dyspozycję.');
+  const [city,county,lat,lng]=regionalCities.find(x=>x[0]===q.place),kind=q.group,now=Date.now();
+  regional.notice={kind,city,county,lat,lng,desc:localGroups[kind].desc,key:String(now),expires:now+regionalDecisionMs};
+  if(regionalGroupReturning(kind))regional.notice.waitingForReturn=true;
+ }
+ logToMainRadio('SKKW • '+operator,q.mode==='inspection'?'Inspekcja • '+q.unit:localGroups[q.group].name+' → '+q.place,'#ffcc00',true,true);
+}

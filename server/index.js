@@ -70,8 +70,9 @@ function enqueue(r, f) {
   r.queue = p.catch(() => {});
   return p;
 }
-const province=require('./province')({rooms,users,online,approved,ADMIN_UID,requireOk,enqueue});
+const province=require('./province')({rooms,users,online,approved,ADMIN_UID,requireOk,enqueue,persist,frame});
 function notice() {
+  province.sync();
   const crews=province.roster(),desks=province.deskNames();
   const shifts = rooms.map((r) =>
     Array.from(r.players, (s) => users.get(s.uid).nick),
@@ -274,6 +275,9 @@ function validArchive(data) {
 }
 async function handle(s, q) {
   requireOk(approved(s));
+  if(q.op==='communicator'&&q.recipient==='SKKW'&&s.room&&province.deskNames().length){
+    return province.request(s,{action:'message',target:province.deskNames().find(n=>n!==users.get(s.uid).nick),text:q.text},notice);
+  }
   if (q.op === "province")return province.request(s,q,notice);
   if (q.op === "admin") return change(s, q);
   if (q.op === "profile") {

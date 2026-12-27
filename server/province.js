@@ -1,11 +1,17 @@
 'use strict';
 // Stan operacyjny jest tylko do odczytu. Nie uruchamiamy silników pustych zmian.
-module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireOk,enqueue}){
+module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireOk,enqueue,persist,frame}){
  const countyNames={lubelski:'SKKM Lublin',opolski:'SKKP Opole Lubelskie',pulawski:'SKKP Puławy'};
  const entitled=s=>approved(s)&&(s.uid===ADMIN_UID||users.get(s.uid)?.skkw===true);
  const nick=s=>users.get(s.uid)?.nick;
  const roomName=r=>countyNames[r.county]+' • '+['','I','II','III'][r.id];
  const onDuty=s=>entitled(s)&&s.provinceDuty;
+ const review=require('./review');
+ const decide=review.make({rooms,requireOk,enqueue,onDuty,nick,persist,saved,frame});
+ function sync(){
+  const human=[...online].some(onDuty);
+  for(const r of rooms)if(r.game?.window)r.game.window.kwHuman=human;
+ }
  const ops=require('./coordination')({rooms,online,approved,requireOk,onDuty,nick,roomName,enqueue});
  const deskNames=()=>[...new Set([...online].filter(onDuty).map(nick))];
  function roster(){
@@ -24,7 +30,7 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
  function snapshot(state,game){
   if(!state)return {events:[],units:[]};
   const cards=(state.events||[]).map(e=>({
-   ewid:game?.window?.ewidNumber?.(e),year:e.ewidYear,group:e.kwGroup,kind:e.kwKind,injured:e.people?.injured||0,dead:e.people?.dead||0,
+   review:review.summary(e),ewid:game?.window?.ewidNumber?.(e),year:e.ewidYear,group:e.kwGroup,kind:e.kwKind,injured:e.people?.injured||0,dead:e.people?.dead||0,
    jam:e.status==='ACTIVE'&&e.road822?.jam&&!e.road822.done&&e.road822.size>0?{size:e.road822.size,path:game?.window?.jamLine?.(e)?.path}:null,
    id:e.id,status:e.status,type:e.type,subtype:e.subtype,city:e.city,street:e.street,time:e.time,
    jrg:e.jrg,desc:e.desc,lat:e.lat,lng:e.lng,kdr:e.kdrVehicleId,report:e.reconReport,
@@ -75,8 +81,15 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
       const state=r.game.state();
       entry.weather=[Number.isFinite(state.currentWeather?.temperature)?state.currentWeather.temperature+'°C':'',state.currentWeather?.condition].filter(Boolean).join(' ');
       entry.clock=state.simClockSeconds;
+      const p=state.regional?.desk90?.platoon;
+      if(p?.active)entry.platoon={id:p.id,stage:p.stage,target:p.target?.[0],list:p.list};
+
       if(q.stations===true&&!q.known?.includes?.(r.county)&&!result.some(v=>v.county===r.county&&v.stations))
        entry.stations=summary.units.map(([name])=>{const p=state.unitExactLocations?.[name];return [name,p?.lat,p?.lng]}).filter(a=>a[1]&&a[2]);
+    }
+    if(q.fleet&&entry.live){
+     entry.fleetVersion=digest(summary.units);
+     if(q.fleet[r.county+'-'+r.id]!==entry.fleetVersion)entry.fleet=summary.units;
     }
     if(chosen){
      entry.units=summary.units;
@@ -85,6 +98,9 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
       entry.radio=logs(state.mainRadioLogs);
       entry.weather=[Number.isFinite(state.currentWeather?.temperature)?state.currentWeather.temperature+'°C':'',state.currentWeather?.condition].filter(Boolean).join(' ');
       entry.clock=state.simClockSeconds;
+      const p=state.regional?.desk90?.platoon;
+      if(p?.active)entry.platoon={id:p.id,stage:p.stage,target:p.target?.[0],list:p.list};
+
       entry.eventRadio=logs(state.events.find(e=>String(e.id)===String(q.card))?.radioLogs);
      }
     }
@@ -111,7 +127,7 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
   s.emit('provinceCall',{id:c.id,state:'ended',reason});
  }
  function offline(s){
-  s.provinceDuty=false;
+  s.provinceDuty=false;sync();
   for(const c of calls.values())if(participants(c).includes(s))remove(c,s,'Rozłączono');
  }
  function route(s,q){
@@ -131,12 +147,13 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
  }
  async function request(s,q,notice){
   requireOk(approved(s));
+  if(q.action==='review')return decide(s,q);
   if(q.action==='coord')return ops.request(s,q);
   if(q.action==='duty'){
    requireOk(entitled(s));
    if(q.enabled===true)s.provinceDuty=true;
    else offline(s);
-   notice();return;
+   sync();notice();return;
   }
   if(q.action==='board'){
    requireOk(onDuty(s)&&!s.readingProvince&&Date.now()-(s.lastProvince||0)>900,'Odczekaj sekundę.');
@@ -166,5 +183,5 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
   requireOk(q.action==='talk'&&c.state==='active');
   return message(s,participants(c).filter(p=>p!==s),c.room,q.text,s===c.from?c.outgoing:!c.outgoing,c.id);
  }
- return {tick:ops.tick,request,offline,entitled,deskNames,roster,saved};
+ return {sync,tick(forced){sync();ops.tick(forced)},request,offline,entitled,deskNames,roster,saved};
 };

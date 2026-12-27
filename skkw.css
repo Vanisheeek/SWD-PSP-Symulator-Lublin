@@ -1,13 +1,4 @@
 #kwStation #swd-connecting{margin:10vh auto;font-size:15px}
-#kwStation .kwWork{display:grid;height:100dvh;grid-template-rows:auto auto 1fr auto;min-height:0;padding:3px;gap:3px;color:#111;background:#ece9d8;font:11px Tahoma,Arial,sans-serif}
-#kwStation .kwWork .pvbar{background:#0a246a;color:white;display:flex;align-items:center;margin:0;padding:4px 8px;gap:15px;font-weight:bold}
-#kwStation .kwWork .pvline{margin:0;gap:2px}
-#kwStation .kwWork button,#kwStation .kwWork select,#kwStation .kwWork input{padding:3px 6px;margin:1px}
-#kwStation .kwWork .pvgrid{height:auto;min-height:0;display:grid;grid-template-columns:clamp(182px,16vw,254px) minmax(0,1fr) clamp(215px,21vw,360px);grid-template-rows:minmax(0,3fr) minmax(135px,1.35fr);gap:4px}
-#kwStation .kwWork .pvbox{max-height:none;min-height:0;padding:3px}
-#kwStation .kwWork .kwSide{grid-row:1/3;background:#e6e6e6}
-#kwStation .kwWork .kwRight{grid-column:3}
-#kwStation .kwWork .kwCenter{grid-column:2;grid-row:1;min-height:0;display:grid;grid-template-rows:auto 1fr;border:1px solid #888}
 #kwStation .kwWork .kwMap{min-height:0;position:relative;background:#d9e5e9}
 #kwStation .kwMap img{max-width:none}
 #kwStation .kwMap .leaflet-control-zoom a{font-size:18px}
@@ -17,27 +8,47 @@
 #kwStation .kwMarker.cpr{background:#eee0ff;border-color:#723498}
 #kwStation .kwMarker.truck{background:#e74c3c;border-color:#922b21;border-radius:12px;text-shadow:0 0 2px white}
 #kwStation .kwMarker.back{background:#63b7f0;border-color:#1b4f72;border-radius:12px}
-#kwStation .kwWork .kwCalls{grid-column:2;grid-row:2;padding:0;background:#000;color:white}
-#kwStation .kwCalls table{background:#000;color:white;font-size:11px}
-#kwStation .kwCalls td{border-color:#666;padding:4px}
-#kwStation .kwCalls th{color:#111;padding:4px}
-#kwStation .kwCalls .pvred{color:#ff6969}
-#kwStation .kwCalls .picked,#kwStation .kwCalls tr[tabindex]:hover{background:#0a246a}
-#kwStation .kwCalls .pvtext{margin:1px 0}
+#kwStation .kwWork{display:grid;height:100dvh;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0;padding:0 4px;gap:4px;color:#111;background:var(--win-bg);font:11px Tahoma,Arial,sans-serif}
+#kwStation .kwWork [hidden]{display:none!important}
+#kwStation .kwWork .top-menu{align-items:center;gap:6px;flex-wrap:wrap}
+#kwStation .kwWork .menu-item{padding:1px 4px;border:none;background:transparent;margin:0}
+#kwStation .kwWork .menu-item:hover{background:#316ac5;color:white}
+#kwStation .kwWork .tabs-bar{flex-wrap:wrap}
+#kwStation .kwWork .tab-btn{margin:0;padding:2px 10px;border:1px solid #999;border-bottom:none;background:#e0e0e0;font-weight:bold}
+#kwStation .kwWork .tab-btn.active{background:#ece9d8;border-bottom:1px solid #ece9d8;margin-bottom:-1px}
+#kwStation .kwWork .pvline{margin:0;gap:2px}
+#kwStation .kwWork button,#kwStation .kwWork select,#kwStation .kwWork input{padding:2px 5px;margin:1px;border:1px solid #888}
+#kwStation .kwWork button{background:linear-gradient(white,#dcdcdc);border-radius:2px}
+#kwStation .kwWork .pvgrid{height:auto;min-height:0;display:grid;grid-template-columns:0 minmax(0,1fr);grid-template-rows:minmax(0,1fr) clamp(210px,31vh,300px);gap:4px}
+#kwStation .kwWork.withRoster .pvgrid{grid-template-columns:215px minmax(0,1fr)}
+#kwStation .kwWork .kwSide{grid-column:1;grid-row:1;display:none;background:#e6e6e6;max-height:none;padding:3px}
+#kwStation .kwWork.withRoster .kwSide{display:block}
+#kwStation .kwWork .kwCenter,#kwStation .kwWork .units-grid{grid-column:2;grid-row:1;min-height:0;border:1px solid #7f9db9}
+#kwStation .kwWork .kwCenter{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#kwStation .kwWork .bottom-panel{grid-row:2;grid-column:1/3;height:auto;min-height:0}
+#kwStation .kwWork .right-details{min-width:245px;width:min(34vw,420px)}
+#kwStation .kwWork .kwRight{padding:4px;overflow:auto;overflow-wrap:anywhere;user-select:text}
+#kwStation .kwWork .kwCalls{background:#000;color:white;overflow:auto}
+#kwStation .kwCalls .events-table{background:black;color:white;font:11px Consolas,monospace}
+#kwStation .kwCalls .events-table td{border:0;border-bottom:1px solid #111;padding:2px 6px;white-space:nowrap;vertical-align:middle}
+#kwStation .kwCalls .events-table th{color:#999;background:#1a1a1a;padding:3px 6px;border:0;border-bottom:1px solid #333;white-space:nowrap;font-weight:normal}
+#kwStation .kwCalls .events-table td:nth-child(9){white-space:normal;min-width:155px}
+#kwStation .kwCalls tr[tabindex]:hover{background:#122335}
+#kwStation .kwCalls .picked td{background:#036;color:white}
 #kwStation .kwWork .pvroom{line-height:1.55;padding:5px;text-align:left;white-space:pre-line}
-#kwStation .kwWork .pvhead{background:#ccc;border:1px solid #999;font-weight:bold}
-#kwStation .kwWork .kwStatus{border:1px inset #eee;padding:3px 6px}
+#kwStation .kwWork .pvhead{background:#ddd;border:1px solid #999;font-weight:bold;padding:3px}
 #kwStation .kwWork .kwMapBar{padding:2px;background:#ededed}
 #kwStation .kwWork .kwMapBar label{white-space:nowrap;margin-right:4px}
 #kwStation .kwWork .kwRight .pvtext{user-select:text}
-#kwStation .kwWork.wide .pvgrid{grid-template-columns:1fr}
+#kwStation .kwWork .unit-header,#kwStation .kwWork .details-bar,#kwStation .kwWork b{font-weight:bold}
+#kwStation .kwWork .sis-table td,#kwStation .kwWork .sis-table th{padding:3px 5px;font-size:11px}
+#kwStation .kwWork.wide .pvgrid{grid-template-columns:0 1fr;grid-template-rows:minmax(0,1fr) 140px}
 #kwStation .kwWork.wide .kwSide{display:none}
-#kwStation .kwWork.wide .kwCenter,#kwStation .kwWork.wide .kwCalls{grid-column:1}
+#kwStation .kwWork .status-bar{white-space:nowrap;overflow-x:auto}
 @media(max-width:850px){
- #kwStation .kwWork .pvgrid{grid-template-columns:minmax(0,1fr) 220px;grid-template-rows:1fr 170px 170px;overflow:auto}
- #kwStation .kwWork .kwCenter,#kwStation .kwWork .kwCalls{grid-column:1}
- #kwStation .kwWork .kwCenter{min-height:280px}
- #kwStation .kwWork .kwRight{grid-column:2;grid-row:1/4}
- #kwStation .kwWork .kwSide:first-child{grid-row:3;grid-column:1}
- #kwStation .kwWork.wide .pvgrid{grid-template-rows:1fr 150px}
+ #kwStation .kwWork .pvgrid{grid-template-rows:minmax(200px,1fr) 260px;overflow:auto}
+ #kwStation .kwWork .kwStatus{white-space:normal}
+ #kwStation .kwWork .top-menu{gap:0}
+ #kwStation .kwWork .tab-btn{padding:2px 4px}
+ #kwStation .kwWork .right-details{min-width:180px}
 }
