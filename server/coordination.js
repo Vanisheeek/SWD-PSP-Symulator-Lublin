@@ -11,18 +11,20 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
   feed.unshift(m);if(feed.length>200)feed.pop();
   for(const s of online)if(canSee(s,m))s.emit('kwNotice',{kind});
  }
- function tick(){
-  for(const r of rooms.filter(active)){
-   const x=r.game.window.kwWeather?.();
-   if(!x?.started||x.kind!=='burza'||x.kwSent)continue;
-   const path=[...(x.kwPath||[]),r.county];
-   const options=rooms.filter(n=>active(n)&&n.id===r.id&&!path.includes(n.county)&&!n.game.window.kwWeather());
-   if(!options.length)continue;
-   const n=options[Math.floor(Math.random()*options.length)];
-   if(n.game.window.kwStorm(x,path)){
-    x.kwSent=true;
-    publish('IMGW',roomName(r)+' → '+roomName(n)+' • burza '+x.degree+'. stopnia za 20 minut gry.',[key(r),key(n)]);
-   }
+ const leaders=new Map();
+ function tick(forced){
+  for(const id of [1,2,3]){
+   const group=rooms.filter(r=>r.id===id&&active(r)&&r.game.window?.kwSky).sort((a,b)=>Number(b.county==='lubelski')-Number(a.county==='lubelski'));
+   if(!group.length){leaders.delete(id);continue}
+   const previous=leaders.get(id);
+   const from=group.includes(forced)?forced:group.find(r=>r.game===previous)||group[0];
+   const sky=from.game.window.kwSky();
+   if(sky.episode&&!sky.episode.kwId)sky.episode.kwId=randomUUID();
+   for(const r of group)if(r!==from)r.game.window.kwFollow(sky);
+   const leader=group[0];
+   if(leader!==from)from.game.window.kwFollow(leader.game.window.kwSky());
+   leader.game.window.kwLead();
+   leaders.set(id,leader.game);
   }
  }
  const labels={aid:'Pomoc sąsiedzka',border:'Zdarzenie graniczne',transfer:'Przekazanie zdarzenia',reserve:'Odwód operacyjny',exercise:'Ćwiczenia',report:'Żądanie meldunku'};

@@ -322,7 +322,7 @@ function notice() {
       canGrantProvince:approved(s)&&s.uid===ADMIN_UID,
       crews:approved(s)&&(s.room||province.entitled(s))?crews:[],
       desks:approved(s)?desks:[],
-      shifts: approved(s) ? shifts.slice(offset,offset+3) : [],
+      shifts: approved(s)&&s.county!=="skkw" ? shifts.slice(offset,offset+3) : [],
       roster: approved(s) && s.room ? roster.slice(offset,offset+3) : [],
       users: isAdmin(s)
         ? Array.from(users, ([uid, v]) => ({
@@ -549,6 +549,7 @@ async function handle(s, q) {
       if (!r.players.size) r.game.resume();
       s.room = r;
       r.players.add(s);
+      province.tick();
       notice();
       frame(r, true);
       logRam();
@@ -582,6 +583,7 @@ async function handle(s, q) {
       r.game = next;
       if (r.players.size) next.resume();
       else { next.pause(); releaseIdle(r,enqueue,persist); }
+      province.tick();
       broadcast(r, "reset");
       frame(r, true);
       await persist(r);
@@ -599,6 +601,7 @@ async function handle(s, q) {
     if(q.op==="communicator"||q.op==="operations"||String(q.op).startsWith("phone"))q.operator=String(users.get(s.uid)?.nick||"Dyspozytor");
     const before=r.game.window.dutySnapshot();
     const result = await r.game.command(q);
+    if(q.op==="season")province.tick(r);
     r.game.window.dutyCommand(users.get(s.uid).nick,q,before);
     if(q.op==="ewid")await persist(r);
     frame(r);
@@ -608,7 +611,7 @@ async function handle(s, q) {
 const alias = /^([a-z0-9_]{3,24})@nick\.swd-psp\.invalid$/;
 io.use(async (s, next) => {
   try {
-    s.county=s.handshake.auth.county==="pulawski"?"pulawski":s.handshake.auth.county==="opolski"?"opolski":"lubelski";
+    s.county=s.handshake.auth.county==="skkw"?"skkw":s.handshake.auth.county==="pulawski"?"pulawski":s.handshake.auth.county==="opolski"?"opolski":"lubelski";
     const t = await auth.verifyIdToken(s.handshake.auth.token, true);
     const name = t.email?.match(alias)?.[1],
       nick = s.handshake.auth.nick;

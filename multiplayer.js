@@ -55,6 +55,7 @@ function pzrAssignments(list) {
 }
 function swdGearSignature(list){return JSON.stringify(list.flatMap(e=>(e.vehicles||[]).filter(v=>v.gear&&v.phase!=='DONE').map(v=>[v.gear.id,v.phase])));}
 function swdFrame(json) {
+  window.swdSharedWeather=true;
   const old = swdState(), incoming=JSON.parse(json);
   if(incoming.eventDelta){const d=incoming.eventDelta, byId=new Map(old.events.map(e=>[e.id,e]));for(const id of d.removed)byId.delete(id);for(const e of d.changed)byId.set(e.id,e);incoming.events=d.order.map(id=>byId.get(id)).filter(Boolean);delete incoming.eventDelta;}
   const data = { ...old, ...incoming },

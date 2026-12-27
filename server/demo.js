@@ -14,7 +14,7 @@ if (
 const local = "http://127.0.0.1:8800";
 const uid = "demo-admin";
 const files = new Set([
-  "login.html",
+  "login.html", "skkw.html", "skkw.css",
   "index.html",
   "login.css",
   "style.css",

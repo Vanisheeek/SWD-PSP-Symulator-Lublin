@@ -18,7 +18,7 @@ function pickDistrictTown(){
  return town;
 }
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = isDistrictDesk?"SWDST 8.32 • SKKP "+deskPlace:"SWDST 8.32 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = isDistrictDesk?"SWDST 8.33 • SKKP "+deskPlace:"SWDST 8.33 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -1554,8 +1554,10 @@ function startWeatherEpisode() {
 }
 function scheduleAutomaticWeatherChange() {
     if (weatherRefreshTimeoutId) clearTimeout(weatherRefreshTimeoutId);
+    if(window.kwFollower||window.swdSharedWeather)return;
     const delay = (10 + Math.random() * 5) * 60 * 1000;
     weatherRefreshTimeoutId = setTimeout(() => {
+        if(window.kwFollower||window.swdSharedWeather)return;
         if(!activeWeatherEpisode&&!startWeatherEpisode()){
             currentWeather=getWeatherSnapshot(getSimulationClockParts().date);
             updateWeatherDisplay(false);
@@ -1582,7 +1584,7 @@ function updateWeatherDisplay(force = false) {
     if (!seasonPicker) {
         seasonPicker = document.createElement('select');
         seasonPicker.id = 'swd-season-picker';
-        seasonPicker.title = 'Wybierz porę roku symulacji';
+        seasonPicker.title = 'Pora roku dla wszystkich komend na tej samej zmianie';
         seasonPicker.className = 'status-box';
         seasonPicker.style.cssText = 'height:23px; max-width:120px; padding:1px 3px;';
         seasonPicker.innerHTML = '<option value="auto">Pora roku: auto</option><option value="Wiosna">Wiosna</option><option value="Lato">Lato</option><option value="Jesień">Jesień</option><option value="Zima">Zima</option>';
@@ -1597,7 +1599,7 @@ function updateWeatherDisplay(force = false) {
     const oldWeatherPicker = document.getElementById('swd-weather-picker');
     if (oldWeatherPicker) oldWeatherPicker.remove();
 
-    if ((force || !display.dataset.initialized) && !activeWeatherEpisode) {
+    if (!window.swdSharedWeather && (force || !display.dataset.initialized) && !activeWeatherEpisode) {
         currentWeather = getWeatherSnapshot(getSimulationClockParts().date);
         display.dataset.initialized = '1';
     }
@@ -4429,7 +4431,16 @@ function local822(s,t,net,extras=true){
  return extras?equip22(p,net):p;
 }
 let net822=[],retry822=0;
+function pickPulawy833(){
+ const options=pulawyS833.filter(([,town,lat,lng])=>resolveTownKey(town)&&getJRGForCoordinates(lat,lng)&&freshExpressPoint(lat,lng,.65));
+ if(!options.length)return null;
+ const [area,town,lat,lng,bearing,east]=outingPick(options);
+ const direction=east?(area==='S12'?'Kurów':'Lublin'):(area==='S12'?'Puławy':'Warszawa');
+ return {area,road:area.split('/')[0],town,lat,lng,bearing,direction,kind:'road',kmMark:''};
+}
 async function pickRandomExpresswayLocationInCounty(mainOnly=false){
+ if(isPulawy)return pickPulawy833();
+ if(isDistrictDesk)return null;
  if(!net822.length&&Date.now()>retry822){
   retry822=Date.now()+180000;
   const loading=loadLubelskiExpresswaySegments().then(data=>{net822=data});
@@ -4576,6 +4587,10 @@ async function createIncomingCPR(retries=2) {
         safeSetElementText('cpr-desc', 'Trwa pobieranie treści zgłoszenia z CPR.');
     }
     const newCprId = `WCPR-2026-${cprCounter++}`;
+    if(isPulawy&&retries===2&&Math.random()<.09){
+        const p=pickPulawy833();
+        if(p&&await patrol89(newCprId,p)){updateMapMarkers();return}
+    }
     if(isDistrictDesk)return incomingOpole(newCprId);
     if(currentCountyId==='lubelski'&&retries===2&&!isStormWeather()&&Math.random()<.055&&venue822(newCprId))return;
     if(currentCountyId==='lubelski'&&retries===2&&!isStormWeather()&&Math.random()<.13&&await generate90(newCprId))return;
@@ -4896,8 +4911,7 @@ async function createIncomingCPR(retries=2) {
     }
     rememberCprPoint(currentCPRData);
     if(!currentCPRData.dispatchKind&&!currentCPRData.monitoringAlarm)prepareLocation(currentCPRData,expresswayLocation?.approach);
-    if(!currentCPRData.dispatchKind&&!currentCPRData.search&&!currentCPRData.isExpressway&&!monitoringCall(currentCPRData)&&!landing(currentCPRData.desc)&&
-       !/Policj|Dyspozytor|monitoring/i.test(currentCPRData.caller)&&Math.random()<.22)open112(currentCPRData);
+    maybeLine833(currentCPRData);
     updateMapMarkers();
     shiftStats.cprTotalGenerated++;
     startCprFormatkaAlarm();
@@ -5394,6 +5408,12 @@ function openEditEventModal(id) {
 // Dla ekspresówek nie geokodujemy opisu typu "S17, rejon..., kierunek..."
 // jako zwykłego adresu, bo geokoder potrafi wskazać miejscowość lub złą jezdnię.
 function getCurrentIncidentCoordinates(city = '', street = '') {
+    if(isPulawy){
+      const road=pendingExpresswayEventLocation||pendingCprPoint;
+      if((pendingExpresswayEventLocation||road?.isExpressway&&road.city===city&&road.street===street)&&Number.isFinite(road.lat)&&Number.isFinite(road.lng))return {lat:road.lat,lng:road.lng,highway:road.road};
+      const prev=events.find(e=>e.id===activeEditingId&&e.highway);
+      if(prev)return {lat:prev.lat,lng:prev.lng,highway:prev.highway};
+    }
     if(isDistrictDesk){
         const point=prgExact(city,street);
         if(point)return point;
@@ -6755,6 +6775,10 @@ function generateRelatedCPR(id){
 function formatGameTime(seconds) { const n=Math.floor(seconds)%86400; return [Math.floor(n/3600),Math.floor(n/60)%60].map(x=>String(x).padStart(2,'0')).join(':'); }
 function stormZone(){const zones=['garbow','jastkow','lublin','niemce','wolka','glusk']; const e=activeWeatherEpisode; return zones[Math.min(zones.length-1,Math.max(0,Math.floor((simClockSeconds-e.startGame)/(Math.max(1,e.endGame-e.startGame)/zones.length))))];}
 function processWeatherGame(){const e=activeWeatherEpisode;
+ if(window.kwFollower){
+  if(e?.local87&&e.started&&simClockSeconds<e.endGame)tickWeather87(e);
+  return;
+ }
  if(e?.local87)return tickWeather87(e);if(!e||!e.startGame)return;if(simClockSeconds>=e.endGame){stormTail813(e);if(e.id&&e.zones)return wxClosed87(e);activeWeatherEpisode=null;currentWeather=getWeatherSnapshot(getSimulationClockParts().date);logToMainRadio('IMGW ➔ SKKM','Odwołanie ostrzeżenia – zjawisko ustąpiło.','#ffb347',false);scheduleAutomaticWeatherChange();scheduleNextAutoCPR(false);return;}if(simClockSeconds>=e.startGame&&!e.started){e.started=true;currentWeather={...currentWeather,condition:e.kind==='burza'?'burze':e.kind==='wiatr'?'silny wiatr':'ulewny deszcz',icon:e.icon};scheduleNextAutoCPR(false);}}
 const massVenues=[
  ['Lublin','Stadionowa 1','Arena Lublin – mecz piłkarski'],
@@ -10900,7 +10924,7 @@ function installView(regions,municipalities){
  roadsMain=L.layerGroup().addTo(leafletMap);
  roadStamp=null;
 }
-// Drogi OSM są wczytywane tylko w przeglądarce Lublina.
+// Drogi OSM dla Lublina i Puław są wczytywane z profilem powiatu.
 // Początek kolejki znajduje się przed zdarzeniem na tej samej jezdni.
 let jamGraph;
 function jamLine(e){
@@ -12098,6 +12122,10 @@ function fireHeadline112(first,type){
   }
  }
  return first;
+}
+function maybeLine833(c){
+    if(!c.dispatchKind&&!c.search&&!c.isExpressway&&!monitoringCall(c)&&!landing(c.desc)&&
+       !/Policj|Dyspozytor|monitoring/i.test(c.caller)&&Math.random()<.22)open112(c);
 }
 function open112(c){
  const desc=c.desc,place=c.city+', '+c.street;
@@ -13330,7 +13358,7 @@ function tickWeather87(x){
   x.started=true;x.review87=t+Math.floor((x.endGame-t)/2);
   notice87(x,'Początek zjawiska, do '+wxTime87(x.endGame));
   scheduleNextAutoCPR(false);
- }else if(t>=x.review87){delete x.review87;review87(x);if(!activeWeatherEpisode)return}
+ }else if(!window.kwFollower&&t>=x.review87){delete x.review87;review87(x);if(!activeWeatherEpisode)return}
  const temps={mroz:-8-3*x.degree,lod:-2,snieg:-3};
  if(currentWeather.alert87!==x.id||currentWeather.level87!==x.degree){
   currentWeather={...currentWeather,alert87:x.id,level87:x.degree,icon:({wiatr:'💨',mroz:'❄️',lod:'🧊',snieg:'🌨️'})[x.kind],
@@ -13922,6 +13950,13 @@ function target822(lat,lng){
  }
 }
 function upstream822(r,meters){
+ if(isPulawy){
+  const pt=jamLine({road822:{...r,size:meters}})?.path?.at(-1);
+  if(!pt)return;
+  const row=pulawyS833.find(([a,t,y,x,b])=>a===r.area&&angle822(b,r.bearing)<60&&haversineKm(...pt,y,x)<.2&&freshExpressPoint(y,x,.32));
+  if(!row)return;
+  return {road:r.road,area:r.area,direction:r.direction,town:row[1],lat:row[2],lng:row[3],bearing:row[4],kind:'tail',kmMark:''}
+ }
  let s=net822.find(x=>x.id===r.seg);if(!s)return;
  let remain=meters-s.len*r.frac;
  while(remain>0){s=s.prev;if(!s)return;remain-=s.len}

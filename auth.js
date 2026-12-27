@@ -1,4 +1,5 @@
-const swdCounty=sessionStorage.getItem("swd-county")==="pulawski"?"pulawski":sessionStorage.getItem("swd-county")==="opolski"?"opolski":"lubelski";
+const swdKW=document.body.id==='kwStation';
+const swdCounty=swdKW||(document.getElementById('county')&&sessionStorage.getItem('swd-county')==='skkw')?'skkw':sessionStorage.getItem("swd-county")==="pulawski"?"pulawski":sessionStorage.getItem("swd-county")==="opolski"?"opolski":"lubelski";
 const countyChoice=document.getElementById("county");
 if(countyChoice){
  countyChoice.value=swdCounty;
@@ -187,6 +188,20 @@ function swdIdentity() {
 async function swdAccount(u) {
   swdUser = u;
   window.provinceUI?.account(u);
+  if(swdKW){
+    if(!u.canProvince||u.status!=='active'){
+      sessionStorage.setItem('swd-error','Brak uprawnień SKKW.');
+      return location.replace('login.html');
+    }
+    if(swdJoining)return;
+    swdJoining=true;
+    try{
+      await provinceUI.board();
+      swdEl('swd-connecting')?.remove();
+      document.documentElement.style.visibility='visible';
+    }catch(e){swdJoining=false;swdMessage(e.message)}
+    return;
+  }
   if (swdLogin) {
     swdEl("login").hidden = true;
     swdEl("lobby").hidden = false;
@@ -199,7 +214,17 @@ async function swdAccount(u) {
         rejected: "Rejestracja odrzucona.",
       }[u.status] || "",
     );
-    u.shifts.forEach((names, i) => {
+    const woj=u.county==='skkw';
+    swdEl('lobby').querySelector('h1').textContent=woj?'SKKW PSP Lublin':'Wybór zmiany';
+    if(woj){
+      if(u.canProvince){
+        const b=document.createElement('button');
+        b.textContent='Rozpocznij służbę w SKKW PSP Lublin\nWszystkie komendy • zmiany I, II i III\nNa służbie w SKKW • '+(u.desks.join(', ')||'brak obsady');
+        b.onclick=()=>{sessionStorage.removeItem('swd-room');location.assign('skkw.html')};
+        swdEl('shifts').append(b);
+      }else if(u.status==='active')swdMessage('Dostęp do SKKW nadaje właściciel. Wybierz inną komendę.');
+    }
+    if(!woj)u.shifts.forEach((names, i) => {
       const b = document.createElement("button"),
         title = document.createElement("b");
       title.textContent =
@@ -217,6 +242,7 @@ async function swdAccount(u) {
       swdEl("shifts").append(b);
     });
     swdAdmin(u);
+    swdEl("resets").hidden=woj;
     return;
   }
   if (u.status !== "active" || !shiftName(swdRoom))
@@ -304,14 +330,14 @@ function swdConnect(user) {
     if (why === "io server disconnect")
       setTimeout(() => swdSocket.connect(), 1200);
   });
-  if (!swdLogin) {
+  if (!swdLogin&&!swdKW) {
     swdSocket.on("state", swdFrame);
     swdSocket.on("reset", swdReset);
     swdSocket.on("sound", swdSound);
   }
 }
 async function swdStart() {
-  if (!swdLogin && !shiftName(swdRoom)) return location.replace("login.html");
+  if (!swdLogin && !swdKW && !shiftName(swdRoom)) return location.replace("login.html");
   if (
     SWD.firebase.apiKey.startsWith("UZUPELNIJ") ||
     SWD.server.includes("UZUPELNIJ")

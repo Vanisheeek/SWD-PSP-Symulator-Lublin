@@ -71,12 +71,19 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
     const entry={county:r.county,id:r.id,live:!!r.players.size,stats:summary.stats,version};
     if(q.versions?.[r.county+'-'+r.id]===version)entry.unchanged=true;
     else entry.events=summary.events;
+    if(r.game&&entry.live){
+      const state=r.game.state();
+      entry.weather=[Number.isFinite(state.currentWeather?.temperature)?state.currentWeather.temperature+'°C':'',state.currentWeather?.condition].filter(Boolean).join(' ');
+      entry.clock=state.simClockSeconds;
+      if(q.stations===true&&!q.known?.includes?.(r.county)&&!result.some(v=>v.county===r.county&&v.stations))
+       entry.stations=summary.units.map(([name])=>{const p=state.unitExactLocations?.[name];return [name,p?.lat,p?.lng]}).filter(a=>a[1]&&a[2]);
+    }
     if(chosen){
      entry.units=summary.units;
      if(r.game){
       const state=r.game.state();
       entry.radio=logs(state.mainRadioLogs);
-      entry.weather=state.currentWeather?.condition;
+      entry.weather=[Number.isFinite(state.currentWeather?.temperature)?state.currentWeather.temperature+'°C':'',state.currentWeather?.condition].filter(Boolean).join(' ');
       entry.clock=state.simClockSeconds;
       entry.eventRadio=logs(state.events.find(e=>String(e.id)===String(q.card))?.radioLogs);
      }

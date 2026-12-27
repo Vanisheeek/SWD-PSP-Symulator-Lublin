@@ -41,8 +41,8 @@ for(const s of [b,c]){
  for(let i=0;i<60;i++)win(s).runSimulationTick();
  console.log(v.id,v.phase);assert.equal(v.phase,'ONSITE')
 }
-win(a).eval("activeWeatherEpisode={kind:'burza',degree:2,durationMinutes:40,started:true}");
-p.tick();const first=[b,c].find(s=>win(s).kwWeather());assert(first);win(first).eval('simClockSeconds=activeWeatherEpisode.startGame;processWeatherGame()');p.tick();assert([a,b,c].every(s=>win(s).kwWeather()?.kind==='burza'));
+win(a).eval("activeWeatherEpisode={id:1,kind:'burza',degree:2,durationMinutes:40,startGame:simClockSeconds,endGame:simClockSeconds+2400,zones:[],changes:[]};processWeatherGame()");
+p.tick();assert([a,b,c].every(s=>win(s).kwWeather()?.kind==='burza'&&win(s).kwWeather().started));
 const board=await p.request(kw,{action:'board'});assert.equal(board.length,3);assert(board.every(x=>x.stats?.available>0));console.log('PASS',board.map(x=>[x.county,x.events.length,x.stats.available,x.stats.storm]));
 }
 run().catch(e=>{console.error(e.stack.slice(-1000));process.exitCode=1}).finally(()=>rooms.forEach(r=>r.game.close()));

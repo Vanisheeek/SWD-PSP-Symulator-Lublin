@@ -1337,15 +1337,52 @@ function kwFleet(){
  return [...unitsPSP,...unitsOSP].flatMap(u=>!unitExactLocations[u.name]?[]:
    u.vehicles.filter(car=>ospExtraAvailable(car)&&Number(car.obsada)>0).map(car=>({u,car})));
 }
-function kwStorm(source,prior){
- if(activeWeatherEpisode)return false;
- const duration=Math.max(15,Math.min(120,Number(source.durationMinutes)||45));
- const t=simClockSeconds+1200;
- const x=activeWeatherEpisode={id:regional.wxSeq87=(regional.wxSeq87||0)+1,kind:'burza',
-  degree:source.degree||1,startGame:t,endGame:t+duration*60,durationMinutes:duration,
-  zones:[],changes:[],icon:'⛈️',kwPath:prior};
- notice87(x,'Burza nadciąga z sąsiedniego powiatu • od '+wxTime87(t)+' do '+wxTime87(x.endGame));
- return true;
+// Jedna prognoza na numer zmiany. Timery i zdarzenia pozostają w czasie lokalnej komendy.
+function kwSky(){
+ return {weather:currentWeather,season:selectedSeasonOverride,day:getSimulationClockParts().date.getTime(),
+         seconds:simClockSeconds,episode:activeWeatherEpisode};
+}
+function kwLead(){
+ if(!window.kwFollower)return;
+ window.kwFollower=false;
+ if(!activeWeatherEpisode)scheduleAutomaticWeatherChange();
+}
+function kwFollow(sky){
+ window.kwFollower=true;
+ clearTimeout(weatherRefreshTimeoutId);
+ const old=activeWeatherEpisode,src=sky.episode;
+ const change=selectedSeasonOverride!==sky.season||currentWeather.season!==sky.weather.season;
+ if(change&&regional.follow813)regional.follow813=regional.follow813.filter(o=>!o.data.wx87&&!o.data.issue87);
+ selectedSeasonOverride=sky.season;
+ const day=new Date(sky.day);
+ day.setDate(day.getDate()-Math.floor(simClockSeconds/86400));
+ simClockBaseDate=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');
+ if(old&&(!src||src.kind!==old.kind||old.kwId!==src.kwId)){
+  if(old.started&&!change)stormTail813(old);
+  if(old.id&&old.zones)wxClosed87(old,change||!old.started);
+  activeWeatherEpisode=null;
+ }
+ currentWeather={...sky.weather};
+ let replan=change||!!old!==!!src;
+ if(src){
+  const shift=simClockSeconds-sky.seconds;
+  if(!activeWeatherEpisode){
+   const zones=isDistrictDesk?opoleZones:[['Niemce','Wólka'],['Garbów','Jastków'],['Konopnica','Lublin'],['Bełżyce','Borzechów'],['Bychawa','Krzczonów']];
+   activeWeatherEpisode={id:regional.wxSeq87=(regional.wxSeq87||0)+1,kwId:src.kwId,kind:src.kind,
+    local87:src.local87,zones:src.local87?outingPick(zones).slice(0,src.degree===1?1:2):[],
+    changes:[],used87:[],count87:0,next87:Math.max(simClockSeconds+60,src.startGame+shift+120)};
+  }
+  const x=activeWeatherEpisode,began=src.started&&!x.started,changed=x.degree!==src.degree;
+  Object.assign(x,{degree:src.degree,started:src.started,startGame:src.startGame+shift,endGame:src.endGame+shift,
+   durationMinutes:src.durationMinutes,icon:src.icon,gust:src.gust,endsAt:src.endsAt,review87:src.review87==null?undefined:src.review87+shift});
+  if(src.local87)currentWeather.alert87=x.id;
+  if(changed||began){
+   if(changed&&!src.started&&src.kind==='burza')deskCall('weather','Ostrzeżenie o burzy od '+wxTime87(x.startGame)+'. Proszę potwierdzić przyjęcie.');
+   notice87(x,(src.started?'Zjawisko w toku':'Ostrzeżenie od '+wxTime87(x.startGame))+' do '+wxTime87(x.endGame));
+   replan=true;
+  }
+ }
+ if(replan)scheduleNextAutoCPR(false);
 }
 async function kwDispatch(seed,ids,guard){
  const chosen=kwFleet().filter(x=>ids.includes(x.car.id));

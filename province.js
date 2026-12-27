@@ -260,6 +260,8 @@ window.provinceUI=(()=>{
   if(user?.provinceDuty&&!u.provinceDuty)kwClose();
   user=u;
   if(u.status!=='active')return;
+  if(stationMode){if(!u.provinceDuty)closeBoard();else if(desk)render();return}
+  if(u.county==='skkw')return;
   const lobby=document.getElementById('lobby');
   const bar=lobby||document.querySelector('.workspace > .tabs-bar');
   if(!bar)return;
@@ -295,11 +297,107 @@ window.provinceUI=(()=>{
    if(!window.provinceRinging&&bell){bell.close();bell=null}
   }
  }
+ const stationMode=document.body.id==='kwStation';
+ let area,shift,archives,workspaceMap,paint,stations=new Map(),dutyLabel;
+ const inScope=r=>(!area.value||r.county===area.value)&&(!shift.value||r.id===Number(shift.value));
+ function scope(r){
+  area.value=r?.county||'';shift.value=r?.id||'';
+  if(r&&!r.players.length)archives.checked=true;
+  choose(r);fitMap()
+ }
+ function fitMap(){
+  const bounds={lubelski:[[50.86,22.05],[51.53,22.97]],opolski:[[50.95,21.73],[51.34,22.33]],pulawski:[[51.26,21.72],[51.68,22.4]]};
+  workspaceMap?.fitBounds(bounds[area.value]||[[50.24,21.55],[52.3,24.18]],{animate:false,padding:[8,8]})
+ }
+ function mountStation(){
+  desk=el(document.body,'main',null,'pv kwWork');
+  desk.open=true;desk.close=function(){
+   this.open=false;clearTimeout(this.next);workspaceMap?.remove();workspaceMap=null;
+   paint=null;stations.clear();this.remove();contactButton=null
+  };
+  const top=div(desk,null,'pvbar');
+  el(top,'b','SWD-PSP 8.33   •   SKKW PSP Lublin');
+  dutyLabel=div(top,'','pvfill');el(top,'span',user.nick);
+  const tools=row(desk);
+  area=select(tools,[['','Wszystkie komendy'],['lubelski','SKKM Lublin'],['opolski','SKKP Opole Lubelskie'],['pulawski','SKKP Puławy']]);
+  shift=select(tools,[['','Wszystkie zmiany'],[1,'Zmiana I'],[2,'Zmiana II'],[3,'Zmiana III']]);
+  stage=select(tools,[['live','Aktywne i CPR'],['all','Wszystkie zdarzenia'],['past','Zakończone']]);
+  filter=input(tools,'Szukaj po ID, adresie lub opisie');
+  area.onchange=shift.onchange=()=>{choose(user.crews.find(r=>area.value&&shift.value&&inScope(r)));fitMap()};
+  stage.onchange=filter.oninput=render;
+  button(tools,'Bilans',()=>overview(false));
+  desk.ops=button(tools,'Kanał KW / polecenia',openOps);kwBadge();
+  contactButton=button(tools,'☎ Łączność',contacts);badge();
+  button(tools,'Zakończ służbę',async()=>{await req('duty',{enabled:false});location.replace('login.html')});
+  const grid=div(desk,null,'pvgrid');
+  source=div(grid,null,'pvbox kwSide');
+  const center=div(grid,null,'kwCenter'),bar=div(center,null,'pvline kwMapBar');
+  const box=div(center,null,'kwMap');
+  list=div(grid,null,'pvbox kwCalls');details=div(grid,null,'pvbox kwSide kwRight');
+  status=div(desk,'Łączenie…','kwStatus');
+  button(bar,'Całe województwo',()=>scope(null));
+  const wide=button(bar,'Rozwiń mapę',()=>{wide.textContent=desk.classList.toggle('wide')?'Pokaż panele':'Rozwiń mapę';workspaceMap?.invalidateSize()});
+  const vehicles=check(bar,'Zastępy',true),bases=check(bar,'JRG / OSP',true),wx=check(bar,'Burze',true),traffic=check(bar,'Utrudnienia',true);
+  archives=check(bar,'Puste zmiany (zapis)');
+  for(const a of [vehicles,bases,wx,traffic,archives])a.onchange=render;
+  if(!window.L){div(box,'Mapa niedostępna. Sprawdź dostęp do Leaflet i odśwież stronę.');return}
+  const map=workspaceMap=L.map(box,{zoomSnap:.25});fitMap();
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);
+  const layer=L.layerGroup().addTo(map),stationLayer=L.layerGroup().addTo(map);
+  let stamp='';
+  map.on('zoomend',()=>{if(desk?.open)render()});
+  paint=items=>{
+   layer.clearLayers();
+   const selected=all.filter(r=>inScope(r)&&(r.live||archives.checked)&&!r.error),zoom=map.getZoom();
+   const used=new Map();
+   const marker=(p,caption,kind,tip,r,e)=>{
+    if(!p||!p.every(Number.isFinite)||!p[0]||!p[1])return;
+    const label=document.createElement('span');label.className='kwMarker '+kind;label.textContent=caption;
+    const point=map.project(p,zoom),key=Math.round(point.x/70)+'-'+Math.round(point.y/24);
+    const count=used.get(key)||0;used.set(key,count+1);
+    label.style.top=(count%2?1:-1)*Math.ceil(count/2)*24+'px';
+    const tooltip=document.createElement('span');tooltip.textContent=roomLabel(roomKey(r))+(r.live?'':' • zapis')+'\n'+tip;
+    L.marker(p,{icon:L.divIcon({className:'',html:label,iconSize:[0,0]}),zIndexOffset:1000}).addTo(layer).bindTooltip(tooltip).on('click',()=>{
+     desk.classList.remove('wide');map.invalidateSize();choose(r,e.id);
+    })
+   };
+   const bs=[...new Set(selected.map(r=>r.county))],sig=[bases.checked,zoom,...bs.map(c=>c+stations.get(c)?.length)].join('/');
+   if(sig!==stamp){
+    stamp=sig;stationLayer.clearLayers();
+    if(bases.checked)for(const county of bs)for(const [name,lat,lng] of stations.get(county)||[]){
+     const osp=/OSP/i.test(name);
+     if(osp&&zoom<10)continue;
+     const a=document.createElement('span');a.textContent=name;
+     L.circleMarker([lat,lng],{radius:osp?4:6,color:'#fff',weight:1,fillColor:osp?'#178353':'#0a246a',fillOpacity:1}).addTo(stationLayer)
+      .bindTooltip(a,{permanent:zoom>=13||!osp&&zoom>=10,direction:'right'}).on('click',()=>{area.value=county;area.onchange()})
+    }
+   }
+   for(const r of selected){
+    if(wx.checked&&r.stats?.storm){
+     const t=document.createElement('span');t.textContent=roomLabel(roomKey(r))+' • '+r.stats.storm+' (obszar orientacyjny)';
+     L.circle({lubelski:[51.25,22.56],opolski:[51.14,21.97],pulawski:[51.41,21.97]}[r.county],{radius:15000,color:'#693b9b',fillOpacity:.08,weight:2,dashArray:'6 5'}).addTo(layer).bindTooltip(t)
+    }
+    if(traffic.checked)for(const path of r.stats?.roads||[])L.polyline(path,{weight:5,color:'#cf1717'}).addTo(layer);
+    for(const e of r.events){
+     if(traffic.checked&&e.jam?.path)L.polyline(e.jam.path,{color:'#e00000',weight:6}).addTo(layer).bindTooltip('Zator '+Number(e.jam.size)+' m');
+     if(vehicles.checked)for(const v of e.cars)if(v.pos)marker(v.pos,v.id,v.phase==='RETURN'?'back':'truck',v.unit+' • '+phase[v.phase],r,e)
+    }
+   }
+   for(const {e,r,active} of items)if(active){
+    const cpr=e.status==='CPR',prefix={lubelski:'LU',opolski:'OP',pulawski:'PU'}[r.county];
+    const label=(r.players.length?'':'ZAPIS ')+(cpr?'☎ CPR':'🚨 '+prefix+' '+shiftName(r.id)+' • ID '+e.id)+(zoom>=10?' '+e.city:'');
+    marker([Number(e.lat),Number(e.lng)],label,cpr?'cpr':'',[e.city,e.street,e.desc].filter(Boolean).join(' '),all.find(x=>roomKey(x)===roomKey(r)),e)
+   }
+  }
+ }
  async function board(){
   if(!user?.canProvince)return;
   if(desk?.open)return;
   if(!user.provinceDuty)await req('duty',{enabled:true});
   if(!user?.canProvince)return;
+  if(stationMode){
+   mountStation();timer=setInterval(refresh,5000);await refresh();return
+  }
   desk=popup('SKKW Lublin • podgląd wojewódzki',1310);
   const own=desk;
   desk.onclose=()=>{if(desk===own){clearInterval(timer);desk=null;all=[]}};
@@ -321,9 +419,10 @@ window.provinceUI=(()=>{
   target.loading=true;
   const r=user.crews.find(x=>roomKey(x)===selection);
   try{
-   const data=await req('board',{county:r?.county,id:r?.id,card,versions:Object.fromEntries(all.map(r=>[roomKey(r),r.version]))});
+   const data=await req('board',{stations:stationMode,known:[...stations.keys()],county:r?.county,id:r?.id,card,versions:Object.fromEntries(all.map(r=>[roomKey(r),r.version]))});
    if(desk!==target||!user?.canProvince)return;
    all=data.map(item=>{
+    if(item.stations)stations.set(item.county,item.stations);
     if(item.unchanged)item.events=all.find(r=>roomKey(r)===roomKey(item))?.events||[];
     return item;
    });render();redrawMap?.();
@@ -340,14 +439,16 @@ window.provinceUI=(()=>{
   source.replaceChildren();list.replaceChildren();details.replaceChildren();
   const rooms=user.crews||[];
   const items=[];
-  button(source,'Wszystkie komendy',()=>choose(null),'pvroom'+(!selection?' picked':''));
+  if(stationMode)dutyLabel.textContent='Obsada SKKW • '+(user.desks||[]).join(', ');
+  button(source,'Wszystkie komendy',()=>stationMode?scope(null):choose(null),'pvroom'+(!selection?' picked':''));
   for(const r of rooms){
    const key=roomKey(r),data=all.find(x=>roomKey(x)===key);
    const live=(data?.events||[]).filter(e=>['ACTIVE','CPR'].includes(e.status)).length;
    if(r.id===1)title(source,r.name.split(' • ')[0]);
-   const b=button(source,'Zmiana '+shiftName(r.id)+' • '+r.players.length+'/3 • '+live+' aktyw. '+(data?.error?'⚠':!r.players.length?'(zapis)':''),()=>choose(r),'pvroom'+(selection===key?' picked':''));
+   const extra=stationMode?'\n'+(r.players.map(p=>p.nick).join(', ')||'Wolna')+(data?.live&&Number.isFinite(data.clock)?'\n'+new Date(data.clock*1000).toISOString().slice(11,16)+' • '+(data.stats?.storm||data.weather||''):''):'';
+   const b=button(source,'Zmiana '+shiftName(r.id)+' • '+r.players.length+'/3 • '+live+' aktyw. '+(data?.error?'⚠':!r.players.length?'(zapis)':'')+extra,()=>stationMode?scope(r):choose(r),'pvroom'+(selection===key?' picked':''));
    b.title=r.players.map(p=>p.nick).join(', ');
-   if(selection&&key!==selection)continue;
+   if(stationMode?(!inScope(r)||!data?.live&&!archives.checked):selection&&key!==selection)continue;
    for(const e of data?.events||[]){
     const active=['ACTIVE','CPR'].includes(e.status);
     if(stage.value==='live'&&!active||stage.value==='past'&&active)continue;
@@ -357,17 +458,24 @@ window.provinceUI=(()=>{
   }
   items.sort((a,b)=>Number(b.active)-Number(a.active));
   status.textContent='Zdarzenia • '+items.length+'    |    Aktualizacja co 5 s    |    Nieobsadzone zmiany pokazują ostatni zapis.'+(all.some(a=>a.error)?' ⚠ Nie odczytano części zapisów.':'');
+  if(stationMode){
+   status.textContent='SKKW PSP Lublin   |   Obsadzonych zmian '+all.filter(r=>r.live).length+'/9   |   Widocznych kart '+items.length+'   |   '+(all.some(r=>r.error)?'⚠ Niepełne dane':'Odświeżanie co 5 s')+'   |   JRG i komendy • granatowe    OSP • zielone od zbliżenia 10    Burze • obszar orientacyjny';
+   paint?.(items)
+  }
   if(!items.length)div(list,'Brak zdarzeń w tym widoku.');
   const table=el(list,'table'),head=el(table,'tr');
   for(const t of ['Zmiana','ID / czas','Stan','Adres i zgłoszenie','SiS'])el(head,'th',t);
   for(const {e,r,active} of items){
    const tr=el(table,'tr');tr.tabIndex=0;
    if(selection===roomKey(r)&&card===String(e.id))tr.className='picked';
-   el(tr,'td',r.name);el(tr,'td',e.id+' • '+(e.time||'—'));
+   el(tr,'td',r.name+(stationMode&&!r.players.length?' (zapis)':''));el(tr,'td',e.id+' • '+(e.time||'—'));
    el(tr,'td',e.status==='CPR'?'CPR':active?e.type:'Zamknięte',active?'pvred':'');
    const cell=el(tr,'td');el(cell,'b',[e.city,e.street].filter(Boolean).join(', '));div(cell,e.desc);
    el(tr,'td',e.cars.filter(v=>v.phase!=='DONE').length);
-   tr.onclick=()=>choose(r,e.id);tr.onkeydown=ev=>{if(ev.key==='Enter')tr.click()}
+   tr.onclick=()=>{
+    choose(r,e.id);
+    if(stationMode&&e.lat&&e.lng)workspaceMap?.setView([e.lat,e.lng],14)
+   };tr.onkeydown=ev=>{if(ev.key==='Enter')tr.click()}
   }
   const r=rooms.find(x=>roomKey(x)===selection),data=all.find(x=>roomKey(x)===selection);
   if(r){
@@ -382,6 +490,10 @@ window.provinceUI=(()=>{
    }
    const e=data?.events.find(e=>String(e.id)===card);
    if(e){
+    if(stationMode){
+     title(details,[e.city,e.street].filter(Boolean).join(', '));div(details,e.desc);
+     if(e.lat&&e.lng)button(details,'Wyśrodkuj na mapie',()=>workspaceMap?.setView([e.lat,e.lng],15));
+    }
     if(r.players.length&&e.status==='ACTIVE'&&e.type!=='PZR')button(details,'Żądaj meldunku',()=>sendReport(r,e));
     title(details,'Karta '+e.id+' • '+e.type);
     if(e.type!=='PZR'&&e.status!=='CPR'&&(e.ewid||e.year))div(details,'EWID • '+(e.ewid||({lubelski:'300',opolski:'480',pulawski:'500'}[r.county]+'[L]'+String(e.id).padStart(4,'0')+'/'+e.year)));
@@ -416,12 +528,16 @@ window.provinceUI=(()=>{
    }
    button(d,call.incoming&&call.state==='ringing'?'Odrzuć':'Rozłącz',()=>req('end',{callId:call.id}));
   }else{
-   if(document.getElementById('lobby')===null){
+   if(!stationMode&&document.getElementById('lobby')===null){
     const l=row(d);title(l,'Dyżurni SKKW');
     for(const name of (user.desks||[]).filter(n=>n!==user.nick)){
      button(l,'☎ '+name,()=>dial(null,name,false));button(l,'Napisz • '+name,()=>writeTo({county:user.county,id:swdRoom},name,false))
     }
     if(l.children.length===1)div(l,'Brak innych dyżurnych SKKW online.');
+   }
+   if(stationMode)for(const r of user.crews.filter(x=>x.players.length)){
+    const line=row(d);title(line,r.name);button(line,'Zadzwoń',()=>dial(r,'',true));
+    for(const p of r.players)button(line,'Napisz • '+p.nick,()=>writeTo(r,p.nick,true))
    }
    if(user.provinceDuty)button(d,'Wybierz zmianę w SKKW',()=>{d.close();return board()});
   }
