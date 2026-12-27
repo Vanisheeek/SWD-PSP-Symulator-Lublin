@@ -1726,22 +1726,22 @@ var RAW_PROFILES = [
     [
      [
       "480[L]55",
-      "SLBus Ford Transit Custom",
+      "SLBus Ford Transit",
       3
      ],
      [
       "480[L]81",
-      "SLKw Opel Vivaro",
+      "SLKw Ford Transit",
       2
      ],
      [
       "480[L]91",
-      "SLOp Honda Civic",
+      "SLOp Mitsubishi ASX",
       1
      ],
      [
       "480[L]92",
-      "SLRR Ford Ranger",
+      "Toyota Hilux",
       2
      ]
     ]
@@ -1771,7 +1771,7 @@ var RAW_PROFILES = [
      ],
      [
       "481[L]53",
-      "SHD 23 MAN TGL",
+      "SHD-23 MAN TGL",
       2
      ],
      [
@@ -1781,7 +1781,7 @@ var RAW_PROFILES = [
      ],
      [
       "481[L]91",
-      "SLRr Škoda Kodiaq",
+      "SLRr Škoda Karoq",
       1
      ]
     ]
@@ -2469,6 +2469,106 @@ var RAW_PROFILES = [
      [
       "487[L]83",
       "GBA 1,6/16 Iveco Magirus",
+      6
+     ]
+    ]
+   ],
+   [
+    "OSP Trzebiesza",
+    "Trzebiesza",
+    "Trzebiesza 1",
+    51.1669477,
+    22.0161869,
+    true,
+    [
+     [
+      "487[L]66",
+      "GBA 2,5/16 Star 244",
+      6
+     ]
+    ]
+   ],
+   [
+    "OSP Głusko",
+    "Głusko Duże",
+    "Głusko Duże 1B",
+    51.2063516,
+    22.0021288,
+    true,
+    [
+     [
+      "487[L]46",
+      "SLRr Ford Transit",
+      6
+     ]
+    ]
+   ],
+   [
+    "OSP Dąbrowa Wronowska",
+    "Dąbrowa Wronowska",
+    "Dąbrowa Wronowska 13",
+    51.1610733,
+    22.1115788,
+    true,
+    [
+     [
+      "487[L]71",
+      "GBA 2,5/16 Star-Man",
+      6
+     ],
+     [
+      "487[L]77",
+      "SLOp Renault Trafic",
+      6
+     ]
+    ]
+   ],
+   [
+    "OSP Wandalin",
+    "Wandalin",
+    "Wandalin 46a",
+    51.0681181,
+    22.015144,
+    true,
+    [
+     [
+      "487[L]67",
+      "GBA 2,5/16 Steyer MAN",
+      6
+     ],
+     [
+      "487[L]68",
+      "GLM Ford Transit",
+      6
+     ]
+    ]
+   ],
+   [
+    "OSP Kaliszany-Kolonia",
+    "Kaliszany-Kolonia",
+    "Kaliszany-Kolonia 50a",
+    51.0815283,
+    21.8106717,
+    true,
+    [
+     [
+      "487[L]33",
+      "GLBM 1/16 Iveco Daily",
+      6
+     ]
+    ]
+   ],
+   [
+    "OSP Niedźwiada Duża",
+    "Niedźwiada Duża",
+    "Niedźwiada Duża 25A",
+    51.1831975,
+    21.8709795,
+    true,
+    [
+     [
+      "487[L]53",
+      "GBA 2,5/16 Iveco Magirus",
       6
      ]
     ]

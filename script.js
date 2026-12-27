@@ -3026,7 +3026,7 @@ function updateMapMarkers() {
                 iconSize: [0, 0], iconAnchor: [0, 0]
             })
         });
-        marker.bindPopup(`<div style="min-width:220px; color:#000;"><div style="font-weight:bold; color:${borderColor}; font-size:12px;">${u.name}</div><div style="font-size:10px; color:#222; border-bottom:1px solid #ccc; margin-bottom:4px; padding-bottom:3px;">📍 <b>Adres:</b> ${loc.address}</div>${isDistrictDesk?'<a href="https://www.google.com/maps/search/?api=1&amp;query='+loc.lat+'%2C'+loc.lng+'" target="_blank" rel="noopener noreferrer">Pokaż w Mapach Google</a>':''}${vehListHtml}</div>`);
+        marker.bindPopup(`<div style="min-width:220px; color:#000;"><div style="font-weight:bold; color:${borderColor}; font-size:12px;">${u.name}</div><div style="font-size:10px; color:#222; border-bottom:1px solid #ccc; margin-bottom:4px; padding-bottom:3px;">📍 <b>Adres:</b> ${loc.address}${isDistrictDesk&&!isPulawy?'<br><b>GPS</b> '+Number(loc.lat).toFixed(7)+'° N, '+Number(loc.lng).toFixed(7)+'° E':''}</div>${isDistrictDesk?'<a href="https://www.google.com/maps/search/?api=1&amp;query='+loc.lat+'%2C'+loc.lng+'" target="_blank" rel="noopener noreferrer">Pokaż w Mapach Google</a>':''}${vehListHtml}</div>`);
         stationLayer.addLayer(marker);
     });
     }

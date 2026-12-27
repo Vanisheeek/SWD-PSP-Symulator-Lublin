@@ -1,0 +1,20 @@
+Opole • aktualizacja z wersji 8.34 do 8.34.1
+
+1. Na GitHub Pages i na serwerze Node zastąp index.html, opole.js i script.js w katalogu głównym. Nie usuwaj pozostałych plików.
+2. Zrestartuj proces Node. Po aktualizacji strony naciśnij Ctrl+F5. Nie resetuj zmian.
+3. Na mapie Opola kliknij jednostkę, by zobaczyć adres i GPS.
+
+Współrzędne remiz w kolejności szerokość N, długość E
+OSP Trzebiesza • Trzebiesza 1 • 51.1669477, 22.0161869
+OSP Głusko • Głusko Duże 1B • 51.2063516, 22.0021288
+OSP Dąbrowa Wronowska • Dąbrowa Wronowska 13 • 51.1610733, 22.1115788
+OSP Wandalin • Wandalin 46a • 51.0681181, 22.0151440
+OSP Kaliszany-Kolonia • Kaliszany-Kolonia 50a • 51.0815283, 21.8106717
+OSP Niedźwiada Duża • Niedźwiada Duża 25A • 51.1831975, 21.8709795
+
+Źródło punktów i obrysów budynków © OpenStreetMap contributors, ODbL 1.0, Geofabrik
+https://www.openstreetmap.org/copyright
+Obiekty OSM w kolejności listy
+way/963308852, way/180355160, way/1497486508, way/918797060, way/682129784, node/13461228306.
+Współrzędne wskazują remizy, niekoniecznie bramy wyjazdowe. Dąbrowa Wronowska 13 to adres budynku remizy według OSM.
+Pojazdy według przesłanej listy. Nowe OSP dodane poza KSRG z dotychczasowym losowaniem obsady i selektem Opola.
