@@ -78,22 +78,42 @@ window.provinceUI=(()=>{
   if(!data.live.length){div(d,'Brak obsadzonych zmian.');return}
   const host=select(top,data.live.map(n=>[n.key,'Gospodarz • '+n.name]));
   const box=div(d),l=row(d),m=input(l,'Polecenie lub scenariusz ćwiczeń');
-  let station,checks;
+  let station,checks,version=0;
   async function load(){
-   const k=host.value;
+   const k=host.value,v=++version;
    box.replaceChildren();station=null;
    const places=await kw('stations',{host:k});
-   if(k!==host.value)return;
-   title(box,'Punkt koncentracji');station=select(box,places.map(x=>[x,x]));
+   if(v!==version)return;
+   title(box,'Punkt koncentracji');const point=select(box,places.map(x=>[x,x]));
    title(box,'Komendy uczestniczące • ta sama zmiana');
    checks=data.live.filter(n=>n.id===data.live.find(x=>x.key===k).id).map(n=>{
-    const a=check(row(box),n.name,true);a.disabled=n.key===k;return [a,n.key]
+    const a=check(row(box),n.name,true);a.disabled=n.key===k;return [a,n.key,[],n.name]
    });
+   if(kind.value==='reserve'){
+    title(box,'Wymagane zastępy • do 10 na komendę');
+    div(box,'Bez zaznaczenia skład wybiera dyżurny komendy.');
+    await Promise.all(checks.map(async ([a,key,entries,name])=>{
+     const list=el(box,'details'),head=el(list,'summary',name);
+     a.onchange=()=>list.hidden=!a.checked;
+     const filter=input(row(list),'Jednostka, numer lub typ');
+     const cars=div(list,null,'pvbox');cars.style.maxHeight='22vh';
+     const fleet=await kw('fleet',{host:key});
+     if(!fleet.length)div(cars,'Brak dostępnych zastępów.');
+     for(const [id,text] of fleet){
+      const line=div(cars),pick=check(line,text);
+      entries.push([pick,id,line]);
+      pick.onchange=()=>head.textContent=name+' • '+entries.filter(([c])=>c.checked).length+' / 10';
+     }
+     filter.oninput=()=>{for(const [,id,line] of entries)line.hidden=!line.textContent.toLowerCase().includes(filter.value.toLowerCase())};
+    }));
+   }
+   if(v===version)station=point;
   }
-  host.onchange=()=>load().catch(e=>alert(e.message));await load();
+  kind.onchange=host.onchange=()=>load().catch(e=>alert(e.message));await load();
   submit(l,'Wyślij',async()=>{
    if(!station?.value||!m.value.trim())throw Error('Wybierz punkt i podaj treść.');
-   await kw('create',{kind:kind.value,host:host.value,station:station.value,text:m.value,to:checks.filter(([a])=>a.checked).map(x=>x[1])});
+   const required=kind.value==='reserve'?Object.fromEntries(checks.filter(([a])=>a.checked).map(([,key,entries])=>[key,entries.filter(([c])=>c.checked).map(x=>x[1])])):undefined;
+   await kw('create',{required,kind:kind.value,host:host.value,station:station.value,text:m.value,to:checks.filter(([a])=>a.checked).map(x=>x[1])});
    d.close()
   })
  }
@@ -109,16 +129,21 @@ window.provinceUI=(()=>{
   const bottom=row(d),m=input(bottom,'Jakiej pomocy potrzebujesz?');
   submit(bottom,'Wyślij',async()=>{await kw('create',{kind:kind.value,card:Number(event.value),to:[target.value],text:m.value});d.close()})
  }
- async function respond(t,cmd){
+ async function respond(t,cmd,mine){
   const d=modal(t.label+' • '+[t.seed.city,t.seed.street].join(' '),750);
   div(d,t.seed.desc);div(d,t.text);
+  const required=cmd==='more'?[]:t.required?.[mine]||[];
+  if(required.length)title(d,'Wymagane przez SKKW • '+required.join(', '));
   const dispatch=cmd!=='decline'&&t.kind!=='report',choices=[];
   if(dispatch){
    const search=input(row(d),'Filtruj po jednostce, numerze lub typie');
    const box=div(d,null,'pvbox');box.style.maxHeight='44vh';
    for(const [id,text] of await kw('fleet')){
-    const line=div(box);choices.push([check(line,text),id,line])
+    const line=div(box),must=required.includes(id),pick=check(line,(must?'★ ':'')+text,must);
+    pick.disabled=must;choices.push([pick,id,line])
    }
+   const absent=required.filter(id=>!choices.some(x=>x[1]===id));
+   if(absent.length)div(d,'Niedostępne • '+absent.join(', ')+'. Zamknij okno i przekaż odmowę z powodem.','pvred');
    if(!choices.length)div(box,'Brak wolnych zastępów.');
    search.oninput=()=>{for(const [,id,line] of choices)line.hidden=!line.textContent.toLowerCase().includes(search.value.toLowerCase())}
   }
@@ -158,14 +183,15 @@ window.provinceUI=(()=>{
      div(jobs,(t.card?'ID '+t.card+' • ':'')+[t.seed.city,t.seed.street].filter(Boolean).join(', '));
      div(jobs,[...new Set([t.seed.desc,t.text])].filter(Boolean).join('\n'));
      for(const k of t.to){
+      if(t.required?.[k]?.length)div(jobs,roomLabel(k)+' • wymagane: '+t.required[k].join(', '),'pvhead');
       const a=t.answers[k];div(jobs,roomLabel(k)+' • '+(a?a.from+' • '+a.status+' '+a.text:t.expired?'Karta źródłowa zamknięta':'Oczekuje'),a?.card?'pvgreen':'pvtext');
      }
      for(const c of t.cards)div(jobs,roomLabel(c.room)+' • ID '+c.id+' • '+c.cars.map(([id,p])=>id+' '+(phase[p]||p)).join(', ')+(c.report?'\n'+c.report:''));
      const buttons=row(jobs);
      if(pending){
-      button(buttons,t.kind==='report'?'Złóż meldunek':'Wybierz zastępy',()=>respond(t,'accept'));
-      button(buttons,'Odmów',()=>respond(t,'decline'))
-     }else if(t.answers[data.mine]?.card&&t.cards.some(c=>c.room===data.mine))button(buttons,'Doślij zastępy',()=>respond(t,'more'));
+      button(buttons,t.kind==='report'?'Złóż meldunek':'Wybierz zastępy',()=>respond(t,'accept',data.mine));
+      button(buttons,'Odmów',()=>respond(t,'decline',data.mine))
+     }else if(t.answers[data.mine]?.card&&t.cards.some(c=>c.room===data.mine))button(buttons,'Doślij zastępy',()=>respond(t,'more',data.mine));
      button(buttons,'Wiadomość do uczestników',()=>{
       const note=modal(t.label),line=row(note),txt=input(line,'Treść');
       submit(line,'Wyślij',async()=>{await kw('note',{task:t.id,text:txt.value});note.close()})

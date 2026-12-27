@@ -67,7 +67,9 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
    return publish(announcement?'Ogłoszenie':'Radio KW',msg,null,announcement||kw&&q.desk?'SKKW • '+nick(s):from);
   }
   if(q.cmd==='fleet'){
-   ok(r);return r.game.window.kwFleet().map(({u,car})=>[car.id,u.name+' • '+car.id+' '+car.name+' • '+car.obsada+' os.']);
+   const target=q.host?find(q.host):r;
+   ok((!q.host||kw)&&active(target),'Komenda niedostępna.');
+   return target.game.window.kwFleet().map(({u,car})=>[car.id,u.name+' • '+car.id+' '+car.name+' • '+car.obsada+' os.']);
   }
   if(q.cmd==='stations'){
    ok(kw);const n=find(q.host);ok(active(n));
@@ -83,6 +85,16 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
    if(order){
     ok(msg&&to.includes(q.host),'Wybierz komendę gospodarza i wpisz polecenie.');
     ok(typeof q.station==='string');const p=find(q.host).game.state().unitExactLocations[q.station];ok(coords(p));
+    if(kind==='reserve'&&q.required){
+     t.required={};
+     for(const n of targets){
+      const ids=q.required[key(n)]||[];
+      ok(Array.isArray(ids)&&ids.length<=10&&new Set(ids).size===ids.length,'Maksymalnie 10 różnych zastępów na komendę.');
+      const fleet=n.game.window.kwFleet();
+      ok(ids.every(id=>fleet.some(x=>x.car.id===id)),'Zmiana dostępności w '+roomName(n)+'. Otwórz polecenie ponownie.');
+      t.required[key(n)]=ids;
+     }
+    }
     t.seed={city:q.station,street:p.address||'',lat:p.lat,lng:p.lng,desc:t.label+' • '+msg,type:'MZ',subtype:t.label};
    }else{
     const n=kind==='report'?targets[0]:r;
@@ -122,10 +134,11 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
     }
     guard();
     let answer={from,text:msg};
-    if(q.cmd==='decline')answer.status='Odmowa';
+    if(q.cmd==='decline'){if(t.required?.[mine]?.length)ok(msg,'Podaj powód odmowy.');answer.status='Odmowa'}
     else if(t.kind==='report'){ok(msg,'Wpisz meldunek.');answer.status='Meldunek'}
     else{
      ok(Array.isArray(q.ids)&&q.ids.length&&q.ids.length<=10&&q.ids.every(x=>typeof x==='string'),'Wybierz od 1 do 10 zastępów.');
+     if(!more&&t.required?.[mine]?.length)ok(t.required[mine].every(id=>q.ids.includes(id)),'Wybierz wszystkie wymagane zastępy lub przekaż odmowę z powodem.');
      const original=t.source&&sourceCard(t);
      const seed={...t.seed,kwGroup:t.group,kwKind:t.kind};
      if(original?.people)seed.people=structuredClone(original.people);
