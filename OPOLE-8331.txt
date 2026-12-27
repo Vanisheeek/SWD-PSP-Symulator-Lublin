@@ -1,0 +1,17 @@
+Opole Lubelskie • aktualizacja do pełnej wersji 8.33
+
+1. Zachowaj kopię obecnych plików i zapisu. Nie resetuj zmian.
+2. GitHub Pages – podmień index.html i opole.js w głównym katalogu klienta.
+3. Na hostingu Node podmień index.html i opole.js w głównym katalogu gry.
+   W katalogu server podmień engine.js, bh3.js i province.js. Dodaj opole-fleet.js.
+   Scal katalogi. Pozostałe pliki serwera i konfigurację zostaw na miejscu.
+4. Uruchom ponownie proces Node. Po publikacji strony użyj Ctrl+F5.
+5. Przy pierwszym wejściu na zmianę Opola sprawdź konsolę hostingu.
+   Dla dołączonego profilu zobaczysz „opole.js 19c4a42402fb”.
+   W posterunku Poniatowa powinien pojawić się 481[L]25, w JRG 481[L]91 Škoda Kodiaq,
+   a w Boiskach dwie pozycje S.1 i S.2 z numerami 489[L]34 oraz 489[L]35.
+
+Dla standardowego zapisu 8.33 profil ma 69 pojazdów. Pozostawiono dodatkowe pojazdy
+wprowadzone ręcznie w symulatorze. Zamknięte karty zachowują historyczne numery.
+Jeżeli 481[L]23 i 481[L]25 są jednocześnie w akcji w mieszanym zapisie, starego
+wozu nie usuwamy w trakcie działań. Po powrocie obu ponownie wczytaj zmianę na serwerze.

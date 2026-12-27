@@ -50,7 +50,7 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
    cache.set(r,summary);return summary;
   }
   if(!cache.has(r)){
-   const pending=r.ref.get().then(res=>{const raw=res.val();return snapshot(raw?JSON.parse(raw):null)});
+   const pending=r.ref.get().then(res=>{const raw=res.val();const state=raw?JSON.parse(raw):null;return snapshot(r.county==="opolski"?require("./opole-fleet").preview(state):state)});
    cache.set(r,pending);
    try{const data=await pending;if(cache.get(r)===pending)cache.set(r,data)}
    catch(error){if(cache.get(r)===pending)cache.delete(r);throw error}

@@ -162,6 +162,7 @@ return async function engine(saved, sound, county="lubelski") {
   if (saved) {
     const profile = w.swdState();
     if(county==='opolski'){
+      require('./opole-fleet').migrate(saved,profile);
       const oldName='OSP Ratoszyn Drugi',newName='OSP Ratoszyn';
       saved.unitsOSP=(saved.unitsOSP||[]).filter(u=>{
         if(u.vehicles?.length)return true;
