@@ -1,9 +1,9 @@
 // © OpenStreetMap contributors, ODbL 1.0, Geofabrik. https://www.openstreetmap.org/copyright
 // Lubartów • KP PSP, JRG, OSP, miejscowości, adresy
 // KSRG wg https://www.gov.pl/web/kppsp-lubartow/wlaczone-do-ksrg
-// GBA (symulacja) = numer, typ i obsada zastępcze. Arch. = dane historyczne.
-// Obsady służą rozgrywce. Adresy remiz wg punktów OSM i najbliższych budynków.
-// Wiersz pojazdu zawiera numer operacyjny, opis oraz liczbę osób.
+// 8.40 • Stan rozpoznania 28.12.2026. Szczegóły w Weryfikacja-Lubartow.html.
+// Bez potwierdzonego numeru używana jest nazwa, a nie fikcyjny kryptonim.
+// Liczby osób to parametry gry. Flota obejmuje także starsze i niepewne dane.
 var RAW_PROFILES = [
   {
     "id": "lubartowski",
@@ -21,17 +21,18 @@ var RAW_PROFILES = [
         "KP PSP Lubartów", "Wincentów", "Wincentów 112",
         51.482586, 22.589774, true,
         [
-          ["450[L]92","SLRr Toyota Hilux",3]
+          ["Hilux", "SLRr Toyota Hilux 2.4 D-4D", 3]
         ]
       ],
       [
         "JRG Lubartów", "Wincentów", "Wincentów 112",
         51.482586, 22.589774, true,
         [
-          ["451[L]21","GBA 4,7/40 MAN TGM 18.320/Stolarczyk",6],
-          ["451[L]22","GBARt (typ symulowany)",6],
-          ["451[L]27","GCBA 5/40 MAN TGM 18.320/Stolarczyk",6],
-          ["451[L]51","SD MAN TGL",2]
+          ["451[L]21", "GBA 4,7/40 MAN TGM 18.320/Stolarczyk", 4],
+          ["451[L]22", "GBA 2,5/20 MAN TGL 12.250/Stolarczyk", 6],
+          ["451[L]26", "GCBA 9,5/50 Scania G440/WISS", 3],
+          ["451[L]27", "GCBA 5/40 MAN TGM 18.320/Stolarczyk", 6],
+          ["451[L]51", "SD – drabina mechaniczna", 2]
         ]
       ]
     ],
@@ -40,373 +41,345 @@ var RAW_PROFILES = [
         "OSP KSRG Abramów", "Abramów", "Abramów, Lubartowska 9",
         51.4560306, 22.3169249, true,
         [
-          ["459[L]51","GBA (symulacja)",6]
+          ["459[L]08", "GCBA 5/32 Scania P400/WISS", 6]
         ]
       ],
       [
         "OSP KSRG Firlej", "Firlej", "Firlej, Rynek 13",
         51.558978, 22.50967, true,
         [
-          ["459[L]52","GBA (symulacja)",6]
+          ["Firlej", "MAN TGM 13.290/Stolarczyk", 6]
         ]
       ],
       [
         "OSP KSRG Jeziorzany", "Jeziorzany", "Jeziorzany, Rynek 35",
         51.6004395, 22.2783481, true,
         [
-          ["459[L]53","GBA (symulacja)",6]
+          ["459[L]21", "GLBM 0,2/0,5 Volkswagen Crafter/Perfect", 6],
+          ["Jeziorzany Scania", "GCBA 5/32 Scania", 6]
         ]
       ],
       [
         "OSP KSRG Kamionka", "Kamionka", "Kamionka, Grobelna 14",
         51.4677164, 22.4599296, true,
         [
-          ["459[L]54","GBA (symulacja)",6]
+          ["Kamionka", "GBA", 6]
         ]
       ],
       [
         "OSP KSRG Samoklęski Wieś", "Samoklęski", "Samoklęski 55",
         51.4505023, 22.4221791, true,
         [
-          ["459[L]55","GBA (symulacja)",6]
+          ["Samoklęski Wieś", "GBA", 6]
         ]
       ],
       [
         "OSP KSRG Kock", "Kock", "Kock, Wojska Polskiego 31",
         51.6396506, 22.4445203, true,
         [
-          ["459[L]56","GBA (symulacja)",6]
+          ["Kock", "Renault – samochód bojowy", 6],
+          ["Kock łódź", "Łódź płaskodenna", 1]
         ]
       ],
       [
         "OSP KSRG Brzeziny", "Brzeziny", "Brzeziny 169",
         51.5184848, 22.6107376, true,
         [
-          ["459[L]57","GBA (symulacja)",6]
+          ["459[L]51", "GBA 3/24 Iveco Eurocargo/Moto-Truck", 6],
+          ["459[L]12", "GBM 3/12 Star 266", 6],
+          ["459[L]42", "GLM Ford Transit", 6]
         ]
       ],
       [
         "OSP KSRG Michów", "Michów", "Michów, Strażacka 4",
         51.5237232, 22.3125719, true,
         [
-          ["459[L]58","GBA (symulacja)",6]
+          ["459[L]13", "GBA 3/16 Mercedes Atego", 6],
+          ["Michów Atego 1530", "GBA 3,5 Mercedes Atego 1530/Bonex", 6]
         ]
       ],
       [
         "OSP KSRG Pałecznica", "Pałecznica", "Pałecznica 80",
         51.4809813, 22.6736696, true,
         [
-          ["459[L]59","GBA (symulacja)",6]
+          ["459[L]47", "GCBA-Rt 7/45 MAN TGM 18.320/Stolarczyk", 6]
         ]
       ],
       [
         "OSP KSRG Ostrówek", "Ostrówek-Kolonia", "Ostrówek-Kolonia 57",
         51.5932919, 22.6076746, true,
         [
-          ["459[L]46","GCBA 5/32/3 Scania P400",6],
-          ["459[L]16","SLBus Mercedes Vito",3]
+          ["459[L]46", "GCBA 5/32/3 Scania P400", 6],
+          ["459[L]16", "SLBus Mercedes Vito", 9],
+          ["459[L]Q10", "Quad Polaris Sportsman 570", 1],
+          ["459[L]P10", "Przyczepka transportowa lekka", 1]
         ]
       ],
       [
         "OSP KSRG Ostrów Lubelski", "Ostrów Lubelski", "Ostrów Lubelski, Lubartowska 10",
         51.4942838, 22.8508849, true,
         [
-          ["459[L]04","GCBA 8,2/32 Tatra 815 (arch.)",3],
-          ["459[L]18","SH 18 Star 200 (arch.)",2]
+          ["459[L]18", "GCBA 5/32 Mercedes-Benz Atego", 6],
+          ["459[L]25", "SLKw Ford Transit/Frank-Cars", 3],
+          ["459[L]34", "GBA 2,5/25 Mercedes-Benz Atego 1326/Stolarczyk", 6],
+          ["459[L]54", "SCD-30 Iveco Magirus", 3]
         ]
       ],
       [
         "OSP KSRG Nowa Wola", "Nowa Wola", "Nowa Wola 95c",
         51.4161282, 22.7230104, true,
         [
-          ["459[L]19","GCBA 6/32 Jelcz P325 (arch.)",6]
+          ["459[L]02", "GLBA 1/2,5 Renault Mascott/WISS", 6],
+          ["Nowa Wola Scania", "GCBA 5/38 Scania P420/WISS", 6],
+          ["459[L]20", "SLKw Ford Transit/Frank-Cars", 3],
+          ["Nowa Wola quad", "Quad Polaris Sportsman", 1]
         ]
       ],
       [
         "OSP KSRG Przytoczno", "Przytoczno", "Przytoczno 69",
         51.6188025, 22.2716785, true,
         [
-          ["459[L]63","GBA (symulacja)",6]
+          ["459[L]15", "GCBA 4/32 Scania P400/WISS", 6],
+          ["459[L]28", "GLM Ford", 6]
         ]
       ],
       [
         "OSP KSRG Talczyn", "Talczyn", "Talczyn 49A",
         51.6881082, 22.4111791, true,
         [
-          ["459[L]64","GBA (symulacja)",6]
+          ["Talczyn", "Mercedes-Benz – samochód bojowy", 6]
         ]
       ],
       [
         "OSP KSRG Nowodwór", "Nowodwór", "Nowodwór 70A",
         51.441941, 22.544387, true,
         [
-          ["459[L]65","GBA (symulacja)",6]
+          ["459[L]11", "GCBA 5/32 Scania P450/Szczęśniak", 6]
         ]
       ],
       [
         "OSP KSRG Wólka Rokicka", "Wólka Rokicka-Kolonia", "Wólka Rokicka-Kolonia 71",
         51.4095415, 22.6717336, true,
         [
-          ["459[L]39","GCBA 5/24 Jelcz P422 (arch.)",6]
+          ["459[L]39", "GBA 3,5/24 MAN TGM/Moto-Truck", 6],
+          ["Wólka quad", "Quad", 1],
+          ["Wólka przyczepa", "Przyczepa do quada", 1]
         ]
       ],
       [
         "OSP KSRG Niedźwiada", "Niedźwiada-Kolonia", "Niedźwiada-Kolonia 42B",
         51.5337081, 22.6909489, true,
         [
-          ["459[L]67","GBA (symulacja)",6]
+          ["459[L]35", "GBA 3/28 Renault D16/Szczęśniak", 6],
+          ["459[L]43", "SLKw Ford Tourneo Custom/Frank-Cars", 3]
         ]
       ],
       [
         "OSP KSRG Jamy", "Jamy", "Jamy 14",
         51.5070414, 22.8259463, true,
         [
-          ["459[L]68","GBA (symulacja)",6]
+          ["459[L]40", "GCBA 5,2/32 Tatra T815/Rosenbauer", 3],
+          ["459[L]41", "GBA MAN TGM 13.290", 6]
         ]
       ],
       [
         "OSP KSRG Nowy Uścimów", "Nowy Uścimów", "Nowy Uścimów 142",
         51.4622962, 22.9217858, true,
         [
-          ["459[L]69","GBA (symulacja)",6]
+          ["459[L]09", "GCBA 5/32 Scania P400/WISS", 6],
+          ["459[L]32", "SW GAZ Gazela/Moto-Truck", 3]
         ]
       ],
       [
         "OSP KSRG Serock", "Serock", "Serock 89",
         51.570507, 22.535655, true,
         [
-          ["459[L]70","GBA (symulacja)",6]
+          ["Serock", "Mercedes Magirus", 6]
         ]
       ],
       [
-        "OSP Starościn", "Starościn", "Starościn 4",
-        51.40542, 22.41567, true,
+        "OSP Annobór", "Annobór", "Annobór 2B",
+        51.431834, 22.589939, true,
         [
-          ["458[L]01","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Poizdów-Kolonia", "Poizdów-Kolonia", "Poizdów-Kolonia 29B",
-        51.6377745, 22.3499245, true,
-        [
-          ["458[L]02","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Białobrzegi", "Białobrzegi", "Białobrzegi 26A",
-        51.6260836, 22.4056534, true,
-        [
-          ["458[L]03","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Zakalew", "Zakalew", "Zakalew 9",
-        51.6025104, 22.3536261, true,
-        [
-          ["458[L]04","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Brzeźnica Bychawska", "Brzeźnica Bychawska", "Brzeźnica Bychawska 62",
-        51.5277099, 22.7567284, true,
-        [
-          ["458[L]05","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Berejów", "Berejów", "Berejów 50",
-        51.5110382, 22.7400055, true,
-        [
-          ["458[L]06","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Leszkowice", "Leszkowice", "Leszkowice 13",
-        51.5500883, 22.6094265, true,
-        [
-          ["458[L]07","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Antoniówka", "Antoniówka", "Antoniówka 17",
-        51.580255, 22.6606843, true,
-        [
-          ["458[L]08","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Dębica", "Dębica", "Dębica 63",
-        51.6482876, 22.5707255, true,
-        [
-          ["458[L]09","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Wólka Krasienińska", "Wólka Krasienińska", "Wólka Krasienińska 21A",
-        51.4104884, 22.4733356, true,
-        [
-          ["458[L]10","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Kaznów", "Kaznów", "Kaznów 45",
-        51.4937228, 22.7593784, true,
-        [
-          ["458[L]11","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Żurawiniec Wieś", "Żurawiniec", "Żurawiniec 28",
-        51.5959323, 22.5494436, true,
-        [
-          ["458[L]12","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Kamienowola", "Kamienowola", "Kamienowola 43a",
-        51.5854152, 22.6345968, true,
-        [
-          ["458[L]13","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Tarkawica", "Tarkawica", "Tarkawica 114A",
-        51.6269775, 22.5390555, true,
-        [
-          ["458[L]14","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Jeleń", "Jeleń", "Jeleń 15",
-        51.6124707, 22.5955307, true,
-        [
-          ["458[L]15","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Żurawiniec-Kolonia", "Żurawiniec-Kolonia", "Żurawiniec-Kolonia 13",
-        51.6133603, 22.5550997, true,
-        [
-          ["458[L]16","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Kolechowice-Kolonia", "Kolechowice-Kolonia", "Kolechowice-Kolonia 56",
-        51.4539417, 22.8162953, true,
-        [
-          ["458[L]17","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Kolechowice-Folwark", "Kolechowice-Folwark", "Kolechowice-Folwark 26",
-        51.4739595, 22.8398844, true,
-        [
-          ["458[L]18","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Nowa Jedlanka", "Nowa Jedlanka", "Nowa Jedlanka 45",
-        51.5044162, 22.9166234, true,
-        [
-          ["458[L]19","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Brzeźnica Książęca", "Brzeźnica Książęca", "Brzeźnica Książęca 57A",
-        51.5555221, 22.7466028, true,
-        [
-          ["458[L]20","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Krępa", "Krępa", "Krępa 89",
-        51.6334724, 22.3193927, true,
-        [
-          ["458[L]21","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Stoczek Kocki", "Stoczek Kocki", "Stoczek Kocki 20",
-        51.6337264, 22.3288125, true,
-        [
-          ["458[L]22","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Skarbiciesz", "Skarbiciesz", "Skarbiciesz 16",
-        51.614886, 22.328357, true,
-        [
-          ["458[L]23","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Blizocin", "Blizocin", "Blizocin 36",
-        51.5890162, 22.2109272, true,
-        [
-          ["458[L]24","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Wola Blizocka", "Wola Blizocka", "Wola Blizocka 51",
-        51.6129803, 22.2482879, true,
-        [
-          ["458[L]25","GBA (symulacja)",6]
-        ]
-      ],
-      [
-        "OSP Walentynów", "Walentynów", "Walentynów 56",
-        51.6501276, 22.1984357, true,
-        [
-          ["458[L]26","GBA (symulacja)",6]
+          ["457[L]40", "GBA 2,5/31 Renault Midlum/WISS", 6]
         ]
       ],
       [
         "OSP Wola Sernicka", "Wola Sernicka", "Wola Sernicka 176d",
         51.4532971, 22.6759718, true,
         [
-          ["458[L]27","GBA (symulacja)",6]
+          ["457[L]19", "GCBA 6/32 Jelcz 004M", 6],
+          ["457[L]39", "SW Daewoo Lublin III", 3]
         ]
       ],
       [
-        "OSP Kozłówka", "Kozłówka", "Kozłówka 46",
-        51.4471004, 22.5008726, true,
+        "OSP Brzostówka", "Brzostówka", "Brzostówka (lokalizacja przybliżona)",
+        51.436074000000005, 22.7751355, true,
         [
-          ["458[L]28","GBA (symulacja)",6]
+          ["457[L]68", "GBA 3/16 Iveco Eurocargo 150-280/Moto-Truck", 6]
         ]
       ],
       [
-        "OSP Syry", "Syry", "Syry 53",
-        51.4383479, 22.404518, true,
+        "OSP Kaznów", "Kaznów", "Kaznów 45",
+        51.4937228, 22.7593784, true,
         [
-          ["458[L]29","GBA (symulacja)",6]
+          ["457[L]32", "GBA 2,5/16 Star 200/Bonex", 6]
         ]
       ],
       [
-        "OSP Samoklęski-Kolonia Pierwsza", "Samoklęski-Kolonia Pierwsza", "Samoklęski-Kolonia Pierwsza 12A",
-        51.4530204, 22.4047876, true,
+        "OSP Kolechowice-Folwark", "Kolechowice-Folwark", "Kolechowice-Folwark 26",
+        51.4739595, 22.8398844, true,
         [
-          ["458[L]30","GBA (symulacja)",6]
+          ["457[L]33", "GBA 2/12 Mercedes-Benz 911/Rosenbauer", 6]
         ]
       ],
       [
-        "OSP Brzeźnica Leśna", "Brzeźnica Leśna", "Brzeźnica Leśna 66",
-        51.5656039, 22.6825119, true,
+        "OSP Rozkopaczew I", "Rozkopaczew", "Rozkopaczew 41",
+        51.411908, 22.855163, true,
         [
-          ["458[L]31","GBA (symulacja)",6]
+          ["457[L]06", "GBA 3/22 Renault Midliner S130/Sides", 6]
         ]
       ],
       [
-        "OSP Nowy Antonin", "Nowy Antonin", "Nowy Antonin 39",
-        51.5766787, 22.4424309, true,
+        "OSP Rozkopaczew II", "Rozkopaczew", "Rozkopaczew 537",
+        51.430388, 22.841238, true,
         [
-          ["458[L]32","GBA (symulacja)",6]
+          ["457[L]49", "GBA 2,5/16 Magirus-Deutz 192D11/Magirus", 6]
         ]
       ],
       [
-        "OSP Rudka Starościańska", "Rudka Starościańska", "Rudka Starościańska 15",
-        51.5217998, 22.9064647, true,
+        "OSP Wólka Stara Kijańska", "Wólka Stara Kijańska", "Wólka Stara Kijańska 31",
+        51.403883, 22.82173, true,
         [
-          ["458[L]33","GBA (symulacja)",6]
+          ["457[L]13", "GBM 2,7/8 Star 660/JZS", 6]
+        ]
+      ],
+      [
+        "OSP Głębokie", "Głębokie", "Głębokie 29",
+        51.478617, 22.9269, true,
+        [
+          ["457[L]20", "GBA 2,5/16 Star 266/JZS", 6]
+        ]
+      ],
+      [
+        "OSP Krasne", "Krasne", "Krasne 148",
+        51.421722, 22.953855, true,
+        [
+          ["457[L]41", "GBA 3/24 Renault Midlum 270 dCi/Sides", 6]
+        ]
+      ],
+      [
+        "OSP Nowa Jedlanka", "Nowa Jedlanka", "Nowa Jedlanka 45",
+        51.5044162, 22.9166234, true,
+        [
+          ["457[L]35", "SLKw Ford Transit/Stolarczyk", 3],
+          ["457[L]43", "GBA 2/20 Jelcz 022/JZS", 6]
+        ]
+      ],
+      [
+        "OSP Drozdówka", "Drozdówka", "Drozdówka 37",
+        51.493283, 22.961382, true,
+        [
+          ["457[L]69", "GBA 2,5/25 MAN TGM 13.290/Stolarczyk", 6]
+        ]
+      ],
+      [
+        "OSP Brzeźnica Bychawska", "Brzeźnica Bychawska", "Brzeźnica Bychawska 62",
+        51.5277099, 22.7567284, true,
+        [
+          ["457[L]09", "GBA 2,5/20 Mercedes-Benz Atego 1325F/Germaz", 6]
+        ]
+      ],
+      [
+        "OSP Berejów", "Berejów", "Berejów 50",
+        51.5110382, 22.7400055, true,
+        [
+          ["457[L]08", "GBA 2,5/16 Star 266/Moto-Truck", 6]
+        ]
+      ],
+      [
+        "OSP Zabiele Kolonia", "Zabiele", "Zabiele 22",
+        51.545111, 22.756896, true,
+        [
+          ["457[L]47", "GBA 1,6/16 Mercedes-Benz 1019/Ziegler", 6]
+        ]
+      ],
+      [
+        "OSP Brzeźnica Książęca", "Brzeźnica Książęca", "Brzeźnica Książęca 57A",
+        51.5555221, 22.7466028, true,
+        [
+          ["457[L]15", "GBA 2/16 Mercedes-Benz 1124", 6]
+        ]
+      ],
+      [
+        "OSP Dębica", "Dębica", "Dębica 63",
+        51.6482876, 22.5707255, true,
+        [
+          ["457[L]10", "GBA 2,5/16 Star 244/JZS", 6]
+        ]
+      ],
+      [
+        "OSP Kamienowola", "Kamienowola", "Kamienowola 43a",
+        51.5854152, 22.6345968, true,
+        [
+          ["457[L]48", "GBA 2,5/16 Iveco 120-19/Magirus", 6]
+        ]
+      ],
+      [
+        "OSP Leszkowice", "Leszkowice", "Leszkowice 13",
+        51.5500883, 22.6094265, true,
+        [
+          ["457[L]24", "GBA 2,5/16 Star 244/JZS", 6]
+        ]
+      ],
+      [
+        "OSP Krępa", "Krępa", "Krępa 89",
+        51.6334724, 22.3193927, true,
+        [
+          ["Krępa", "GLBA Volkswagen Crafter", 6]
+        ]
+      ],
+      [
+        "OSP Wypnicha", "Wypnicha", "Wypnicha 32",
+        51.48768, 22.35664, true,
+        [
+          ["Wypnicha", "SLOp Nissan Interstar", 3]
+        ]
+      ],
+      [
+        "OSP Serniki", "Serniki", "Serniki 86",
+        51.436238, 22.657615, true,
+        [
+          ["Serniki", "Lekki Lublin III", 3]
+        ]
+      ],
+      [
+        "OSP Górka Kocka", "Górka", "Górka 131",
+        51.634587, 22.485836, true,
+        [
+          ["Górka Kocka", "Jelcz", 6]
+        ]
+      ],
+      [
+        "OSP Białobrzegi", "Białobrzegi", "Białobrzegi 26A",
+        51.6260836, 22.4056534, true,
+        [
+          ["Białobrzegi Renault", "Renault", 6],
+          ["Białobrzegi Star", "Star", 6]
+        ]
+      ],
+      [
+        "OSP Stoczek Kocki", "Stoczek Kocki", "Stoczek Kocki 20",
+        51.6337264, 22.3288125, true,
+        [
+          ["Stoczek Kocki", "GBA 2,5/16 Star", 6]
+        ]
+      ],
+      [
+        "OSP Blizocin", "Blizocin", "Blizocin 36",
+        51.5890162, 22.2109272, true,
+        [
+          ["Blizocin", "GLBM 1/8 DAF", 6]
         ]
       ]
     ],

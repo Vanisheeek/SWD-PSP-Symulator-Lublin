@@ -1,0 +1,10 @@
+SWD-PSP 8.40 • Lubartów • aktualizacja do 8.38 lub 8.39
+Wgraj zawartość ZIP-a do istniejącego projektu z zachowaniem katalogów.
+Zaktualizuj klienta i serwer razem, potem zrestartuj Node i odśwież stronę Ctrl+F5.
+Najlepiej dokończyć aktywne wyjazdy przed restartem. Nie kasuj bazy ani kont.
+Jeśli stary zastęp jest w akcji, pozostaje do następnego wczytania po powrocie.
+Zwykły zapis z 8.39 zostanie automatycznie zaktualizowany po wczytaniu zmiany.
+Otwórz Weryfikacja-Lubartow.html lokalnie w przeglądarce, żeby sprawdzić źródła i braki.
+W tej wersji nie ma kompletnej ewidencji na 2026 r. Wśród 75 wpisów są także
+3 quady, 2 przyczepy i łódź. 22 wpisy używają nazwy zamiast numeru.
+Nowe nagrania LLB i LOP są zachowane. Panel administracyjny bez zmian.

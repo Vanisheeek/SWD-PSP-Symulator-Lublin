@@ -20,7 +20,7 @@ function pickDistrictTown(){
  return town;
 }
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = isDistrictDesk?"SWDST 8.39 • SKKP "+deskPlace:"SWDST 8.39 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = isDistrictDesk?"SWDST 8.40 • SKKP "+deskPlace:"SWDST 8.40 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -2401,6 +2401,7 @@ function radioSpokenCallsign(id) {
     return unit && unit.vehicles.length === 1 ? ospRadioName(unit) : id;
 }
 function radioVehicleLabel(id) {
+    if(isLubartow&&!String(id).includes('[L]'))return id;
     if(opoleNumber(id))return opoleNumber(id);
     const unit = unitsOSP.find(u => (u.vehicles || []).some(v => v.id === id));
     return unit ? `${id} (${ospRadioName(unit)})` : id;
@@ -5662,7 +5663,7 @@ async function openDispatchModal() {
 function gearKind(v){const n=String(v?.name||'');return /\bquad\b|\bATV\b/i.test(n)||/\]Q\d+$/i.test(v?.id||'')?'quad':/^kontener\b/i.test(n)?'container':/^przyczep/i.test(n)?'trailer':/^(łód|lod|ponton)/i.test(n)||/\]Ł/i.test(v?.id||'')?'boat':'';}
 function withdrawn(v){return /wycofan/i.test(v?.name||'');}
 function gearProfile(id,unit){return [...unitsPSP,...unitsOSP].find(u=>u.name===unit)?.vehicles.find(v=>v.id===id&&!withdrawn(v));}
-function gearCarrier(v,g){return !gearKind(v)&&(g==='container'?/^SCK/i.test(v.name):/^(G(?:C|L)?BA|S(?:LR|R|LKw|LBus|CK|CR))/i.test(v.name));}
+function gearCarrier(v,g){if(isLubartow&&v.id==='Kock'&&g==='boat')return true;return !gearKind(v)&&(g==='container'?/^SCK/i.test(v.name):/^(G(?:C|L)?BA|S(?:LR|R|LKw|LBus|CK|CR))/i.test(v.name));}
 function gearBusy(id){return events.some(e=>e.vehicles?.some(v=>v.phase!=='DONE'&&v.gear?.id===id));}
 function gearChoices(boxes){
  const all=Array.from(boxes);
@@ -7791,7 +7792,7 @@ async function saveErForm(id,root,btn,key){
 const regionalCities=[["Biała Podlaska", "Biała Podlaska", 52.0325, 23.116389], ["Chełm", "Chełm", 51.133611, 23.470278], ["Dęblin", "rycki", 51.561389, 21.842778], ["Janów Lubelski", "janowski", 50.706667, 22.410833], ["Krasnystaw", "krasnostawski", 50.984444, 23.173333], ["Kraśnik", "kraśnicki", 50.923056, 22.226667], ["Lubartów", "lubartowski", 51.462222, 22.608889], ["Łęczna", "łęczyński", 51.300278, 22.887222], ["Opole Lubelskie", "opolski", 51.1475, 21.969167], ["Puławy", "puławski", 51.416389, 21.969167], ["Radzyń Podlaski", "radzyński", 51.782778, 22.621389], ["Ryki", "rycki", 51.625556, 21.9325], ["Świdnik", "świdnicki", 51.215833, 22.698611], ["Włodawa", "włodawski", 51.544722, 23.548056], ["Zamość", "Zamość", 50.723056, 23.251944]];
 function smallOsp(v){
     if(/Q\d+$/i.test(v.id)||/quad/i.test(v.name))return 'quad';
-    return /^(SD|SH)|drabin|podnośnik/i.test(v.name)?'lift':'';
+    return ((isLubartow&&/^SCD/i.test(v.name))||/^(SD|SH)|drabin|podnośnik/i.test(v.name))?'lift':'';
 }
 function ospCrew(v,init){
     const type=smallOsp(v);
@@ -13043,7 +13044,7 @@ function ospDeparture85(e,group,osp,equipment=''){
  if(isDistrictDesk){
    // Jeden wariant dla całej grupy wyjeżdżającej z tej samej remizy.
    const roll=Math.random();
-   const who=(roll<.40&&osp?ospRadioName(osp).slice(4)+' ':'')+group.map(v=>{
+   const who=(roll<.40&&osp&&group.every(v=>opoleNumber(v.id))?ospRadioName(osp).slice(4)+' ':'')+group.map(v=>{
      v.introduced831=true;
      return opoleNumber(v.id,roll>=.70)||v.id;
    }).join(' i ');

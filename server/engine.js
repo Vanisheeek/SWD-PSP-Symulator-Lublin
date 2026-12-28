@@ -80,6 +80,7 @@ module.exports = async function engine(saved, sound, county="lubelski") {
   );
   if (saved) {
     const profile = w.swdState();
+    if(county==='lubartowski')require('./lubartow-fleet').migrate(saved,profile);
     if(county==='opolski'){
       require('./opole-fleet').migrate(saved,profile);
       const oldName='OSP Ratoszyn Drugi',newName='OSP Ratoszyn';
