@@ -2976,6 +2976,27 @@ function initLeafletMap() {
 }
 
 let swdMarkerCache=new Map();
+function setShared841(rows){
+ window.shared841=rows;
+ updateMapMarkers();
+ renderSelectedEventDetails();
+}
+function sharedCars841(e){
+ return window.shared841?.find(x=>x.id===e.id&&x.group===e.kwGroup)?.cars||[];
+}
+function safe841(x){
+ const span=document.createElement('span');span.textContent=x??'';return span.innerHTML;
+}
+function status841(v){
+ const label=({PREP:'Alarmowanie',ASSIGN:'Przypisany',TRAVEL:'W drodze',ONSITE:'Na miejscu',RETURN:'Powrót'})[v.phase]||'—';
+ return label+(Number.isFinite(v.eta)?' ('+formatMMSS(v.eta)+')':'');
+}
+function unit841(v){
+ return safe841([v.unit,localGroups[v.kind]?.name,v.origin].filter(Boolean).join(' • '));
+}
+function line841(v){
+ return '<b>'+safe841(v.id)+'</b> '+unit841(v)+' • '+status841(v);
+}
 function updateMapMarkers() {
     if (!leafletMap || !mapMarkersLayer || !window.L) return;
     if(document.getElementById('view-map-container')?.style.display==='none')return;
@@ -2989,6 +3010,12 @@ function updateMapMarkers() {
         const row=slots.get(k)||0;
         slots.set(k,row+1);
         return row?'translate(-50%, calc(-50% - '+row*28+'px))':'translate(-50%, -50%)';
+    }
+    const trucks841=new Map();
+    function truckShift841(lat,lng){
+        const p=leafletMap.project([lat,lng]),key=Math.round(p.x/85)+','+Math.round(p.y/22);
+        const i=trucks841.get(key)||0;trucks841.set(key,i+1);
+        return 'translate(-50%, calc(-50% - '+(i*25)+'px))';
     }
     function put(key,marker){
         if(!visibleKey(key))return;seen.add(key); const old=swdMarkerCache.get(key);
@@ -3083,7 +3110,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:${ev.plannedOuting?'#20844a':'#e74c3c'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':'Dojazd'}${v.travelGeometry?.length>1?'':ev.road822?' – pozycja przybliżona':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:${truckShift841(currLat,currLng)}; background:${ev.plannedOuting?'#20844a':'#e74c3c'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid ${ev.plannedOuting?'#155724':'#78281f'}; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':'Dojazd'}${v.travelGeometry?.length>1?'':ev.road822?' – pozycja przybliżona':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -3100,7 +3127,7 @@ function updateMapMarkers() {
                         zIndexOffset: 1000,
                         icon: L.divIcon({
                             className: '',
-                            html: `<div style="transform:translate(-50%, -50%); background:${v.roadStop?'#aa4500':'#3498db'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.roadStop?'Postój – zgłoszenie':'Powrót'}${v.returnGeometry?.length>1?'':ev.road822?' – pozycja przybliżona':' – oczekuje na trasę'})</div>`,
+                            html: `<div style="transform:${truckShift841(currLat,currLng)}; background:${v.roadStop?'#aa4500':'#3498db'}; color:#000000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff; border:2px solid #1b4f72; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:bold; white-space:nowrap; box-shadow:0 0 8px rgba(0,0,0,0.6);">🚒 ${v.id} (${v.roadStop?'Postój – zgłoszenie':'Powrót'}${v.returnGeometry?.length>1?'':ev.road822?' – pozycja przybliżona':' – oczekuje na trasę'})</div>`,
                             iconSize: [0, 0], iconAnchor: [0, 0]
                         })
                     });
@@ -3136,7 +3163,7 @@ function updateMapMarkers() {
             if(v.phase==='RETURN'&&v.roadStop)return v.id+' (Postój – zgłoszenie)';
             if (v.phase === 'RETURN') return `${v.id} (Powrót: ${formatMMSS(v.returnTime)})`;
             return `${v.id}`;
-        }).join('<br>');
+        }).concat(sharedCars841(ev).map(line841)).join('<br>');
 
         marker.bindPopup(`
             <div style="min-width:230px; color:#000;">
@@ -3144,7 +3171,7 @@ function updateMapMarkers() {
                 <b>${ev.highway ? 'Droga ekspresowa:' : ev.approximate ? 'Lokalizacja orientacyjna:' : 'Dokładny adres:'}</b> ${ev.highway ? `${ev.highway} – ${ev.highwayArea || safePlaceStr}${ev.highwayDirection ? `, kierunek ${ev.highwayDirection}` : ''}` : safePlaceStr}<br>
                 <b>Opis:</b> ${ev.desc || 'Zabezpieczenie operacyjne rejonu'}<br>
                 <div>${serviceSummary(ev)}</div>
-                <b>Zadysponowane SiS (${ev.vehicles.length}):</b><br>${sisList || 'Brak'}<br>
+                <b>Zadysponowane SiS (${ev.vehicles.length+sharedCars841(ev).length}):</b><br>${sisList || 'Brak'}<br>
                 <div style="margin-top:6px; display:flex; gap:4px;">
                     <button class="btn-win" onclick="openEditEventModal(${ev.id})">Edytuj kartę</button>
                     <button class="btn-win" onclick="openRadioForEvent(${ev.id})">📻 Radio zdarzenia</button>
@@ -3160,6 +3187,22 @@ function updateMapMarkers() {
     renderPlannedMapMarkers(put);
     // Formatka CPR jest widoczna na mapie od chwili jej nadejścia,
     // jeszcze przed zaakceptowaniem i utworzeniem karty zdarzenia.
+    for(const entry of window.shared841||[]){
+        const own=entry.id===null?null:events.find(e=>e.id===entry.id&&e.kwGroup===entry.group);
+        if(!own&&entry.id!==null)continue;
+        const place=safe841([...(own?[own.city,own.street]:[entry.city,entry.street])].filter(Boolean).join(' '));
+        const key=entry.source||entry.group;
+        const popup='<b>'+place+'</b><br>'+safe841((own||entry).desc)+'<br>'+entry.cars.map(line841).join('<br>');
+        if(!own){
+            const html='<div style="transform:'+labelShift(entry.lat,entry.lng)+';white-space:nowrap;font:bold 11px Arial;background:#fff;border:2px solid #a00000;padding:3px;border-radius:4px">🚨 '+place+'</div>';
+            put('event:shared:'+key,L.marker([entry.lat,entry.lng],{icon:L.divIcon({className:'',html,iconSize:[0,0]})}).bindPopup(popup));
+        }
+        for(const v of entry.cars)if(v.pos){
+            const back=v.phase==='RETURN';
+            const html='<div style="transform:'+truckShift841(...v.pos)+';background:'+(back?'#3498db':'#e74c3c')+';color:#000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff;border:2px solid '+(back?'#1b4f72':'#78281f')+';border-radius:12px;padding:2px 8px;font:bold 11px Arial;white-space:nowrap;box-shadow:0 0 8px #0009">🚒 '+safe841(v.id)+' ('+(back?'Powrót':'Dojazd')+')</div>';
+            put('shared:'+key+':'+v.id,L.marker(v.pos,{zIndexOffset:1100,icon:L.divIcon({className:'',html,iconSize:[0,0]})}).bindPopup(line841(v)+'<br>'+place));
+        }
+    }
     function reportMarker(report,key){
     if (report && (opole || !report.approximate) && report.lat!=null && report.lng!=null && Number.isFinite(Number(report.lat)) && Number.isFinite(Number(report.lng))) {
         const cprMarker = L.marker([Number(report.lat), Number(report.lng)], {
@@ -5227,7 +5270,7 @@ function renderSelectedEventDetails() {
     const sisBody = document.getElementById('details-sis-body');
     if (!sisBody) return;
 
-    if (ev.vehicles.length === 0) {
+    if (ev.vehicles.length === 0 && !sharedCars841(ev).length) {
         sisBody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #888;">Brak zadysponowanych SiS</td></tr>';
         return;
     }
@@ -5260,7 +5303,7 @@ function renderSelectedEventDetails() {
                 <td>${v.cancelledDispatch?'Odwołano wyjazd':v.nextCard88?'Przedysponowany do karty '+v.nextCard88:statusText+(v.watch88>simClockSeconds?' • Nasłuch do '+formatGameTime(v.watch88):'')}</td>
             </tr>
         `;
-    }).join('');
+    }).join('')+sharedCars841(ev).map(v=>'<tr style="color:#002c66"><td><b>'+safe841(v.id)+'</b> '+safe841(v.name)+'</td><td>'+safe841(v.crew)+' os.</td><td>'+unit841(v)+'</td><td>'+status841(v)+'</td></tr>').join('');
 }
 
 function selectEvent(id) {

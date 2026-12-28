@@ -117,6 +117,16 @@ window.provinceUI=(()=>{
    d.close()
   })
  }
+ function askGroup(data){
+  const d=modal('Wniosek do SKKW • grupa specjalistyczna',700);
+  const own=data.live.find(n=>n.key===data.mine),target='lubelski-'+own?.id;
+  if(!data.live.some(n=>n.key===target))return div(d,'Na tej zmianie Lublin jest poza służbą.');
+  if(!data.events.length)return div(d,'Brak aktywnych kart z lokalizacją.');
+  const event=select(row(d),data.events.map(([id,text])=>[id,'ID '+id+' • '+text]));
+  const g=select(row(d),[['chem','SGRChem-Eko Lublin 1'],['height','SGRWys Lublin 2'],['tech','SGRT Lublin 3'],['water','SGRW-N Lublin 4']]);
+  const l=row(d),m=input(l,'Uzasadnienie wniosku');
+  submit(l,'Wyślij do SKKW',async()=>{await kw('create',{kind:'special',special:g.value,card:Number(event.value),to:[target],text:m.value});d.close();refreshOps?.()})
+ }
  function cooperate(data){
   const d=modal('Współpraca z sąsiednią komendą',730);
   const own=data.live.find(n=>n.key===data.mine);
@@ -138,8 +148,8 @@ window.provinceUI=(()=>{
   if(dispatch){
    const search=input(row(d),'Filtruj po jednostce, numerze lub typie');
    const box=div(d,null,'pvbox');box.style.maxHeight='44vh';
-   for(const [id,text] of await kw('fleet')){
-    const line=div(box),must=required.includes(id),pick=check(line,(must?'★ ':'')+text,must);
+   for(const [id,text] of await (t.kind==='special'?kw('specialFleet',{task:t.id}):kw('fleet'))){
+    const line=div(box),must=required.includes(id),pick=check(line,(must?'★ ':'')+text,must||t.kind==='special');
     pick.disabled=must;choices.push([pick,id,line])
    }
    const absent=required.filter(id=>!choices.some(x=>x[1]===id));
@@ -171,6 +181,7 @@ window.provinceUI=(()=>{
     unseen=0;kwBadge();
     const y=jobs.scrollTop,ly=log.scrollTop;
     bar.replaceChildren();jobs.replaceChildren();log.replaceChildren();
+    if(data.mine)button(bar,'Grupa przez SKKW',()=>askGroup(data));
     if(data.mine)button(bar,'Pomoc / granica / przekazanie',()=>cooperate(data));
     if(data.kw)button(bar,'Odwód / ćwiczenia',()=>makeOrder(data));
     button(bar,'Odśwież',refreshOps);
@@ -178,20 +189,20 @@ window.provinceUI=(()=>{
     title(jobs,'Polecenia i współpraca');
     if(!data.jobs.length)div(jobs,'Brak poleceń.');
     for(const t of data.jobs){
-     const pending=t.to.includes(data.mine)&&!t.answers[data.mine]&&!t.expired;
+     const pending=!t.expired&&(t.kind==='special'?data.kw&&!t.answers[t.to[0]]:t.to.includes(data.mine)&&!t.answers[data.mine]);
      title(jobs,(pending?'● ':'')+t.label+' • '+stamp(t.time)+' • '+t.from);
      div(jobs,(t.card?'ID '+t.card+' • ':'')+[t.seed.city,t.seed.street].filter(Boolean).join(', '));
      div(jobs,[...new Set([t.seed.desc,t.text])].filter(Boolean).join('\n'));
      for(const k of t.to){
       if(t.required?.[k]?.length)div(jobs,roomLabel(k)+' • wymagane: '+t.required[k].join(', '),'pvhead');
-      const a=t.answers[k];div(jobs,roomLabel(k)+' • '+(a?a.from+' • '+a.status+' '+a.text:t.expired?'Karta źródłowa zamknięta':'Oczekuje'),a?.card?'pvgreen':'pvtext');
+      const a=t.answers[k];div(jobs,roomLabel(k)+' • '+(a?a.from+' • '+a.status+' '+a.text:t.expired?'Karta źródłowa zamknięta':t.kind==='special'?'Oczekuje na SKKW':'Oczekuje'),a?.card?'pvgreen':'pvtext');
      }
      for(const c of t.cards)div(jobs,roomLabel(c.room)+' • ID '+c.id+' • '+c.cars.map(([id,p])=>id+' '+(phase[p]||p)).join(', ')+(c.report?'\n'+c.report:''));
      const buttons=row(jobs);
      if(pending){
-      button(buttons,t.kind==='report'?'Złóż meldunek':'Wybierz zastępy',()=>respond(t,'accept',data.mine));
+      button(buttons,t.kind==='report'?'Złóż meldunek':t.kind==='special'?'Dysponuj grupę':'Wybierz zastępy',()=>respond(t,'accept',data.mine));
       button(buttons,'Odmów',()=>respond(t,'decline',data.mine))
-     }else if(t.answers[data.mine]?.card&&t.cards.some(c=>c.room===data.mine))button(buttons,'Doślij zastępy',()=>respond(t,'more',data.mine));
+     }else if(t.kind!=='special'&&t.answers[data.mine]?.card&&t.cards.some(c=>c.room===data.mine))button(buttons,'Doślij zastępy',()=>respond(t,'more',data.mine));
      button(buttons,'Wiadomość do uczestników',()=>{
       const note=modal(t.label),line=row(note),txt=input(line,'Treść');
       submit(line,'Wyślij',async()=>{await kw('note',{task:t.id,text:txt.value});note.close()})
@@ -223,7 +234,7 @@ window.provinceUI=(()=>{
   const draw=redrawMap=()=>{
    if(!d.open)return;
    const selected=all.filter(r=>!r.error&&(archive.checked||r.live)&&(!shift.value||r.id===Number(shift.value))&&(!county.value||county.value===r.county));
-   const seen=new Map(),points=[],weather=[];
+   const marked=new Set(),seen=new Map(),points=[],weather=[];
    let available=0,out=0,table;
    if(mapMode)layer.clearLayers();
    else{
@@ -254,6 +265,11 @@ window.provinceUI=(()=>{
       }
      }
      if(!mapMode)continue;
+     if(e.group&&active){
+      const k=r.id+':'+e.group;
+      if(marked.has(k))continue;
+      marked.add(k)
+     }
      const dot=(p,color,label,radius)=>{
       if(!p||!p.every(Number.isFinite)||!p[0]||!p[1])return;
       points.push(p);const a=document.createElement('span');a.textContent=name+' • '+label;
@@ -261,7 +277,7 @@ window.provinceUI=(()=>{
      };
      if(active||e.status==='CPR')dot(pos,e.status==='CPR'?'#7739ba':e.type==='P'?'#c41319':'#db6900','ID '+e.id+' • '+[e.city,e.street,e.desc].filter(Boolean).join(' '),9);
      if(e.jam?.path)L.polyline(e.jam.path,{color:'#e00000',weight:6}).addTo(layer).bindTooltip('Zator '+Number(e.jam.size)+' m');
-     for(const v of e.cars)if(v.pos)dot(v.pos,'#1359bd',v.id+' • '+v.unit,6)
+     for(const v of joint841(e,r).cars)if(v.pos)dot(v.pos,'#1359bd',v.id+' • '+v.unit,6)
     }
     if(table)line(name,totals(local),stats.available||0,stats.withdrawn||0)
    }
@@ -493,7 +509,7 @@ window.provinceUI=(()=>{
   const lower=div(grid,null,'bottom-panel'),left=div(lower,null,'left-events'),right=div(lower,null,'right-details');
   left.append(tools);div(right,'Szczegóły zdarzenia • SiS','details-bar');
   list=div(left,null,'events-table-container kwCalls');details=div(right,null,'kwRight');
-  const foot=div(desk,null,'status-bar');div(foot,'SWD-PSP 8.36 • SKKW PSP Lublin','status-box');status=div(foot,'Łączenie…','status-box kwStatus');
+  const foot=div(desk,null,'status-bar');div(foot,'SWD-PSP 8.41 • SKKW PSP Lublin','status-box');status=div(foot,'Łączenie…','status-box kwStatus');
   button(bar,'Całe województwo',()=>scope(null));
   const wide=button(bar,'Rozwiń mapę',()=>{wide.textContent=desk.classList.toggle('wide')?'Pokaż panele':'Rozwiń mapę';workspaceMap?.invalidateSize()});
   const vehicles=check(bar,'Zastępy',true),bases=check(bar,'JRG / OSP',true),wx=check(bar,'Burze',true),traffic=check(bar,'Utrudnienia',true);
@@ -549,7 +565,16 @@ window.provinceUI=(()=>{
     if(traffic.checked)for(const path of r.stats?.roads||[])L.polyline(path,{weight:5,color:'#cf1717'}).addTo(layer);
     for(const e of r.events){
      if(traffic.checked&&e.jam?.path)L.polyline(e.jam.path,{color:'#e00000',weight:6}).addTo(layer).bindTooltip('Zator '+Number(e.jam.size)+' m');
-     if(vehicles.checked)for(const v of e.cars)if(v.pos)marker(v.pos,'🚒 '+v.id+' ('+(v.movement||(v.phase==='RETURN'?'Powrót':'Dojazd'))+')',v.phase==='RETURN'?'back':'truck',v.unit+' • '+phase[v.phase],r,e)
+
+    }
+   }
+   if(vehicles.checked){
+    const drawn=new Set();
+    for(const {e,r} of [...items,...selected.flatMap(r=>r.events.map(e=>({e,r})))])for(const v of e.cars)if(v.pos){
+     const key=r.id+':'+(e.group||r.county)+':'+v.id;
+     if(drawn.has(key))continue;
+     drawn.add(key);
+     marker(v.pos,'🚒 '+v.id+' ('+(v.movement||(v.phase==='RETURN'?'Powrót':'Dojazd'))+')',v.phase==='RETURN'?'back':'truck',v.unit+' • '+phase[v.phase],all.find(x=>roomKey(x)===roomKey(r)),e)
     }
    }
    for(const {e,r,active} of items)if(active){
@@ -604,6 +629,18 @@ window.provinceUI=(()=>{
   selection=r?roomKey(r):'';card=String(id);list.scrollTop=details.scrollTop=0;render();
   if(desk?.open){clearTimeout(desk.next);desk.next=setTimeout(()=>{if(desk?.open)refresh()},1100)}
  }
+ function joint841(e,r){
+  if(!e?.group||e.status!=='ACTIVE')return e;
+  const cars=[];
+  for(const n of all)if(n.id===r.id&&!n.error&&(n.live||roomKey(n)===roomKey(r))){
+   for(const c of n.events)if(c.group===e.group)for(const v of c.cars){
+    if(v.phase==='DONE'||c.status!=='ACTIVE'&&v.phase!=='RETURN')continue;
+    const label=({chem:'SGRChem-Eko',height:'SGRWys',tech:'SGRT',water:'SGRW-N'})[v.kind];
+    cars.push({...v,unit:[v.unit,label,roomLabel(roomKey(n))].filter(Boolean).join(' • ')})
+   }
+  }
+  return {...e,cars}
+ }
  function render(){
   if(!desk?.open||!user?.canProvince)return;
   const pending=all.reduce((n,r)=>n+r.events.filter(e=>e.review?.stage==='kw'||e.review?.phone).length,0);
@@ -627,7 +664,14 @@ window.provinceUI=(()=>{
     const active=['ACTIVE','CPR'].includes(e.status);
     if(stage.value==='live'&&!active||stage.value==='past'&&active)continue;
     if(![e.id,r.name,e.city,e.street,e.desc,e.type].join(' ').toLowerCase().includes(filter.value.trim().toLowerCase()))continue;
-    items.push({e,r,active})
+    if(active&&e.group){
+     const idx=items.findIndex(i=>i.active&&i.e.group===e.group&&i.r.id===r.id);
+     if(idx>=0){
+      if(e.kind||!items[idx].e.kind)continue;
+      items.splice(idx,1)
+     }
+    }
+    items.push({e:joint841(e,r),r,active})
    }
   }
   items.sort((a,b)=>Number(b.active)-Number(a.active));
@@ -672,7 +716,7 @@ window.provinceUI=(()=>{
      button(l,'☎',()=>dial(r,p.nick,true));button(l,'Napisz',()=>writeTo(r,p.nick,true))
     }
    }
-   const e=data?.events.find(e=>String(e.id)===card);
+   const e=joint841(data?.events.find(e=>String(e.id)===card),r);
    if(e){
     if(e.review?.hasData||e.review?.phone)button(details,e.review.phone?'Odbierz meldunek telefoniczny':'Otwórz EWID',()=>inspect(r,e));
     if(stationMode){
@@ -754,6 +798,8 @@ window.provinceUI=(()=>{
   chat.scrollTop=chat.scrollHeight;
  }
  function bind(socket){
+  socket.on('kwShared',rows=>window.setShared841?.(rows));
+  socket.on('disconnect',()=>window.setShared841?.([]));
   socket.on('disconnect',disconnect);
   let queued;
   socket.on('kwNotice',()=>{

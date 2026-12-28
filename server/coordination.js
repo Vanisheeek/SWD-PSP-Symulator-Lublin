@@ -12,7 +12,9 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
   for(const s of online)if(canSee(s,m))s.emit('kwNotice',{kind});
  }
  const leaders=new Map();
+ const share=require('./shared').share(rooms,roomName,approved);
  function tick(forced){
+  share();
   for(const id of [1,2,3]){
    const group=rooms.filter(r=>r.id===id&&active(r)&&r.game.window?.kwSky).sort((a,b)=>Number(b.county==='lubelski')-Number(a.county==='lubelski'));
    if(!group.length){leaders.delete(id);continue}
@@ -27,7 +29,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
    leaders.set(id,leader.game);
   }
  }
- const labels={aid:'Pomoc sąsiedzka',border:'Zdarzenie graniczne',transfer:'Przekazanie zdarzenia',reserve:'Odwód operacyjny',exercise:'Ćwiczenia',report:'Żądanie meldunku'};
+ const labels={special:'Grupa przez SKKW',aid:'Pomoc sąsiedzka',border:'Zdarzenie graniczne',transfer:'Przekazanie zdarzenia',reserve:'Odwód operacyjny',exercise:'Ćwiczenia',report:'Żądanie meldunku'};
  const sourceCard=t=>{const r=find(t.source);return active(r)&&r.game.state().events.find(e=>e.id===t.card&&e.kwGroup===t.group&&e.status==='ACTIVE')};
  const free=e=>!(e.vehicles||[]).some(v=>v.phase!=='DONE')&&!Object.values(e.services||{}).some(Boolean);
  const place=e=>[e.city,e.street].filter(Boolean).join(', ');
@@ -56,7 +58,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
    events:r?r.game.state().events.filter(e=>e.status==='ACTIVE'&&e.type!=='PZR'&&coords(e)).map(e=>[e.id,place(e),free(e)]):[]};
  }
  async function request(s,q){
-  const r=room(s),mine=r&&key(r),kw=onDuty(s);
+  let r=room(s),mine=r&&key(r),kw=onDuty(s);
   ok(kw||r,'Wejdź na zmianę.');
   const msg=String(q.text||'').trim();
   ok(msg.length<=500&&!/[<>]/.test(msg),'Maksymalnie 500 znaków, bez nawiasów ostrych.');
@@ -82,6 +84,11 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
    const to=[...new Set(q.to)],targets=to.map(find);
    ok(targets.every(n=>active(n)&&n.id===targets[0].id),'Wybierz obsadzone komendy tej samej zmiany.');
    const t={id:randomUUID(),group:randomUUID(),kind,label:labels[kind],to,text:msg,time:Date.now(),answers:{},from:desk?'SKKW • '+nick(s):from};
+   if(kind==='special'){
+    ok(to.length===1&&to[0]==='lubelski-'+r.id&&typeof q.special==='string','Wybierz Lublin na tej samej zmianie.');
+    t.special=q.special;
+    t.label+=' • '+targets[0].game.window.kwSpecial(t.special).name;
+   }
    if(order){
     ok(msg&&to.includes(q.host),'Wybierz komendę gospodarza i wpisz polecenie.');
     ok(typeof q.station==='string');const p=find(q.host).game.state().unitExactLocations[q.station];ok(coords(p));
@@ -98,7 +105,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
     t.seed={city:q.station,street:p.address||'',lat:p.lat,lng:p.lng,desc:t.label+' • '+msg,type:'MZ',subtype:t.label};
    }else{
     const n=kind==='report'?targets[0]:r;
-    ok(to.length===1&&n.id===targets[0].id&&(kind==='report'||n!==targets[0]));
+    ok(to.length===1&&n.id===targets[0].id&&(kind==='report'||kind==='special'||n!==targets[0]));
     const e=n.game.state().events.find(x=>x.id===q.card&&x.status==='ACTIVE'&&x.type!=='PZR');
     ok(e&&(kind==='report'||coords(e)),'Nieaktualna karta lub brak współrzędnych.');
     if(kind==='transfer')ok(free(e)&&!linked(e.kwGroup||t.group).some(c=>c.room!==key(n)),'Przekaż kartę przed dysponowaniem sił i służb.');
@@ -116,13 +123,20 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
   const t=tasks.find(x=>x.id===q.task);
   ok(t&&canSee(s,t),'Nieaktualne polecenie.');
   if(q.cmd==='note'){ok(msg);return publish(t.label+' • '+place(t.seed),msg,t.keys,from)}
+  if(t.kind==='special'){
+   ok(kw,'Decyzja należy do SKKW.');
+   mine=t.to[0];r=find(mine);
+   ok(active(r),'Lublin jest poza służbą.');
+   if(q.cmd==='specialFleet')return r.game.window.kwSpecial(t.special).rows;
+   ok(q.cmd!=='more');
+  }
   ok(r&&t.to.includes(mine)&&['accept','decline','more'].includes(q.cmd));
   ok(!locks.has(t.group),'Trwa dysponowanie.');locks.add(t.group);
   try{
    return await enqueue(r,async()=>{
     const game=r.game,more=q.cmd==='more';
     function guard(){
-     ok(approved(s)&&room(s)===r&&r.game===game&&tasks.includes(t));
+     ok(approved(s)&&(t.kind==='special'?onDuty(s)&&active(r):room(s)===r)&&r.game===game&&tasks.includes(t));
      ok(more?t.answers[mine]?.card:!t.answers[mine],'Polecenie już obsłużone.');
      if(t.source&&!more&&q.cmd!=='decline'){
       const source=sourceCard(t);
@@ -141,6 +155,11 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
      if(!more&&t.required?.[mine]?.length)ok(t.required[mine].every(id=>q.ids.includes(id)),'Wybierz wszystkie wymagane zastępy lub przekaż odmowę z powodem.');
      const original=t.source&&sourceCard(t);
      const seed={...t.seed,kwGroup:t.group,kwKind:t.kind};
+     if(t.kind==='special'){
+      const fleet=game.window.kwSpecial(t.special).rows;
+      ok(q.ids.every(id=>fleet.some(x=>x[0]===id)),'Zastęp zajęty lub spoza grupy.');
+      seed.kwSpecial=t.special;
+     }
      if(original?.people)seed.people=structuredClone(original.people);
      const id=await game.window.kwDispatch(seed,q.ids,guard);
      if(t.kind==='transfer'&&!more){original.status='FINISHED';original.kwTransferred=roomName(r);original.reconReport='Przekazano do '+roomName(r)+' • karta '+id;}

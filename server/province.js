@@ -21,12 +21,7 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
   })}));
  }
  const logs=list=>(list||[]).slice(-80).map(x=>String(x).replace(/<br\s*\/?>/gi,' ').replace(/<[^>]*>/g,'').slice(0,600));
- function position(v){
-  const back=v.phase==='RETURN',path=back?v.returnGeometry:v.travelGeometry;
-  if(!path?.length||!(back||v.phase==='TRAVEL'))return;
-  const f=1-(back?v.returnTime/Math.max(1,v.returnRouteSeconds||v.baseRouteSeconds):v.travelTime/Math.max(1,v.baseRouteSeconds));
-  return path[Math.round(Math.max(0,Math.min(1,f))*(path.length-1))];
- }
+ const {position}=require('./shared');
  function snapshot(state,game){
   if(!state)return {events:[],units:[]};
   const cards=(state.events||[]).map(e=>({
@@ -35,7 +30,7 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
    id:e.id,status:e.status,type:e.type,subtype:e.subtype,city:e.city,street:e.street,time:e.time,
    highway:e.highway,approximate:e.approximate,planned:!!e.plannedOuting,jrg:e.jrg,desc:e.desc,lat:e.lat,lng:e.lng,kdr:e.kdrVehicleId,report:e.reconReport,
    services:Object.keys(e.services||{}).filter(k=>e.services[k]),
-   cars:(e.vehicles||[]).map(v=>({pos:position(v),movement:v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':v.roadStop?'Postój – zgłoszenie':v.phase==='RETURN'?'Powrót':'Dojazd',id:v.id,unit:v.unitName,phase:v.awaitAlarm?'ASSIGN':v.phase,crew:v.obsada}))
+   cars:(e.vehicles||[]).map(v=>({pos:position(v,e,state),kind:v.specialistKind,movement:v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':v.roadStop?'Postój – zgłoszenie':v.phase==='RETURN'?'Powrót':'Dojazd',id:v.id,unit:v.unitName,phase:v.awaitAlarm?'ASSIGN':v.phase,crew:v.obsada}))
   }));
   const c=state.currentCPRData;
   if(c)cards.unshift({id:c.id,status:'CPR',time:'—',type:c.type,subtype:c.subtype,city:c.city,street:c.street,desc:c.desc,jrg:c.jrg,lat:c.lat,lng:c.lng,cars:[]});

@@ -1397,7 +1397,7 @@ async function kwDispatch(seed,ids,guard){
  const added=chosen.map(({u,car})=>{
    checkCommand(ospExtraAvailable(car)&&!e.vehicles.some(v=>v.id===car.id&&v.phase!=='DONE'),'Zastęp już zajęty.');
    const route=routes[units.indexOf(u)],sec=Math.max(5,Math.round(route.sec||60)),path=route.coordinates||[];
-   const v={...car,unitName:u.name,phase:'PREP',prepTime:generateDeparturePrepSeconds(u.name),
+   const v={...car,specialistKind:seed.kwSpecial||null,unitName:u.name,phase:'PREP',prepTime:generateDeparturePrepSeconds(u.name),
     travelTime:sec,baseRouteSeconds:sec,returnTime:sec,returnRouteSeconds:sec,travelGeometry:path,
     returnGeometry:[...path].reverse(),staffCommander:staffCommander(commanderForVehicle(car.id))};
    if(unitsOSP.includes(u)){
@@ -1460,3 +1460,12 @@ function kwOrder834(q,operator){
  }
  logToMainRadio('SKKW • '+operator,q.mode==='inspection'?'Inspekcja • '+q.unit:localGroups[q.group].name+' → '+q.place,'#ffcc00',true,true);
 }
+
+function kwSpecial(k){
+ const g=Object.hasOwn(localGroups,k)&&localGroups[k];
+ checkCommand(!!g,'Nieznana grupa.');
+ const ids=g.codes.map(code=>'30'+g.jrg+'[L]'+code);
+ const fleet=kwFleet().filter(x=>ids.includes(x.car.id));
+ return {name:g.name,rows:fleet.map(({u,car})=>[car.id,u.name+' • '+car.id+' '+car.name+' • '+car.obsada+' os.'])};
+}
+function kwMapState841(){return {events,unitExactLocations}}
