@@ -43,10 +43,10 @@ var RAW_PROFILES = [
         "JRG Opole Lubelskie", "Opole Lubelskie", "Opole Lubelskie, Przemysłowa 25",
         51.140705, 21.978171, true,
         [
-          ["481[L]21", "GBARt 2/16 Renault D16", 6],
+          ["481[L]21", "GBARt 2/16 Renault D16", 4],
           ["481[L]22", "GBARt 4/24 Mercedes Atego", 6],
-          ["481[L]26", "GCBA 5/40 MAN TGM 18.320", 4],
-          ["481[L]53", "SHD-23 MAN TGL", 2],
+          ["481[L]26", "GCBA 5/40 MAN TGM 18.320", 2],
+          ["481[L]53", "SHD-23 MAN TGL", 1],
           ["481[L]77", "Quad Yamaha Grizzly", 1],
           ["481[L]91", "SLRr Škoda Karoq", 1]
         ]
@@ -56,7 +56,7 @@ var RAW_PROFILES = [
         "JRG Opole Lubelskie – posterunek Poniatowa", "Poniatowa", "Poniatowa, 11 Listopada 4",
         51.18686, 22.071985, true,
         [
-          ["481[L]25", "GCBA 5/30 Man TGM 18.320", 6]
+          ["481[L]25", "GCBA 5/30 Man TGM 18.320", 3]
         ]
       ]
     ],

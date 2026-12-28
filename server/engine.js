@@ -127,7 +127,7 @@ module.exports = async function engine(saved, sound, county="lubelski") {
           }
           remaining.delete(prior);
           const next = {...spec, ...prior, id: spec.id, name: spec.name};
-          if (!active.has(spec.id)) {
+          if (!active.has(spec.id) || (key === "unitsPSP" && w.districtStaff842(unit.name))) {
             if (prior.staffCapacity != null) {
               next.staffCapacity = spec.obsada;
               next.obsada = Math.min(prior.obsada, spec.obsada);

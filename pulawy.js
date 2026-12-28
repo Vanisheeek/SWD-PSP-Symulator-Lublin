@@ -41,11 +41,11 @@ var RAW_PROFILES = [
         "JRG Puławy", "Puławy", "Puławy, Lubelska 51",
         51.415145, 21.990731, true,
         [
-          ["501[L]21", "GBA 2/16 Renault D16", 6],
+          ["501[L]21", "GBA 2/16 Renault D16", 4],
           ["501[L]23", "GBA 2,6/16 Iveco Eurocargo 150E32", 6],
-          ["501[L]25", "GCBA 5/36 Scania P370", 6],
+          ["501[L]25", "GCBA 5/36 Scania P370", 4],
           ["501[L]26", "GCBA 8,7/64 Scania P450XT", 3],
-          ["501[L]43", "SCRt Scania G420CB", 3],
+          ["501[L]43", "SCRt Scania G420CB", 2],
           ["501[L]51", "SD 42 Iveco Magirus M42L-AS", 2]
         ]
       ]

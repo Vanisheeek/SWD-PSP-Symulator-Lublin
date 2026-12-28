@@ -5133,7 +5133,17 @@ function toggleService(service) {
 }
 
 
-function staffLimit(u){const n=typeof u==='string'?u:u?.name;return /^JRG\s*1\b/i.test(n)?17:/^JRG\s*(?:[2-6]\b|Bełżyce|Bychawa)/i.test(n)?8:0;}
+function districtStaff842(n){
+ switch(n){
+  case 'JRG Puławy':return 10;
+  case 'JRG Łęczna':return 8;
+  case 'JRG Lubartów':return 9;
+  case 'JRG Opole Lubelskie':return 8;
+  case 'JRG Opole Lubelskie – posterunek Poniatowa':return 3;
+  default:return 0;
+ }
+}
+function staffLimit(u){const n=typeof u==='string'?u:u?.name;return districtStaff842(n)||(/^JRG\s*1\b/i.test(n)?17:/^JRG\s*(?:[2-6]\b|Bełżyce|Bychawa)/i.test(n)?8:0);}
 function serviceDay(){
  return Date.parse(simClockBaseDate+'T00:00:00Z')/86400000+Math.floor((simClockSeconds-28800)/86400);
 }
@@ -5171,35 +5181,40 @@ function staffList(j,n){
 }
 function staffCrew(v){return gearKind(v)?0:Math.max(1,Number(v.obsada)||6);}
 function staffBusy(unit){const m=new Map();for(const e of events)for(const v of e.vehicles||[])if(v.unitName===unit&&['PREP','TRAVEL','ONSITE','RETURN'].includes(v.phase))m.set(v.id,Math.max(m.get(v.id)||0,staffCrew(v)));for(const p of plannedOutings)if(p.unit===unit&&['departed','returning'].includes(p.state)){const v=unitsPSP.find(u=>u.name===unit)?.vehicles.find(v=>v.id===p.vehicleId);if(v)m.set(v.id,Math.max(m.get(v.id)||0,staffCrew(v)));}return m;}
-function staffFree(unit){return staffLimit(unit)-[...staffBusy(unit).values()].reduce((a,b)=>a+b,0);}
+function staffFree(unit){return Math.max(0,staffLimit(unit)-[...staffBusy(unit).values()].reduce((a,b)=>a+b,0));}
 function staffValidate(list){
- const groups=new Map();
+ // Rozdzielamy wyłącznie wolnych ludzi. Nie zmieniamy profili ani obsad w trasie.
+ const groups=new Map(),assignments=[];
  for(const v of list){
-   if(!staffLimit(v.unitName)||gearKind(v)||staffBusy(v.unitName).has(v.id))continue;
-   if(!groups.has(v.unitName))groups.set(v.unitName,[]);
-   groups.get(v.unitName).push(v);
+  const unit=v.unitName;
+  if(!staffLimit(unit)||gearKind(v))continue;
+  if(!groups.has(unit))groups.set(unit,{busy:staffBusy(unit),cars:[]});
+  const {busy,cars}=groups.get(unit);
+  if(busy.has(v.id)){assignments.push([v,busy.get(v.id)]);continue}
+  cars.push({v,count:staffCrew(v)});
  }
- for(const [unit,cars] of groups){
-   const free=staffFree(unit),sum=cars.reduce((n,v)=>n+staffCrew(v),0);
-   if(sum<=free)continue;
-   if(staffLimit(unit)===8&&cars.length===3){
-     const first=cars.find(v=>v.id.endsWith(']21')),heavy=cars.find(v=>v.id.endsWith(']25'));
-     const donor=[first,heavy].find(v=>v&&staffCrew(v)>3);
-     const third=cars.filter(v=>v!==first&&v!==heavy).at(-1);
-     if(donor&&third&&sum-free===staffCrew(third)){
-       donor.obsada=staffCrew(donor)-1;
-       third.obsada=1;
-       third.crewFrom=donor.id;
-       continue;
-     }
-     if(donor&&third&&sum-free===1){
-       donor.obsada=staffCrew(donor)-1;
-       third.crewFrom=donor.id;
-       continue;
-     }
+ for(const [unit,{busy,cars}] of groups){
+  if(!cars.length)continue;
+  const free=Math.max(0,staffLimit(unit)-[...busy.values()].reduce((a,b)=>a+b,0));
+  if(free<cars.length)throw Error(unit+' • Wolni: '+free+' os. Wybierz mniej pojazdów lub inną jednostkę.');
+  // Przy niedoborze najpierw zmniejsz największą obsadę, minimum jedna osoba na pojazd.
+  let extra=cars.reduce((sum,c)=>sum+c.count,0)-free;
+  // Zachowaj podział lubelskiej trójki 21 / 25 / pojazd specjalny.
+  if(extra>0&&!districtStaff842(unit)&&staffLimit(unit)===8&&cars.length===3){
+   const first=cars.find(c=>c.v.id.endsWith(']21')),heavy=cars.find(c=>c.v.id.endsWith(']25'));
+   const third=cars.find(c=>c!==first&&c!==heavy);
+   const donor=[first,heavy].find(c=>c&&c.count>3);
+   if(first&&heavy&&third&&donor&&(extra===1||extra===third.count)){
+    donor.count--;third.count-=extra-1;extra=0;
    }
-   throw Error(unit+': brak dostępnej obsady (wolni: '+free+').');
+  }
+  while(extra-- > 0){
+   const donor=cars.reduce((a,b)=>a.count>b.count?a:b);
+   donor.count--;
+  }
+  for(const c of cars)assignments.push([c.v,c.count]);
  }
+ for(const [v,count] of assignments)if(v.obsada!==count)v.obsada=count;
 }
 const staffFirst=['Michał','Paweł','Tomasz','Mateusz','Marcin','Łukasz','Piotr','Adam','Krzysztof','Rafał','Grzegorz','Daniel','Kamil','Bartosz','Robert','Artur','Damian','Marek','Adrian','Jakub','Karol','Wojciech','Jan','Maciej'];
 const staffLast=['Wójcik','Mazurek','Król','Baran','Dąbrowski','Wrona','Nowicki','Krawczyk','Zając','Dudek','Lis','Kowalczyk','Wróbel','Szymański','Wilk','Maj','Nowak','Bąk','Sikora','Kaczmarek','Pawlak','Michalski','Olszewski'];
@@ -5207,7 +5222,12 @@ function staffCommander(code,shift=staffShift()){const m=String(code||'').match(
 async function staffEdit(unit,index){const u=unitsPSP.find(x=>x.name===unit),v=u?.vehicles[index];if(!v)return;const max=v.staffCapacity||staffCrew(v);const val=prompt('Obsada '+v.id+' (1–'+max+')',staffCrew(v));if(val===null)return;try{await swdRequest({op:'staffCrew',unit,index,crew:Number(val)});}catch(e){alert(e.message);}}
 function staffEditClick(el){staffEdit(el.dataset.unit,Number(el.dataset.index));}
 const openRosters=new Set();
-function staffHeader(u){const n=staffLimit(u);if(!n)return /^(?:KP|KM) PSP/.test(u.name)?'<div style="font-size:10px;padding:3px"><b>Oficer operacyjny</b><br>'+dutyOfficer().label+'<br>'+officerStatus()+'</div>':'';const free=staffFree(u.name),j=u.name.match(/JRG\s*([1-6])/i)?.[1]||(/Bełżyce/i.test(u.name)?5:6);return `<div style="font-size:10px;padding:3px;background:#eee"><b>${unitLeadership(j).replace(' • ','<br>')}</b><br>Zmiana ${['I','II','III'][staffShift()]} | Stan: ${n} | Wolni: ${free} | Zajęci: ${n-free}<br>30${j}-13: ${staffCommander('30'+j+'-13')}<br>30${j}-14: ${staffCommander('30'+j+'-14')}<details ontoggle="this.open?openRosters.add(${j}):openRosters.delete(${j})" ${openRosters.has(+j)?'open':''}><summary>Skład zmiany</summary>${staffList(+j,n)}</details></div>`;}
+function staffHeader(u){const n=staffLimit(u);
+ if(districtStaff842(u.name)){
+  const free=staffFree(u.name),used=[...staffBusy(u.name).values()].reduce((n,x)=>n+x,0);
+  return `<div style="font-size:10px;padding:3px;background:#eee">Zmiana ${['I','II','III'][staffShift()]} | Stan: ${n} | Wolni: ${free} | Zajęci: ${used}</div>`;
+ }
+ if(!n)return /^(?:KP|KM) PSP/.test(u.name)?'<div style="font-size:10px;padding:3px"><b>Oficer operacyjny</b><br>'+dutyOfficer().label+'<br>'+officerStatus()+'</div>':'';const free=staffFree(u.name),j=u.name.match(/JRG\s*([1-6])/i)?.[1]||(/Bełżyce/i.test(u.name)?5:6);return `<div style="font-size:10px;padding:3px;background:#eee"><b>${unitLeadership(j).replace(' • ','<br>')}</b><br>Zmiana ${['I','II','III'][staffShift()]} | Stan: ${n} | Wolni: ${free} | Zajęci: ${n-free}<br>30${j}-13: ${staffCommander('30'+j+'-13')}<br>30${j}-14: ${staffCommander('30'+j+'-14')}<details ontoggle="this.open?openRosters.add(${j}):openRosters.delete(${j})" ${openRosters.has(+j)?'open':''}><summary>Skład zmiany</summary>${staffList(+j,n)}</details></div>`;}
 
 // Grupowanie tylko w gotowości bojowej OSP; kolejność dysponowania wg odległości pozostaje bez zmian.
 const ospNameCollator = new Intl.Collator('pl-PL', { sensitivity: 'base', numeric: true });
@@ -5239,13 +5259,13 @@ function createUnitHTML(unit,pzr,carriers) {
             const pzrEv = lookup(v.id);
             const carrier=gearKind(v)?(carriers?carriers.get(v.id):events.flatMap(e=>e.vehicles||[]).find(x=>x.gear?.id===v.id&&x.phase!=='DONE')):null;
             const gearStatus=withdrawn(v)?'red':carrier?(carrier.phase==='ONSITE'?'red':'orange'):v.status;
-            const noCrew=limit&&!busy.has(v.id)&&staffCrew(v)>free&&!withdrawn(v);
+            const noCrew=limit&&!busy.has(v.id)&&!gearKind(v)&&free<=0&&!withdrawn(v);
             const isYellowRow = v.status === 'yellow' || pzrEv !== null;
             const pzrBadge = pzrEv ? ` <span style="background:#f1c40f; color:#000; padding:0 4px; border-radius:2px; font-weight:bold; font-size:9px;">PZR (${pzrEv.city})</span>` : '';
             return `
                 <div title="Prawy przycisk – historia służby" oncontextmenu="event.preventDefault();vehicleHistory6(this.dataset.car)" data-car="${v.id}" class="vehicle-row ${isYellowRow ? 'pzr-active' : ''}">
                     <span class="status-dot ${gearStatus}" style="${noCrew?'background:#999':''}"></span>
-                    <span style="color:${withdrawn(v)?'#c00000':'#000000'};"><b>${v.id}</b> - ${v.name}${v.failureUntil>Date.now()?" [AWARIA]":""}${pzrBadge}${v.inspectionLabel?' ['+v.inspectionLabel+']':''}${noCrew?' [Brak obsady]':''}</span>${staffLimit(unit)&&!gearKind(v)&&!withdrawn(v)?` <button class="btn-win" style="font-size:10px" data-unit="${unit.name}" data-index="${idx}" onclick="staffEditClick(this)">${busy.get(v.id)??staffCrew(v)} os.</button>`:''}
+                    <span style="color:${withdrawn(v)?'#c00000':'#000000'};"><b>${v.id}</b> - ${v.name}${v.failureUntil>Date.now()?" [AWARIA]":""}${pzrBadge}${v.inspectionLabel?' ['+v.inspectionLabel+']':''}${noCrew?' [Brak obsady]':''}</span>${staffLimit(unit)&&!gearKind(v)&&!withdrawn(v)?` <button class="btn-win" style="font-size:10px" data-unit="${unit.name}" data-index="${idx}" onclick="staffEditClick(this)">${busy.get(v.id)??Math.min(staffCrew(v),Math.max(0,free))} os.</button>`:''}
                 </div>
             `;
         }).join('');
@@ -5658,10 +5678,11 @@ async function openDispatchModal() {
         const prepRange = isPSP ? "Wyjazd: 5-10s" : (isKSRG ? "Wyjazd: 50-85s" : "Wyjazd: 70-100s");
         const groupDiv = document.createElement('div');
         groupDiv.className = 'dispatch-unit-group';
+        const free842=staffLimit(u)?staffFree(u.name):null;
 
         groupDiv.innerHTML = `
             <div class="dispatch-unit-header ${isClosest ? 'closest' : ''}">
-                <span>${index + 1}. ${u.name} <small style="font-weight:normal; color:#333;">${exactAddr ? '(' + exactAddr + ')' : ''}</small> ${closestLabel}</span>
+                <span>${index + 1}. ${u.name}${free842===null?'':' • Wolni: '+free842+' os.'} <small style="font-weight:normal; color:#333;">${exactAddr ? '(' + exactAddr + ')' : ''}</small> ${closestLabel}</span>
                 <span>${u.km}${u.hasLocation ? ' | odległość geograficzna' : ''} (${prepRange})</span>
             </div>
             ${u.vehicles.map(v => {
@@ -5680,6 +5701,8 @@ async function openDispatchModal() {
                 if(withdrawn(v)){isBlocked=true;statusBadge='<b style="color:#c00000">WYCOFANY</b>';} else if (inCombat && !isAssignedToThisEvent) {
                     isBlocked = true;
                     statusBadge = `<span style="margin-left:auto; background:#c0392b; color:#fff; padding:1px 5px; border-radius:2px; font-weight:bold; font-size:10px;">🚨 W AKCJI</span>`;
+                } else if(free842===0&&!isAssignedToThisEvent&&!outing&&!linkedEvent&&!retState&&!pzrEv&&!gearKind(v)){
+                    isBlocked=true;statusBadge='<b style="color:#a00000">Brak wolnej obsady</b>';
                 } else if (outing || linkedEvent) {
                     statusBadge = `<span style="margin-left:auto;background:#7656a0;color:white;padding:2px 5px">${outing?.kind || linkedEvent.plannedOuting} – dostępny do podpięcia / przedysponowania</span>`;
                 } else if (retState) {
@@ -5882,7 +5905,7 @@ async function confirmDispatch(selection = null) {
         }
     }
 
-    if(window.swdEngine)staffValidate(newSelection);
+    staffValidate(newSelection);
     selectedVehicles = newSelection;
     for(const v of selectedVehicles)if(links.has(v.id))v.gear=links.get(v.id);
     const countLbl = document.getElementById('lbl-selected-count');
@@ -10822,7 +10845,8 @@ function kwOrder(q){
  if(q.action==='kwStop')return kwEnd(t,`Przerwano na polecenie ${commandDesk}.`);
  const u=unitsPSP.find(x=>x.name===t.unit);
  if(t.state!=='ready'||!Array.isArray(q.vehicles)||q.vehicles.length<1||q.vehicles.length>3)throw Error('Wybierz 1–3 pojazdy po przyjeździe KW.');
- const a=u.vehicles.filter(v=>q.vehicles.includes(v.id)&&ospExtraAvailable(v)&&!gearKind(v));
+ const a=u.vehicles.filter(v=>q.vehicles.includes(v.id)&&ospExtraAvailable(v)&&!gearKind(v)).map(v=>({...v,unitName:u.name}));
+ staffValidate(a);
  const total=a.reduce((s,v)=>s+staffCrew(v),0);
  if(a.length!==q.vehicles.length||total>kwAvailable834(u))throw Error('Sprawdź dostępność i obsadę pojazdów.');
  t.cars=a.map(v=>({id:v.id,crew:staffCrew(v),time:12*generateDeparturePrepSeconds(t.unit)}));
@@ -11190,7 +11214,7 @@ function stationReply(c,text,e){
  const unit=unitsPSP.find(u=>'PA '+u.name===c.label);
  if(unit&&/dowod|kierown|zastepc/.test(q)&&!q.includes('zmian'))return unitLeadership(unitsPSP.filter(staffLimit).indexOf(unit)+1);
  if(unit&&/woln|obsad|dostep|stan|gotow/.test(q)){
-   const cars=unit.vehicles.filter(v=>ospExtraAvailable(v)&&staffCrew(v)<=staffFree(unit.name));
+   const cars=unit.vehicles.filter(v=>ospExtraAvailable(v)&&staffFree(unit.name)>0);
    return 'Wolna obsada: '+staffFree(unit.name)+'. Dostępne pojazdy: '+(cars.map(x=>x.id).join(', ')||'brak')+'.';
  }
  if(/wspar|pomoc|prosze o|potrzeb|podesl|wyslij|zadyspon/.test(q)){

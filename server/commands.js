@@ -1054,17 +1054,17 @@ function paInfo(u,no,n){
  }
  if(!/ile|jak[ia]|stan|kto|czy |moz|macie|mamy|obsad|woln|gotow|dostep|dacie|co jest|jest |kierow/.test(n))return '';
  if(/kierow|kontener|nosnik/.test(n)&&/kontener|kierow|sc[k]|nosnik kont/.test(n)){
-  const a=ready.filter(v=>/SC[K]|nosnik kont/i.test(normalizeRadioText(v.name).toUpperCase())&&staffCrew(v)<=free);
+  const a=ready.filter(v=>/SC[K]|nosnik kont/i.test(normalizeRadioText(v.name).toUpperCase())&&free>0);
   return /kontener|nosnik/.test(n)?(a.length?'Możemy obsadzić '+list(a)+'.':'Brak wolnego nośnika z obsadą.'):'Wolna obsada – '+free+' os. Nie mam osobnej listy kierowców.';
  }
  if(/dwa|dwoch|dwi[e]|2 (?:auta|zastep|wozy)/.test(n)){
   const a=ready.filter(v=>/^G(C|L)?BA/i.test(v.name)).sort((a,b)=>staffCrew(a)-staffCrew(b)).slice(0,2);
-  return a.length===2&&a.reduce((s,v)=>s+staffCrew(v),0)<=free?'Możemy wysłać '+list(a)+'.':'Nie wystawimy teraz dwóch zastępów gaśniczych. Wolnych '+free+' os.';
+  return a.length===2&&free>=2?'Możemy wysłać '+list(a)+'.':'Nie wystawimy teraz dwóch zastępów gaśniczych. Wolnych '+free+' os.';
  }
  const id=n.match(/(?:^| )(?:30)?[1-6] (?:l )?(\d\d)\b/);
  if(id||/ciezk|gcba|sredni|podnosnik|drabin/.test(n)){
   const a=cars.filter(v=>id?v.id.endsWith(']'+id[1]):(/ciezk|gcba/.test(n)?/^GCBA/:/sredni/.test(n)?/^GBA/:/^S[HD]/).test(v.name));
-  return a.map(v=>v.id+(withdrawn(v)?' wycofany':!ready.includes(v)?' poza dyspozycją':staffCrew(v)>free?' brak obsady':' gotowy, '+staffCrew(v)+' os.')).join('. ')||'Brak takiego pojazdu.';
+  return a.map(v=>v.id+(withdrawn(v)?' wycofany':!ready.includes(v)?' poza dyspozycją':free<1?' brak obsady':' gotowy, '+Math.min(free,staffCrew(v))+' os.')).join('. ')||'Brak takiego pojazdu.';
  }
  return 'Stan zmiany '+staffLimit(u)+' os., wolnych '+free+' os. W koszarach – '+list(ready)+'.';
 }
@@ -1335,7 +1335,7 @@ async function watchOrder88(q,text,channel){
 // Operacje międzykomendowe. Wywoływane wyłącznie przez moduł koordynacji serwera.
 function kwFleet(){
  return [...unitsPSP,...unitsOSP].flatMap(u=>!unitExactLocations[u.name]?[]:
-   u.vehicles.filter(car=>ospExtraAvailable(car)&&Number(car.obsada)>0).map(car=>({u,car})));
+   (staffLimit(u)&&staffFree(u.name)<1?[]:u.vehicles.filter(car=>ospExtraAvailable(car)&&Number(car.obsada)>0).map(car=>({u,car}))));
 }
 // Jedna prognoza na numer zmiany. Timery i zdarzenia pozostają w czasie lokalnej komendy.
 function kwSky(){
