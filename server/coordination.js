@@ -78,7 +78,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
   if(q.cmd==='create'){
    const kind=q.kind,order=['reserve','exercise'].includes(kind),desk=order||kind==='report';
    ok(Object.hasOwn(labels,kind)&&(desk?kw:r));
-   ok(Array.isArray(q.to)&&q.to.length>=1&&q.to.length<=4);
+   ok(Array.isArray(q.to)&&q.to.length>=1&&q.to.length<=5);
    const to=[...new Set(q.to)],targets=to.map(find);
    ok(targets.every(n=>active(n)&&n.id===targets[0].id),'Wybierz obsadzone komendy tej samej zmiany.');
    const t={id:randomUUID(),group:randomUUID(),kind,label:labels[kind],to,text:msg,time:Date.now(),answers:{},from:desk?'SKKW • '+nick(s):from};

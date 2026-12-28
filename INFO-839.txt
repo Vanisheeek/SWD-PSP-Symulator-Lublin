@@ -1,0 +1,26 @@
+SWD-PSP 8.39 • Lubartów • pierwsza wersja
+Aktualizacja do 8.38. Zachowaj strukturę katalogów, skopiuj pliki do projektu.
+Zaktualizuj klienta i serwer, zrestartuj Node i odśwież stronę Ctrl+F5.
+Nie usuwaj kont ani zapisów. Lubartów używa nowej gałęzi shifts-lubartowski.
+Panel administratora pozostaje bez zmian.
+
+Opole Lubelskie — audio/opole/selektlop.wav
+Lubartów — audio/lubartow/selektllb.wav
+Wspólny sygnał dla OSP w danym powiecie. Dźwięki CPR bez zmian.
+
+W pliku lubartow.js są kolejno PSP, OSP, miejscowości i adresy.
+Pierwsza wersja obejmuje 20 OSP KSRG i 33 spoza KSRG. Lista nie jest kompletna.
+49 OSP ma zastępcze numery i pojazdy GBA oznaczone jako symulacja.
+Pozostałe pojazdy pochodzą z materiałów z różnych lat, w tym archiwalnych.
+Obsady są parametrami gry. Przed zmianą numeru sprawdź jego unikalność.
+Lokalizacje remiz i adresy są przybliżone. Współrzędne pochodzą z OSM.
+55% standardowych losowań miejscowości przypada na Lubartów.
+Zdarzenia specjalne mają niezależne lokalizacje.
+
+Dane mapowe © OpenStreetMap contributors, ODbL 1.0, Geofabrik
+https://www.openstreetmap.org/copyright
+https://www.gov.pl/web/kppsp-lubartow/wlaczone-do-ksrg
+https://www.gov.pl/web/kppsp-lubartow/niewlaczone-do-ksrg2
+https://osp-ostrowek.org/strona/solidarni-z-puszcza-solska
+https://www.czerwonesamochody.com/
+https://fototransport.kolej.org.pl/
