@@ -322,6 +322,7 @@ window.provinceUI=(()=>{
   const county=el(d,'select'),shift=el(d,'select');
   for(const [id,name] of [...stations,['all','Wszystkie komendy']])county.add(new Option(name,id));
   ['I','II','III','Wszystkie zmiany'].forEach((x,i)=>shift.add(new Option(i===3?x:'Zmiana '+x,i+1)));
+  county.value=stations.some(x=>x[0]===user.county)?user.county:stations[0][0];
   const result=div(d,'Reset usuwa bieżące karty i przywraca stan początkowy zmiany.');
   const run=button(d,'Resetuj wybrane',async()=>{
    const jobs=stations.filter(([id])=>county.value==='all'||county.value===id).flatMap(([county,name])=>[1,2,3].filter(id=>+shift.value===4||id===+shift.value).map(id=>({county,name,id})));
@@ -330,10 +331,15 @@ window.provinceUI=(()=>{
    const failed=[];let ok=0;
    for(const j of jobs){
     result.textContent='Reset • '+j.name+' / '+j.id;
-    try{await swdRequest({op:'resetCounty',county:j.county,id:j.id});ok++}catch(err){failed.push(j.name+' / '+j.id+' – '+err.message)}
+    try{
+     const ack=await swdRequest({op:'resetCounty',county:j.county,id:j.id});
+     if(!ack?.reset847)throw Error('Brak potwierdzenia. Sprawdź wersję serwera.');
+     ok++
+    }catch(err){failed.push(j.name+' / '+j.id+' – '+err.message)}
    }
    result.textContent='Zresetowano '+ok+' z '+jobs.length+'. '+failed.join(' • ');
    run.disabled=county.disabled=shift.disabled=false;
+   if(desk?.open)await refresh();
   });
  }
  function account(u){

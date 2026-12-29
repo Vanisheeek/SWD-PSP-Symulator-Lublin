@@ -328,9 +328,9 @@ async function handle(s, q) {
     });
   }
   if (["reset", "import","resetCounty"].includes(q.op)) {
-    const allowed=()=>isAdmin(s)||(q.op==='resetCounty'&&province.entitled(s));
+    const allowed=()=>isAdmin(s)||(q.op!=='import'&&province.entitled(s));
     requireOk(allowed());
-    const r = roomFor(q.id,q.op==='resetCounty'?q.county:s.county);
+    const r = roomFor(Number(q.id),q.op==='resetCounty'?q.county:s.county);
     return enqueue(r, async () => {
       requireOk(allowed());
       if (q.op === "import")
@@ -346,21 +346,32 @@ async function handle(s, q) {
       const next = await engine(q.op === "import" ? q.data : null, (a) =>
         broadcast(r, "sound", a), r.county,
       );
-      if(q.op!=='import'&&r.game){
-        const prev=r.game.state().shiftStats;
-        next.state().shiftStats.archive=[prev.duty,...(prev.archive||[])].filter(Boolean).slice(0,14);
+      const old=r.game;
+      next.pause();
+      old?.pause();
+      let saved;
+      try{
+        if(q.op!=='import'&&old){
+          const prev=old.state().shiftStats||{};
+          next.state().shiftStats.archive=[prev.duty,...(Array.isArray(prev.archive)?prev.archive:[])].filter(Boolean).slice(0,14);
+        }
+        requireOk(allowed());
+        saved=JSON.stringify(next.state());
+        await r.ref.set(saved);
+      }catch(err){
+        next.close();
+        if(old&&r.players.size)old.resume();
+        throw Error('Nie zapisano zmiany. '+err.message);
       }
-      cancelRelease(r);
-      clearFrames(r);
-      r.game?.close();
-      r.game = next;
-      if (r.players.size) next.resume();
-      else { next.pause(); releaseIdle(r,enqueue,persist); }
+      cancelRelease(r);clearFrames(r);old?.close();
+      r.game=next;r.saved=signature(saved);
+      province.saved(r,next.state());
+      if(r.players.size)next.resume();
+      else{next.close();r.game=undefined;clearFrames(r)}
       province.tick();
-      broadcast(r, "reset");
-      frame(r, true);
-      await persist(r);
-      if(q.op==="resetCounty"&&!r.players.size&&r.game===next){cancelRelease(r);next.close();r.game=undefined;clearFrames(r);}
+      broadcast(r,'reset');
+      frame(r,true);
+      if(q.op!=='import')return {reset847:true,county:r.county,id:r.id};
     });
   }
   const r = s.room;

@@ -182,7 +182,7 @@ function swdIdentity() {
   if (swdEl("crew")) swdEl("crew").textContent = swdCrew();
   for (const fn of ["resetShiftState", "importShiftStateFromFile"]) {
     const el = document.querySelector('[onclick="' + fn + '()"]');
-    if (el) el.hidden = !swdUser.admin;
+    if (el) el.hidden = !(swdUser.admin || fn==="resetShiftState"&&swdUser.canProvince);
   }
 }
 async function swdAccount(u) {

@@ -16,7 +16,9 @@ function swdAdmin(u) {
       b.disabled = true;
       try {
         const pass = await swdRequest(request);
-        if (pass)
+        if(request.op==='reset'){
+          alert(pass?.reset847?'Zresetowano zmianę '+shiftName(request.id)+'.':'Brak potwierdzenia. Sprawdź wersję serwera.');
+        }else if (pass)
           prompt("Nowe hasło. Przekaż je prywatnie właścicielowi konta.", pass);
       } catch (e) {
         alert(e.message);

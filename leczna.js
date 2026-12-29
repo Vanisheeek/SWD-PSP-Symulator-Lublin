@@ -2,6 +2,7 @@
 // © OpenStreetMap contributors, ODbL 1.0, Geofabrik. https://www.openstreetmap.org/copyright
 
 // SKKP PSP Łęczna
+// Maryniów 11A – przybliżony punkt nr 11 z miejscowej bazy adresowej.
 // Wyszukaj przez Ctrl+F nazwę jednostki, numer pojazdu lub nazwę sekcji.
 // "psp"   – komenda i JRG
 // "osp"   – jednostki ochotnicze
@@ -58,6 +59,20 @@ var RAW_PROFILES = [
     ],
 
     "osp": [
+      [
+        "OSP Starościce", "Starościce", "Starościce 31", 51.213179, 22.8865, true,
+        [
+          ["467[L]81", "SLKw Ford Transit", 3],
+          ["467[L]82", "GBA 2,5/16 Mercedes-Benz 1017", 6]
+        ]
+      ],
+      [
+        "OSP Maryniów", "Maryniów", "Maryniów 11A", 51.232492, 23.002335, true,
+        [
+          ["467[L]85", "GBA 2,5/16 Star 244", 6],
+          ["467[L]31", "SLKw Renault Master", 3]
+        ]
+      ],
       [
         "OSP KSRG Łęczna", "Łęczna", "Łęczna, Marszałka Józefa Piłsudskiego 4",
         51.304297, 22.882793, true,

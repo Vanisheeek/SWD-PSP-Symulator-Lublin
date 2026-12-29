@@ -181,6 +181,9 @@ function swdReset() {
   resetOspSounds();
   document.querySelectorAll(".swd-extra").forEach(d=>{d.stopTest?.();d.remove();});
   contacts.clear();
+  clearPendingRadioCalls();ospDispatchQuestions.clear();
+  document.getElementById('history847')?.setAttribute('hidden','');
+  pendingDepartureGroups.forEach(x=>clearTimeout(x.timer));pendingDepartureGroups.clear();
   document.querySelectorAll("#local-order,#regional-order").forEach(d=>d.remove());
   stopCprFormatkaAlarm();
   for (const k in openRadioWindows) closeRadioWindow(k);
@@ -324,9 +327,15 @@ if (!window.swdEngine) {
       ospAlarmBusy = false;
     }
   };
-  resetShiftState = () => {
-    if (confirm("Zresetować tę zmianę dla obu graczy?"))
-      send({ op: "reset", id: swdRoom });
+  let resetting847=false;
+  resetShiftState = async () => {
+    if(resetting847||!confirm('Zresetować zmianę '+swdRoom+' • '+commandStation+' dla wszystkich graczy?'))return;
+    resetting847=true;
+    try{
+      const res=await swdRequest({op:'resetCounty',county:currentCountyId,id:Number(swdRoom)});
+      if(!res?.reset847)throw Error('Brak potwierdzenia zapisu. Sprawdź wersję serwera i stan zmiany.');
+      alert('Zresetowano zmianę '+res.id+' • '+commandStation+'.');
+    }catch(err){alert(err.message)}finally{resetting847=false}
   };
   importShiftStateFromFile = () => {
     const input = document.createElement("input");
