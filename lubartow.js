@@ -33,7 +33,7 @@ var RAW_PROFILES = [
           ["451[L]22", "GBA 2,5/20 MAN TGL 12.250/Stolarczyk", 3],
           ["451[L]26", "GCBA 9,5/50 Scania G440/WISS", 3],
           ["451[L]27", "GCBA 5/40 MAN TGM 18.320/Stolarczyk", 4],
-          ["451[L]51", "SD – drabina mechaniczna", 1],
+          ["451[L]51", "SD-30 MAN TGM 15.290/Rosenbauer", 1],
           ["451[L]Ł01", "Łódź ratownicza Whaly", 1]
         ]
       ]
