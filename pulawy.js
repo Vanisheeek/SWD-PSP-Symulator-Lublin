@@ -269,8 +269,8 @@ var RAW_PROFILES = [
         "OSP KSRG Kurów", "Kurów", "Kurów Jana Kilińskiego 2A",
         51.388918, 22.184376, true,
         [
-          ["509[L]48", "GCBA 2,5/16/5,4 Renault", 6],
-          ["509[L]51", "GBA 4,6/27/5 MAN TGM", 6],
+          ["509[L]48", "GBA-Rt 2,5/16/5,4 Renault", 6],
+          ["509[L]51", "GCBA 4,6/27/5 MAN TGM", 6],
           ["509[L]56", "SLOp – Nissan Pathfinder", 3]
         ]
       ],
