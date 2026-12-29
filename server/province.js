@@ -25,12 +25,12 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
  function snapshot(state,game){
   if(!state)return {events:[],units:[]};
   const cards=(state.events||[]).map(e=>({
-   review:review.summary(e),ewid:game?.window?.ewidNumber?.(e),year:e.ewidYear,group:e.kwGroup,kind:e.kwKind,injured:e.people?.injured||0,dead:e.people?.dead||0,
+   review:review.summary(e),ewid:game?.window?.ewidNumber?.(e),year:e.ewidYear,group:e.kwTransferred?null:e.kwGroup,kind:e.kwKind,injured:e.people?.injured||0,dead:e.people?.dead||0,
    jam:e.status==='ACTIVE'&&e.road822?.jam&&!e.road822.done&&e.road822.size>0?{size:e.road822.size,path:game?.window?.jamLine?.(e)?.path}:null,
-   id:e.id,status:e.status,type:e.type,subtype:e.subtype,city:e.city,street:e.street,time:e.time,
+   id:e.id,status:e.kwOtherActive?'ACTIVE':e.status,localDone:e.status!=='ACTIVE',type:e.type,subtype:e.subtype,city:e.city,street:e.street,time:e.time,
    highway:e.highway,approximate:e.approximate,planned:!!e.plannedOuting,jrg:e.kwJrg||e.jrg,last843:e.history843?.at(-1)||null,desc:e.desc,lat:e.lat,lng:e.lng,kdr:e.kdrVehicleId,report:e.reconReport,
    services:Object.keys(e.services||{}).filter(k=>e.services[k]),
-   cars:(e.vehicles||[]).map(v=>({pos:position(v,e,state),kind:v.specialistKind,km:v.kwKm||'',movement:v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':v.roadStop?'Postój – zgłoszenie':v.phase==='RETURN'?'Powrót':'Dojazd',id:v.id,unit:v.unitName,phase:v.awaitAlarm?'ASSIGN':v.phase,crew:v.obsada}))
+   cars:(e.vehicles||[]).map(v=>({terminal:!!v.terminal845,pos:position(v,e,state),kind:v.specialistKind,km:v.kwKm||'',movement:v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':v.roadStop?'Postój – zgłoszenie':v.phase==='RETURN'?'Powrót':'Dojazd',id:v.id,unit:v.unitName,phase:v.awaitAlarm?'ASSIGN':v.phase,crew:v.obsada}))
   }));
   const c=state.currentCPRData;
   if(c)cards.unshift({id:c.id,status:'CPR',time:'—',type:c.type,subtype:c.subtype,city:c.city,street:c.street,desc:c.desc,jrg:c.jrg,lat:c.lat,lng:c.lng,cars:[]});

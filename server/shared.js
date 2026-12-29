@@ -23,7 +23,7 @@ function share(rooms,roomName,approved){
   for(const r of live){
    const state=r.game.window?.kwMapState841?.()||r.game.state?.();
    for(const e of state?.events||[]){
-    if(!e.kwGroup&&!e.regionalTrip)continue;
+    if(e.kwTransferred||!e.kwGroup&&!e.regionalTrip)continue;
     if(e.kwGroup&&e.regionalTrip)for(const v of e.vehicles||[]){
      if(!v.kwKm&&v.phase!=='DONE'){
       const point=state.unitExactLocations?.[v.unitName];
@@ -38,8 +38,8 @@ function share(rooms,roomName,approved){
       }
      }
     }
-    const cars=(e.vehicles||[]).filter(v=>v.phase!=='DONE'&&(e.status==='ACTIVE'||v.phase==='RETURN')).map(v=>({
-     id:v.id,name:v.name,unit:v.unitName,origin:roomName(r),crew:v.obsada,kind:v.specialistKind,km:v.kwKm||'',
+    const cars=(e.vehicles||[]).filter(v=>v.phase==='DONE'?e.kwGroup&&!v.refusalReason&&!v.cancelledDispatch&&!v.nextCard88:(e.status==='ACTIVE'||v.phase==='RETURN')).map(v=>({
+     terminal:!!v.terminal845,id:v.id,name:v.name,unit:v.unitName,origin:roomName(r),crew:v.obsada,kind:v.specialistKind,km:v.kwKm||'',
      phase:v.awaitAlarm?'ASSIGN':v.phase,pos:position(v,e,state),eta:v.phase==='TRAVEL'?v.travelTime:v.phase==='RETURN'?v.returnTime:null
     }));
     if(e.kwGroup){
@@ -58,12 +58,24 @@ function share(rooms,roomName,approved){
    }
   }
   for(const members of groups.values()){
+   const busy=members.filter(m=>m.e.status==='ACTIVE'&&m.cars.some(v=>!['RETURN','DONE'].includes(v.phase)));
+   const moving=busy.flatMap(m=>m.cars);
+   const from=moving.find(v=>v.phase==='ONSITE'),to=moving.find(v=>v.phase==='TRAVEL');
+   if(from&&to&&!members.some(m=>m.e.guided845)){
+    const send=Math.random()<.35;
+    for(const {r,e} of members){
+     e.guided845=true;
+     if(send)r.game.window?.guide845?.(e,from.id,to.id);
+    }
+   }
    const owner=members.find(x=>!x.e.kwKind&&/^JRG /.test(x.e.jrg));
    const newest=members.filter(x=>x.e.edit843&&x.e.history843?.length).sort((a,b)=>b.e.history843.at(-1).time-a.e.history843.at(-1).time)[0]?.e;
    for(const {r,e} of members){
+    if(busy.some(m=>m.r!==r))e.kwOtherActive=true;
+    else delete e.kwOtherActive;
     if(!e.kwJrg&&owner)e.kwJrg=owner.e.jrg;
     if(e.kwJrg&&e.regionalTrip&&e.kwKind&&e.jrg!==e.kwJrg)e.jrg=e.kwJrg;
-    if(newest&&newest.edit843!==e.edit843&&e.status==='ACTIVE'){
+    if(newest&&newest.edit843!==e.edit843&&(e.status==='ACTIVE'||e.kwOtherActive)){
      for(const k of ['type','subtype','desc','notes','history843','edit843'])e[k]=newest[k];
      e.revision=(e.revision||0)+1;
     }
@@ -71,7 +83,7 @@ function share(rooms,roomName,approved){
   }
   for(const members of groups.values())for(const {r,e} of members){
    const cars=members.filter(n=>n.r!==r).flatMap(n=>n.cars);
-   if(cars.length)out.get(r).push({id:e.id,group:e.kwGroup,cars});
+   if(cars.length&&(e.kwOtherActive||e.vehicles?.some(v=>v.phase!=='DONE')||cars.some(v=>v.phase!=='DONE')))out.get(r).push({id:e.id,group:e.kwGroup,cars});
   }
   for(const [r,rows] of out){
    const json=rows.length?JSON.stringify(rows):'';

@@ -47,7 +47,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
  }
  function sharedCards(r,e){
   if(!e.kwGroup)return [{r,e}];
-  return rooms.filter(n=>n.id===r.id&&n.game).flatMap(n=>n.game.state().events.filter(c=>c.kwGroup===e.kwGroup&&c.status==='ACTIVE').map(c=>({r:n,e:c})));
+  return rooms.filter(n=>n.id===r.id&&n.game).flatMap(n=>n.game.state().events.filter(c=>c.kwGroup===e.kwGroup&&(c.status==='ACTIVE'||c.kwOtherActive)).map(c=>({r:n,e:c})));
  }
  function fields(e){return Object.fromEntries(Object.keys(sharedFields).map(k=>[k,e[k]||'']))}
  function record(s,r,e,changed,desk=false){
@@ -83,7 +83,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
  function sharedEdit(s,q){
   const n=q.host?find(q.host):room(s);
   ok(active(n)&&approved(s)&&(onDuty(s)||room(s)===n),'Brak dostępu do tej komendy.');
-  const e=n.game.state().events.find(c=>c.id===q.card&&c.status==='ACTIVE'&&c.kwGroup&&c.kwGroup===q.group);
+  const e=n.game.state().events.find(c=>c.id===q.card&&(c.status==='ACTIVE'||c.kwOtherActive)&&c.kwGroup&&c.kwGroup===q.group);
   ok(e,'Nieaktualna karta.');
   const view=()=>({...fields(e),place:place(e),version:e.edit843||'',history:e.history843||[]});
   if(q.cmd==='read843')return view();
@@ -108,7 +108,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
   const links=new Map();
   for(const n of rooms.filter(active)){
    for(const e of n.game.state().events){
-    if(!e.kwGroup||e.status!=='ACTIVE')continue;
+    if(!e.kwGroup||e.status!=='ACTIVE'&&!e.kwOtherActive)continue;
     if(!links.has(e.kwGroup))links.set(e.kwGroup,[]);
     links.get(e.kwGroup).push({room:key(n),id:e.id,report:e.reconReport,cars:e.vehicles.filter(v=>v.phase!=='DONE').map(v=>[v.id,v.phase])});
    }

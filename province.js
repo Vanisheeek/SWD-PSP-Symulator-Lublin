@@ -284,7 +284,7 @@ window.provinceUI=(()=>{
       }
      }
      if(!mapMode)continue;
-     if(e.group&&active){
+     if(e.group){
       const k=r.id+':'+e.group;
       if(marked.has(k))continue;
       marked.add(k)
@@ -649,11 +649,11 @@ window.provinceUI=(()=>{
   if(desk?.open){clearTimeout(desk.next);desk.next=setTimeout(()=>{if(desk?.open)refresh()},1100)}
  }
  function joint841(e,r){
-  if(!e?.group||e.status!=='ACTIVE')return e;
+  if(!e?.group)return e;
   const cars=[];
   for(const n of all)if(n.id===r.id&&!n.error&&(n.live||roomKey(n)===roomKey(r))){
    for(const c of n.events)if(c.group===e.group)for(const v of c.cars){
-    if(v.phase==='DONE'||c.status!=='ACTIVE'&&v.phase!=='RETURN')continue;
+
     const label=({chem:'SGRChem-Eko',height:'SGRWys',tech:'SGRT',water:'SGRW-N'})[v.kind];
     cars.push({...v,unit:[v.unit,label,roomLabel(roomKey(n))].filter(Boolean).join(' • ')})
    }
@@ -683,10 +683,10 @@ window.provinceUI=(()=>{
     const active=['ACTIVE','CPR'].includes(e.status);
     if(stage.value==='live'&&!active||stage.value==='past'&&active)continue;
     if(![e.id,r.name,e.city,e.street,e.desc,e.type].join(' ').toLowerCase().includes(filter.value.trim().toLowerCase()))continue;
-    if(active&&e.group){
-     const idx=items.findIndex(i=>i.active&&i.e.group===e.group&&i.r.id===r.id);
+    if(e.group){
+     const idx=items.findIndex(i=>i.active===active&&i.e.group===e.group&&i.r.id===r.id);
      if(idx>=0){
-      if(e.kind||!items[idx].e.kind)continue;
+      if(e.localDone!==items[idx].e.localDone?e.localDone:e.kind||!items[idx].e.kind)continue;
       items.splice(idx,1)
      }
     }
@@ -743,11 +743,11 @@ window.provinceUI=(()=>{
     if(stationMode){
      const table=el(details,'table',null,'sis-table'),head=el(table,'tr');
      for(const name of ['Nazwa','Obsada','Jednostka','Status SiS'])el(head,'th',name);
-     for(const v of e.cars){const line=el(table,'tr');for(const t of [v.id,v.crew,v.unit,[phase[v.phase]||v.phase,v.km].filter(Boolean).join(" • ")])el(line,'td',t)}
+     for(const v of e.cars){const line=el(table,'tr');for(const t of [v.id+(v.terminal?' [TERMINAL]':''),v.crew,v.unit,[phase[v.phase]||v.phase,v.km].filter(Boolean).join(" • ")])el(line,'td',t)}
      title(details,[e.city,e.street].filter(Boolean).join(', '));div(details,e.desc);
      if(e.lat&&e.lng)button(details,'Wyśrodkuj na mapie',()=>workspaceMap?.setView([e.lat,e.lng],15));
     }
-    if(r.players.length&&e.status==='ACTIVE'&&e.type!=='PZR')button(details,'Żądaj meldunku',()=>sendReport(r,e));
+    if(!e.localDone&&r.players.length&&e.status==='ACTIVE'&&e.type!=='PZR')button(details,'Żądaj meldunku',()=>sendReport(r,e));
     title(details,'Karta '+e.id+' • '+e.type);
     if(e.type!=='PZR'&&e.status!=='CPR'&&(e.ewid||e.year))div(details,'EWID • '+(e.ewid||({lubelski:'300',opolski:'480',pulawski:'500',leczynski:'460',lubartowski:'450'}[r.county]+'[L]'+String(e.id).padStart(4,'0')+'/'+e.year)));
     div(details,[e.subtype,e.jrg,e.report,e.kdr?'KDR '+e.kdr:'',e.services?.join(', ')].filter(Boolean).join('\n'));
