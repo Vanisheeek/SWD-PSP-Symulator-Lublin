@@ -1,3 +1,4 @@
+// Numery symulacyjne sprzętu: 459[L]Q01–09 oraz Q11, 459[L]Ł01–02, 451[L]Ł01. Q10 potwierdzony przez OSP Ostrówek.
 // © OpenStreetMap contributors, ODbL 1.0, Geofabrik. https://www.openstreetmap.org/copyright
 // Lubartów • KP PSP, JRG, OSP, miejscowości, adresy
 // KSRG wg https://www.gov.pl/web/kppsp-lubartow/wlaczone-do-ksrg
@@ -32,7 +33,8 @@ var RAW_PROFILES = [
           ["451[L]22", "GBA 2,5/20 MAN TGL 12.250/Stolarczyk", 3],
           ["451[L]26", "GCBA 9,5/50 Scania G440/WISS", 3],
           ["451[L]27", "GCBA 5/40 MAN TGM 18.320/Stolarczyk", 4],
-          ["451[L]51", "SD – drabina mechaniczna", 1]
+          ["451[L]51", "SD – drabina mechaniczna", 1],
+          ["451[L]Ł01", "Łódź ratownicza Whaly", 1]
         ]
       ]
     ],
@@ -41,14 +43,16 @@ var RAW_PROFILES = [
         "OSP KSRG Abramów", "Abramów", "Abramów, Lubartowska 9",
         51.4560306, 22.3169249, true,
         [
-          ["459[L]08", "GCBA 5/32 Scania P400/WISS", 6]
+          ["459[L]08", "GCBA 5/32 Scania P400/WISS", 6],
+          ["459[L]Q01", "Quad Polaris Sportsman", 1]
         ]
       ],
       [
         "OSP KSRG Firlej", "Firlej", "Firlej, Rynek 13",
         51.558978, 22.50967, true,
         [
-          ["Firlej", "MAN TGM 13.290/Stolarczyk", 6]
+          ["Firlej", "MAN TGM 13.290/Stolarczyk", 6],
+          ["459[L]Q03", "Quad Polaris Sportsman", 1]
         ]
       ],
       [
@@ -70,7 +74,8 @@ var RAW_PROFILES = [
         "OSP KSRG Samoklęski Wieś", "Samoklęski", "Samoklęski 55",
         51.4505023, 22.4221791, true,
         [
-          ["Samoklęski Wieś", "GBA", 6]
+          ["Samoklęski Wieś", "GBA", 6],
+          ["459[L]Q06", "Quad Polaris Sportsman", 1]
         ]
       ],
       [
@@ -78,7 +83,7 @@ var RAW_PROFILES = [
         51.6396506, 22.4445203, true,
         [
           ["Kock", "Renault – samochód bojowy", 6],
-          ["Kock łódź", "Łódź płaskodenna", 1]
+          ["459[L]Ł01", "Łódź płaskodenna", 1]
         ]
       ],
       [
@@ -95,7 +100,8 @@ var RAW_PROFILES = [
         51.5237232, 22.3125719, true,
         [
           ["459[L]13", "GBA 3/16 Mercedes Atego", 6],
-          ["Michów Atego 1530", "GBA 3,5 Mercedes Atego 1530/Bonex", 6]
+          ["Michów Atego 1530", "GBA 3,5 Mercedes Atego 1530/Bonex", 6],
+          ["459[L]Q08", "Quad Polaris Sportsman", 1]
         ]
       ],
       [
@@ -122,7 +128,9 @@ var RAW_PROFILES = [
           ["459[L]18", "GCBA 5/32 Mercedes-Benz Atego", 6],
           ["459[L]25", "SLKw Ford Transit/Frank-Cars", 3],
           ["459[L]34", "GBA 2,5/25 Mercedes-Benz Atego 1326/Stolarczyk", 6],
-          ["459[L]54", "SCD-30 Iveco Magirus", 3]
+          ["459[L]54", "SCD-30 Iveco Magirus", 3],
+          ["459[L]Q04", "Quad Polaris Sportsman", 1],
+          ["459[L]Ł02", "Łódź ratownicza", 1]
         ]
       ],
       [
@@ -132,7 +140,7 @@ var RAW_PROFILES = [
           ["459[L]02", "GLBA 1/2,5 Renault Mascott/WISS", 6],
           ["Nowa Wola Scania", "GCBA 5/38 Scania P420/WISS", 6],
           ["459[L]20", "SLKw Ford Transit/Frank-Cars", 3],
-          ["Nowa Wola quad", "Quad Polaris Sportsman", 1]
+          ["459[L]Q09", "Quad Polaris Sportsman", 1]
         ]
       ],
       [
@@ -140,14 +148,16 @@ var RAW_PROFILES = [
         51.6188025, 22.2716785, true,
         [
           ["459[L]15", "GCBA 4/32 Scania P400/WISS", 6],
-          ["459[L]28", "GLM Ford", 6]
+          ["459[L]28", "GLM Ford", 6],
+          ["459[L]Q05", "Quad Polaris Sportsman", 1]
         ]
       ],
       [
         "OSP KSRG Talczyn", "Talczyn", "Talczyn 49A",
         51.6881082, 22.4111791, true,
         [
-          ["Talczyn", "Mercedes-Benz – samochód bojowy", 6]
+          ["Talczyn", "Mercedes-Benz – samochód bojowy", 6],
+          ["459[L]Q07", "Quad Polaris Sportsman", 1]
         ]
       ],
       [
@@ -162,7 +172,7 @@ var RAW_PROFILES = [
         51.4095415, 22.6717336, true,
         [
           ["459[L]39", "GBA 3,5/24 MAN TGM/Moto-Truck", 6],
-          ["Wólka quad", "Quad", 1],
+          ["459[L]Q02", "Quad Polaris Sportsman", 1],
           ["Wólka przyczepa", "Przyczepa do quada", 1]
         ]
       ],
@@ -187,7 +197,8 @@ var RAW_PROFILES = [
         51.4622962, 22.9217858, true,
         [
           ["459[L]09", "GCBA 5/32 Scania P400/WISS", 6],
-          ["459[L]32", "SW GAZ Gazela/Moto-Truck", 3]
+          ["459[L]32", "SW GAZ Gazela/Moto-Truck", 3],
+          ["459[L]Q11", "Quad Polaris Sportsman", 1]
         ]
       ],
       [

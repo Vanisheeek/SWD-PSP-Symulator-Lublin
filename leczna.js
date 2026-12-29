@@ -1,3 +1,4 @@
+// 469[L]Q01–03: numery symulacyjne według kolejności w wykazie KW PSP.
 // © OpenStreetMap contributors, ODbL 1.0, Geofabrik. https://www.openstreetmap.org/copyright
 
 // SKKP PSP Łęczna
@@ -166,7 +167,8 @@ var RAW_PROFILES = [
           ["469[L]27", "GLBM 0,2 Ford Ranger", 6],
           ["469[L]Ł01", "Łódź ratunkowa", 4],
           ["469[L]29", "SLRw Iveco Daily", 6],
-          ["469[L]28", "SBus Autobus RAMZES (40 miejsc)", 3]
+          ["469[L]28", "SBus Autobus RAMZES (40 miejsc)", 3],
+          ["469[L]Q02", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -257,7 +259,8 @@ var RAW_PROFILES = [
         [
           ["469[L]71", "GCBA 5/32 Scania P410/WISS", 6],
           ["469[L]72", "GBA 2,5/16 - Magirus Deutz 192D11/Magirus", 6],
-          ["469[L]74", "SLKw Ford Transit Custom", 6]
+          ["469[L]74", "SLKw Ford Transit Custom", 6],
+          ["469[L]Q01", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -298,7 +301,8 @@ var RAW_PROFILES = [
         51.22392640228892, 22.926723744036142, true,
         [
           ["469[L]33", "GBA 3/16 Volvo FL 280/Bocar", 6],
-          ["469[L]31", "SLRr Tarpan Honker", 5]
+          ["469[L]31", "SLRr Tarpan Honker", 5],
+          ["469[L]Q03", "Quad Polaris Sportsman", 1]
         ]
       ],
 

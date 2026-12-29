@@ -1,3 +1,4 @@
+// Sprzęt OSP • wykaz KP PSP Puławy 09.11.2026 • gov.pl/attachment/eb3a6bbf-8198-496d-8aed-3bee2eaf1a44
 // © OpenStreetMap contributors, ODbL 1.0, Geofabrik. https://www.openstreetmap.org/copyright
 // OSP – KP PSP Puławy 09.11.2026 https://www.gov.pl/attachment/eb3a6bbf-8198-496d-8aed-3bee2eaf1a44
 
@@ -59,7 +60,9 @@ var RAW_PROFILES = [
           ["509[L]01", "GCBA 5/32/2,8 Scania", 6],
           ["509[L]02", "GCBA 5/34/4,4 MAN", 6],
           ["509[L]03", "Polaris Ranger XP1000", 3],
-          ["509[L]34", "SLRR - ISUZU", 3]
+          ["509[L]34", "SLRR - ISUZU", 3],
+          ["509[L]Ł02", "Łódź desantowa TMR 800 Yamaha 2×59 kW", 1],
+          ["509[L]Ł03", "Łódź Yamaha 29 kW", 1]
         ]
       ],
 
@@ -86,7 +89,8 @@ var RAW_PROFILES = [
         51.557794, 22.135654, true,
         [
           ["509[L]07", "GBA 2,5/16 Star 244", 6],
-          ["509[L]46", "GCBA 7/40/4 Volvo", 6]
+          ["509[L]46", "GCBA 7/40/4 Volvo", 6],
+          ["509[L]Ł04", "Łódź Honda 23 kW", 1]
         ]
       ],
 
@@ -94,7 +98,8 @@ var RAW_PROFILES = [
         "OSP KSRG Pożóg", "Stary Pożóg", "Stary Pożóg  57D",
         51.383464, 22.072876, true,
         [
-          ["509[L]08", "GCBA 5/32/2,5 Scania P410", 6]
+          ["509[L]08", "GCBA 5/32/2,5 Scania P410", 6],
+          ["509[L]Q07", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -103,7 +108,8 @@ var RAW_PROFILES = [
         51.323174, 21.893426, true,
         [
           ["509[L]10", "GBA 2,5/16/6,9 Renault", 6],
-          ["509[L]33", "SLRt - Ford Transit", 3]
+          ["509[L]33", "SLRt - Ford Transit", 3],
+          ["509[L]Ł08", "Łódź Yamaha 29 kW", 1]
         ]
       ],
 
@@ -112,7 +118,9 @@ var RAW_PROFILES = [
         51.333588, 21.897179, true,
         [
           ["509[L]11", "GBA 4/24/5,7 MAN TGM", 6],
-          ["509[L]43", "GLM8 Ford Ranger", 6]
+          ["509[L]43", "GLM8 Ford Ranger", 6],
+          ["509[L]Q05", "Quad Polaris Sportsman", 1],
+          ["509[L]Ł07", "Łódź Honda 38 kW", 1]
         ]
       ],
 
@@ -137,7 +145,9 @@ var RAW_PROFILES = [
         51.371781, 22.209169, true,
         [
           ["509[L]15", "GBA-Rt 2,5/16 Renault", 6],
-          ["509[L]16", "GLBM-Rt 0.3/0.5 MAN", 6]
+          ["509[L]16", "GLBM-Rt 0.3/0.5 MAN", 6],
+          ["509[L]Q06", "Quad Polaris Sportsman", 1],
+          ["509[L]Ł06", "Łódź 7Marine 17H Honda 22 kW", 1]
         ]
       ],
 
@@ -146,7 +156,9 @@ var RAW_PROFILES = [
         51.487897, 21.875233, true,
         [
           ["509[L]17", "SLRT - Volkswagen Amarok 4x4", 3],
-          ["509[L]27", "GBA 3/28/4 Renault MD 83", 6]
+          ["509[L]27", "GBA 3/28/4 Renault MD 83", 6],
+          ["509[L]Q04", "Quad Polaris Sportsman", 1],
+          ["509[L]Ł10", "Łódź Rafan Yamaha 29 kW", 1]
         ]
       ],
 
@@ -156,7 +168,9 @@ var RAW_PROFILES = [
         [
           ["509[L]18", "GBA 3/16 Renault MDB 3D", 6],
           ["509[L]19", "MIKROBUS Mercedes Vito", 3],
-          ["509[L]36", "GBA 2,5/16 Renault Midlum", 6]
+          ["509[L]36", "GBA 2,5/16 Renault Midlum", 6],
+          ["509[L]Q09", "Quad Polaris Sportsman", 1],
+          ["509[L]Ł05", "Łódź Yamaha 29 kW", 1]
         ]
       ],
 
@@ -168,7 +182,8 @@ var RAW_PROFILES = [
           ["509[L]22", "GBA 3/24/4,8 Scania P360", 6],
           ["509[L]23", "SD 30 Iveco Magirus", 3],
           ["509[L]25", "GBA 2,5/16 Mercedes", 6],
-          ["509[L]26", "GCBA 5/32/2,5 Scania P410", 6]
+          ["509[L]26", "GCBA 5/32/2,5 Scania P410", 6],
+          ["509[L]Q08", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -197,7 +212,10 @@ var RAW_PROFILES = [
         51.410737, 21.93448, true,
         [
           ["509[L]35", "GBA-Rt 4,5/29 MAN TGM", 6],
-          ["509[L]42", "SLRt Ford Transit", 3]
+          ["509[L]42", "SLRt Ford Transit", 3],
+          ["509[L]Q01", "Quad Polaris Sportsman", 1],
+          ["509[L]Ł09", "Łódź 410/PL-SLU Persun 11 kW", 1],
+          ["509[L]Ł11", "Łódź śrubowa", 1]
         ]
       ],
 
@@ -232,7 +250,8 @@ var RAW_PROFILES = [
         51.488699, 22.028633, true,
         [
           ["509[L]44", "GBA 3,5/28/4,6 Iveco", 6],
-          ["509[L]45", "GCBA 5/32 Scania P400", 6]
+          ["509[L]45", "GCBA 5/32 Scania P400", 6],
+          ["509[L]Q02", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -240,7 +259,9 @@ var RAW_PROFILES = [
         "OSP KSRG Czołna", "Czołna", "Czołna  27",
         51.538764, 22.148374, true,
         [
-          ["509[L]47", "GBA-Rt 2,5/16 Iveco", 6]
+          ["509[L]47", "GBA-Rt 2,5/16 Iveco", 6],
+          ["509[L]Q03", "Quad Polaris Sportsman", 1],
+          ["509[L]Ł01", "Łódź Kontra 400RC 14 kW", 1]
         ]
       ],
 
@@ -259,7 +280,8 @@ var RAW_PROFILES = [
         51.450524, 21.880033, true,
         [
           ["509[L]52", "GBA 3/16 Renault Midlum", 6],
-          ["509[L]53", "GBM 2,5/20 Star 200", 6]
+          ["509[L]53", "GBM 2,5/20 Star 200", 6],
+          ["509[L]Q10", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -392,7 +414,8 @@ var RAW_PROFILES = [
         51.451658, 21.924966, true,
         [
           ["507[L]22", "GLBM 0,2/0,8 Ford", 6],
-          ["507[L]46", "GBA 2,5/16 Star 244", 6]
+          ["507[L]46", "GBA 2,5/16 Star 244", 6],
+          ["507[L]Ł12", "Łódź wiosłowa", 1]
         ]
       ],
 

@@ -117,6 +117,25 @@ window.provinceUI=(()=>{
    d.close()
   })
  }
+ const editInfo843=h=>new Date(h.time).toLocaleString('pl-PL')+' • '+h.by+' • '+h.room+' • '+h.fields.join(', ');
+ async function edit843(card,group,host){
+  const key={card,group,host},data=await kw('read843',key);
+  const d=modal('Edycja wspólna • ID '+card+' • '+data.place,670);
+  const l=row(d);div(l,'Rodzaj');
+  const type=select(l,[...new Set(['P','MZ','AF','CW','WG','BL','ZPR',data.type])].map(t=>[t,t]));type.value=data.type;
+  const sub=input(l,'Podrodzaj');sub.value=data.subtype;sub.maxLength=250;
+  const area=(caption,value)=>{
+   title(d,caption);const a=el(d,'textarea');a.rows=4;a.style.cssText='width:100%;box-sizing:border-box;resize:vertical';a.maxLength=2000;a.value=value;return a
+  };
+  const desc=area('Opis',data.desc),notes=area('Uwagi wspólne',data.notes);
+  submit(row(d),'Zapisz we wszystkich komendach',async()=>{
+   await kw('write843',{...key,version:data.version,data:{desc:desc.value,notes:notes.value,type:type.value,subtype:sub.value}});
+   d.close();if(desk?.open)await refresh()
+  });
+  title(d,'Historia edycji • ostatnie 30 wpisów');
+  for(const h of data.history.slice().reverse())div(d,editInfo843(h));
+  if(!data.history.length)div(d,'Brak zmian.')
+ }
  function askGroup(data){
   const d=modal('Wniosek do SKKW • grupa specjalistyczna',700);
   const own=data.live.find(n=>n.key===data.mine),target='lubelski-'+own?.id;
@@ -148,7 +167,7 @@ window.provinceUI=(()=>{
   if(dispatch){
    const search=input(row(d),'Filtruj po jednostce, numerze lub typie');
    const box=div(d,null,'pvbox');box.style.maxHeight='44vh';
-   for(const [id,text] of await (t.kind==='special'?kw('specialFleet',{task:t.id}):kw('fleet'))){
+   for(const [id,text] of await (t.kind==='special'?kw('specialFleet',{task:t.id}):kw('fleet',{task:t.id}))){
     const line=div(box),must=required.includes(id),pick=check(line,(must?'★ ':'')+text,must||t.kind==='special');
     pick.disabled=must;choices.push([pick,id,line])
    }
@@ -718,11 +737,13 @@ window.provinceUI=(()=>{
    }
    const e=joint841(data?.events.find(e=>String(e.id)===card),r);
    if(e){
+    if(e.group&&data.live&&e.status==='ACTIVE')button(details,'Edycja wspólna',()=>edit843(e.id,e.group,roomKey(r)));
+    if(e.last843)div(details,'Ostatnia edycja • '+editInfo843(e.last843));
     if(e.review?.hasData||e.review?.phone)button(details,e.review.phone?'Odbierz meldunek telefoniczny':'Otwórz EWID',()=>inspect(r,e));
     if(stationMode){
      const table=el(details,'table',null,'sis-table'),head=el(table,'tr');
      for(const name of ['Nazwa','Obsada','Jednostka','Status SiS'])el(head,'th',name);
-     for(const v of e.cars){const line=el(table,'tr');for(const t of [v.id,v.crew,v.unit,phase[v.phase]||v.phase])el(line,'td',t)}
+     for(const v of e.cars){const line=el(table,'tr');for(const t of [v.id,v.crew,v.unit,[phase[v.phase]||v.phase,v.km].filter(Boolean).join(" • ")])el(line,'td',t)}
      title(details,[e.city,e.street].filter(Boolean).join(', '));div(details,e.desc);
      if(e.lat&&e.lng)button(details,'Wyśrodkuj na mapie',()=>workspaceMap?.setView([e.lat,e.lng],15));
     }
@@ -820,7 +841,7 @@ window.provinceUI=(()=>{
    badge()
   })
  }
- return {account,bind,contacts,board,
+ return {account,bind,contacts,board,edit843,
   available:()=>user?.desks?.filter(n=>n!==user.nick)||[],
   messageDesk:async text=>{
    const target=user.desks.find(n=>n!==user.nick);if(!target)throw Error('Brak dyżurnego SKKW.');

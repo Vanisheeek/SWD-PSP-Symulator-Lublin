@@ -39,6 +39,70 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
    room:key(r),id:e.id,report:e.reconReport,cars:e.vehicles.filter(v=>v.phase!=='DONE').map(v=>[v.id,v.phase])
   })));
  }
+ const sharedFields={desc:'Opis',notes:'Uwagi',type:'Rodzaj',subtype:'Podrodzaj'};
+ function sourceJrg(n,e){
+  if(e.kwJrg)return e.kwJrg;
+  if(/^JRG\b/.test(e.jrg||''))return e.jrg;
+  return n.game.window.getJRGForCoordinates?.(e.lat,e.lng)||n.game.state().unitsPSP?.find(u=>/^JRG /.test(u.name))?.name||'';
+ }
+ function sharedCards(r,e){
+  if(!e.kwGroup)return [{r,e}];
+  return rooms.filter(n=>n.id===r.id&&n.game).flatMap(n=>n.game.state().events.filter(c=>c.kwGroup===e.kwGroup&&c.status==='ACTIVE').map(c=>({r:n,e:c})));
+ }
+ function fields(e){return Object.fromEntries(Object.keys(sharedFields).map(k=>[k,e[k]||'']))}
+ function record(s,r,e,changed,desk=false){
+  if(!changed.length)return;
+  const entry={time:Date.now(),by:nick(s),room:desk?'SKKW':roomName(r),fields:changed};
+  const history=[...(e.history843||[]),entry].slice(-30);
+  const data={...fields(e),history843:history,edit843:randomUUID()};
+  for(const item of sharedCards(r,e)){
+   Object.assign(item.e,data);
+   if(item.e!==e)item.e.revision=(item.e.revision||0)+1;
+  }
+  if(e.kwGroup)for(const t of tasks)if(t.group===e.kwGroup)Object.assign(t.seed,data);
+ }
+ async function command(s,r,q){
+  if(q.op!=='save'||q.id==null)return r.game.command(q);
+  const e=r.game.state().events.find(c=>c.id===q.id);
+  if(!e)return r.game.command(q);
+  const group=e.kwGroup;
+  if(group){
+   ok(!e.regionalTrip,'Użyj przycisku Edycja wspólna.');
+   ok(!locks.has(group),'Trwa edycja lub dysponowanie.');locks.add(group);
+  }
+  const names={...sharedFields,city:'Miejscowość',street:'Adres',jrg:'JRG',time:'Godzina',flags:'Flagi',services:'Służby',vehicles:'SiŚ'};
+  const read=k=>JSON.stringify(k==='vehicles'?e.vehicles.map(v=>[v.id,v.gear?.id]):e[k]??'');
+  const before=Object.keys(names).map(read);
+  try{
+   const result=await r.game.command(q);
+   const changes=Object.keys(names).filter((k,i)=>before[i]!==read(k)).map(k=>names[k]);
+   record(s,r,e,changes);
+   return result;
+  }finally{if(group)locks.delete(group)}
+ }
+ function sharedEdit(s,q){
+  const n=q.host?find(q.host):room(s);
+  ok(active(n)&&approved(s)&&(onDuty(s)||room(s)===n),'Brak dostępu do tej komendy.');
+  const e=n.game.state().events.find(c=>c.id===q.card&&c.status==='ACTIVE'&&c.kwGroup&&c.kwGroup===q.group);
+  ok(e,'Nieaktualna karta.');
+  const view=()=>({...fields(e),place:place(e),version:e.edit843||'',history:e.history843||[]});
+  if(q.cmd==='read843')return view();
+  ok(!locks.has(e.kwGroup)&&q.version===(e.edit843||''),'Karta jest edytowana lub zmieniona. Otwórz ją ponownie.');
+  const data={};
+  for(const k of Object.keys(sharedFields)){
+   const v=q.data?.[k];
+   ok(typeof v==='string'&&v.length<=(k==='subtype'?250:2000)&&!/[<>\x00]/.test(v),'Sprawdź długość pól i usuń nawiasy ostre.');
+   data[k]=v.trim();
+  }
+  ok(data.desc&&(data.type===e.type||['P','MZ','AF','CW','WG','BL','ZPR'].includes(data.type)),'Wpisz opis i wybierz rodzaj.');
+  const changed=Object.keys(data).filter(k=>data[k]!== (e[k]||'')).map(k=>sharedFields[k]);
+  if(changed.length){
+   Object.assign(e,data);e.revision=(e.revision||0)+1;
+   record(s,n,e,changed,!!q.host&&onDuty(s));
+   publish('Edycja karty',place(e)+' • '+changed.join(', '),sharedCards(n,e).map(x=>key(x.r)),nick(s));
+  }
+  return view();
+ }
  function panel(s){
   const r=room(s),mine=r&&key(r),kw=!!onDuty(s);
   const links=new Map();
@@ -63,6 +127,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
   const msg=String(q.text||'').trim();
   ok(msg.length<=500&&!/[<>]/.test(msg),'Maksymalnie 500 znaków, bez nawiasów ostrych.');
   const from=nick(s)+' • '+(r?roomName(r):'SKKW');
+  if(q.cmd==='read843'||q.cmd==='write843')return sharedEdit(s,q);
   if(q.cmd==='list')return panel(s);
   if(q.cmd==='radio'||q.cmd==='announce'){
    const announcement=q.cmd==='announce';ok(msg&&(!announcement||kw));
@@ -71,7 +136,9 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
   if(q.cmd==='fleet'){
    const target=q.host?find(q.host):r;
    ok((!q.host||kw)&&active(target),'Komenda niedostępna.');
-   return target.game.window.kwFleet().map(({u,car})=>[car.id,u.name+' • '+car.id+' '+car.name+' • '+car.obsada+' os.']);
+   const task=q.task&&tasks.find(t=>t.id===q.task);
+   if(q.task)ok(task&&canSee(s,task)&&task.to.includes(key(target)));
+   return target.game.window.kwFleet().map(({u,car})=>[car.id,(task?target.game.window.kwDistance843(u.name,task.seed):'')+u.name+' • '+car.id+' '+car.name+' • '+car.obsada+' os.']);
   }
   if(q.cmd==='stations'){
    ok(kw);const n=find(q.host);ok(active(n));
@@ -110,7 +177,8 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
     ok(e&&(kind==='report'||coords(e)),'Nieaktualna karta lub brak współrzędnych.');
     if(kind==='transfer')ok(free(e)&&!linked(e.kwGroup||t.group).some(c=>c.room!==key(n)),'Przekaż kartę przed dysponowaniem sił i służb.');
     t.source=key(n);t.card=e.id;t.group=e.kwGroup||=t.group;
-    t.seed={city:e.city,street:e.street,lat:e.lat,lng:e.lng,type:e.type,subtype:e.subtype,desc:e.desc,ewidYear:e.ewidYear};
+    e.kwJrg=sourceJrg(n,e);
+    t.seed={kwJrg:e.kwJrg,notes:e.notes||'',history843:e.history843||[],edit843:e.edit843||'',city:e.city,street:e.street,lat:e.lat,lng:e.lng,type:e.type,subtype:e.subtype,desc:e.desc,ewidYear:e.ewidYear};
    }
    t.keys=[...new Set([...to,t.source].filter(Boolean))];
    while(tasks.length>=100){
@@ -127,7 +195,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
    ok(kw,'Decyzja należy do SKKW.');
    mine=t.to[0];r=find(mine);
    ok(active(r),'Lublin jest poza służbą.');
-   if(q.cmd==='specialFleet')return r.game.window.kwSpecial(t.special).rows;
+   if(q.cmd==='specialFleet')return r.game.window.kwSpecial(t.special,t.seed).rows;
    ok(q.cmd!=='more');
   }
   ok(r&&t.to.includes(mine)&&['accept','decline','more'].includes(q.cmd));
@@ -170,5 +238,5 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
    });
   }finally{locks.delete(t.group)}
  }
- return {request,tick};
+ return {request,tick,command};
 };

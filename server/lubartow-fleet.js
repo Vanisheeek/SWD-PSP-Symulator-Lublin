@@ -10,6 +10,10 @@ function oldVehicle(u,v) {
     (v.name==='GBA (symulacja)' && /^45[89]\[L\]\d{2}$/.test(v.id));
 }
 function migrate(saved, profile) {
+  // Zachowaj sprzęt na podpiętych zestawach i nie twórz drugiej kopii po zmianie numeru.
+  const numbers=new Map([['Nowa Wola quad','459[L]Q09'],['Wólka quad','459[L]Q02'],['Kock łódź','459[L]Ł01']]);
+  for(const u of saved.unitsOSP||[])for(const v of u.vehicles||[])if(numbers.has(v.id))v.id=numbers.get(v.id);
+  for(const e of saved.events||[])for(const v of e.vehicles||[])if(numbers.has(v.gear?.id))v.gear.id=numbers.get(v.gear.id);
   const active=new Set();
   for(const e of saved.events||[])for(const v of e.vehicles||[]){
     if(v.phase==='DONE')continue;

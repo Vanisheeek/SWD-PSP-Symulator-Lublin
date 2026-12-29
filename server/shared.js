@@ -24,8 +24,22 @@ function share(rooms,roomName,approved){
    const state=r.game.window?.kwMapState841?.()||r.game.state?.();
    for(const e of state?.events||[]){
     if(!e.kwGroup&&!e.regionalTrip)continue;
+    if(e.kwGroup&&e.regionalTrip)for(const v of e.vehicles||[]){
+     if(!v.kwKm&&v.phase!=='DONE'){
+      const point=state.unitExactLocations?.[v.unitName];
+      if(point&&e.lat&&e.lng&&r.game.window?.haversineKm){
+       const path=v.travelGeometry;
+       if(path?.length>1){
+        let distance=0;
+        for(let i=1;i<path.length;i++)distance+=r.game.window.haversineKm(...path[i-1],...path[i]);
+        if(distance>0)v.kwKm=distance.toFixed(1)+' km';
+       }
+       if(!v.kwKm)v.kwKm=r.game.window.haversineKm(point.lat,point.lng,e.lat,e.lng).toFixed(1)+' km w linii prostej';
+      }
+     }
+    }
     const cars=(e.vehicles||[]).filter(v=>v.phase!=='DONE'&&(e.status==='ACTIVE'||v.phase==='RETURN')).map(v=>({
-     id:v.id,name:v.name,unit:v.unitName,origin:roomName(r),crew:v.obsada,kind:v.specialistKind,
+     id:v.id,name:v.name,unit:v.unitName,origin:roomName(r),crew:v.obsada,kind:v.specialistKind,km:v.kwKm||'',
      phase:v.awaitAlarm?'ASSIGN':v.phase,pos:position(v,e,state),eta:v.phase==='TRAVEL'?v.travelTime:v.phase==='RETURN'?v.returnTime:null
     }));
     if(e.kwGroup){
@@ -40,6 +54,18 @@ function share(rooms,roomName,approved){
      }
      const host=live.find(n=>n!==r&&n.id===r.id&&n.county===target.county);
      if(host)out.get(host).push({id:null,source:r.county+':'+e.id,city:e.city,street:e.street,lat:e.lat,lng:e.lng,desc:e.desc,cars});
+    }
+   }
+  }
+  for(const members of groups.values()){
+   const owner=members.find(x=>!x.e.kwKind&&/^JRG /.test(x.e.jrg));
+   const newest=members.filter(x=>x.e.edit843&&x.e.history843?.length).sort((a,b)=>b.e.history843.at(-1).time-a.e.history843.at(-1).time)[0]?.e;
+   for(const {r,e} of members){
+    if(!e.kwJrg&&owner)e.kwJrg=owner.e.jrg;
+    if(e.kwJrg&&e.regionalTrip&&e.kwKind&&e.jrg!==e.kwJrg)e.jrg=e.kwJrg;
+    if(newest&&newest.edit843!==e.edit843&&e.status==='ACTIVE'){
+     for(const k of ['type','subtype','desc','notes','history843','edit843'])e[k]=newest[k];
+     e.revision=(e.revision||0)+1;
     }
    }
   }

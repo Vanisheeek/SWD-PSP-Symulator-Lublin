@@ -1,3 +1,4 @@
+// Numery symulacyjne: 489[L]Q01–05, 489[L]Ł01–03, 487[L]Ł04–05. Boiska i Poniatowa przypisane do S.1 i Miasta.
 // © OpenStreetMap contributors, ODbL 1.0, Geofabrik 2026-12-25. https://www.openstreetmap.org/copyright
 // PRG_ADDRESS_DATA jest nazwą tabeli silnika. Źródłem adresów Opola jest OSM.
 
@@ -115,7 +116,8 @@ var RAW_PROFILES = [
         "OSP KSRG Boiska S.1", "Boiska-Kolonia", "Boiska-Kolonia 15",
         51.004738, 21.94889, true,
         [
-          ["489[L]34", "GBA 3,5/16 Kamaz", 6]
+          ["489[L]34", "GBA 3,5/16 Kamaz", 6],
+          ["489[L]Q01", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -159,7 +161,8 @@ var RAW_PROFILES = [
         51.267288, 22.075887, true,
         [
           ["489[L]21", "GBART 4/24 Mercedes Atego", 6],
-          ["489[L]24", "GLM Ford Transit", 6]
+          ["489[L]24", "GLM Ford Transit", 6],
+          ["489[L]Q03", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -185,7 +188,8 @@ var RAW_PROFILES = [
         "OSP KSRG Braciejowice", "Braciejowice", "Braciejowice 46A",
         51.177626, 21.813759, true,
         [
-          ["489[L]48", "GBARt 4.1/16 Volvo FL280", 6]
+          ["489[L]48", "GBARt 4.1/16 Volvo FL280", 6],
+          ["489[L]Q02", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -202,7 +206,8 @@ var RAW_PROFILES = [
         "OSP Kępa Gostecka", "Kępa Gostecka", "Kępa Gostecka 56",
         51.166029, 21.79427, true,
         [
-          ["487[L]51", "GBA 2,5/16 Renault Midlum", 6]
+          ["487[L]51", "GBA 2,5/16 Renault Midlum", 6],
+          ["487[L]Ł05", "Łódź ratownicza", 1]
         ]
       ],
 
@@ -235,7 +240,8 @@ var RAW_PROFILES = [
         "OSP KSRG Puszno Godowskie", "Puszno Godowskie", "Puszno Godowskie 53A",
         51.09428, 22.05667, true,
         [
-          ["489[L]09", "GBART 2.5/16 Mercedes Atego", 6]
+          ["489[L]09", "GBART 2.5/16 Mercedes Atego", 6],
+          ["489[L]Q05", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -304,7 +310,8 @@ var RAW_PROFILES = [
         [
           ["489[L]38", "GCBA 6/32 MAN TGM", 6],
           ["489[L]39", "GBART 3/24 Renault D14", 6],
-          ["489[L]40", "SLRr Ford Ranger", 3]
+          ["489[L]40", "SLRr Ford Ranger", 3],
+          ["489[L]Q04", "Quad Polaris Sportsman", 1]
         ]
       ],
 
@@ -350,7 +357,8 @@ var RAW_PROFILES = [
         [
           ["489[L]18", "GBART 3,5/29 Man TGM /Stolarczyk", 6],
           ["489[L]19", "GCBA 6/32 Jelcz/BOCAR", 6],
-          ["489[L]23", "SLOp Nissan Navara", 3]
+          ["489[L]23", "SLOp Nissan Navara", 3],
+          ["489[L]Ł02", "Łódź ratownicza Ava Aries", 1]
         ]
       ],
 
@@ -358,7 +366,8 @@ var RAW_PROFILES = [
         "OSP KSRG Wilków", "Wilków", "Wilków 11",
         51.258943, 21.87089, true,
         [
-          ["489[L]16", "GBART 4/24 Mercedes Atego", 6]
+          ["489[L]16", "GBART 4/24 Mercedes Atego", 6],
+          ["489[L]Ł01", "Łódź płaskodenna Honda BF20", 1]
         ]
       ],
 
@@ -366,7 +375,8 @@ var RAW_PROFILES = [
         "OSP KSRG Wólka Polanowska", "Wólka Polanowska", "Wólka Polanowska 86",
         51.254068, 21.912728, true,
         [
-          ["489[L]52", "GBA 3,5/28 Renault D16-Szczęśniak", 6]
+          ["489[L]52", "GBA 3,5/28 Renault D16-Szczęśniak", 6],
+          ["489[L]Ł03", "Łódź saperska", 1]
         ]
       ],
 
@@ -382,7 +392,8 @@ var RAW_PROFILES = [
         "OSP Kosiorów", "Kosiorów", "Kosiorów",
         51.224977, 21.890141, true,
         [
-          ["487[L]83", "GBA 1,6/16 Iveco Magirus", 6]
+          ["487[L]83", "GBA 1,6/16 Iveco Magirus", 6],
+          ["487[L]Ł04", "Łódź ratownicza", 1]
         ]
       ],
 

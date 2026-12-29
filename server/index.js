@@ -372,7 +372,7 @@ async function handle(s, q) {
     }
     if(q.op==="communicator"||q.op==="operations"||String(q.op).startsWith("phone"))q.operator=String(users.get(s.uid)?.nick||"Dyspozytor");
     const before=r.game.window.dutySnapshot();
-    const result = await r.game.command(q);
+    const result = await province.command(s,r,q);
     if(q.op==="season")province.tick(r);
     r.game.window.dutyCommand(users.get(s.uid).nick,q,before);
     if(q.op==="ewid")await persist(r);
