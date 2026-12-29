@@ -82,7 +82,7 @@ function swdFrame(json) {
   const prev=new Map(old.events.map(ev=>[ev.id,ev]));
   for (const ev of events) {
     const before = prev.get(ev.id);
-    if(before&&!radioReady83(ev)&&openRadioWindows[ev.id])updateRadioChatDynamic(ev.id);
+    if(before&&before!==ev&&openRadioWindows[ev.id])updateRadioChatDynamic(ev.id);
     if (before && radioReady83(ev) && (!radioReady83(before)||(ev.radioLogs?.length || 0) > (before.radioLogs?.length || 0)))
       showIncomingEventRadio(ev.id);
   }
@@ -177,6 +177,7 @@ function swdSound(src) {
 }
 const contacts=new Map();
 function swdReset() {
+  window.shared841=[];window.summary843=null;
   resetOspSounds();
   document.querySelectorAll(".swd-extra").forEach(d=>{d.stopTest?.();d.remove();});
   contacts.clear();

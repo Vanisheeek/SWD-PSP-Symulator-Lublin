@@ -316,10 +316,35 @@ window.provinceUI=(()=>{
   deskButton?.remove();contactButton?.remove();deskButton=contactButton=null;
   window.provinceRinging=false;badge();
  }
+ function resetPanel846(){
+  const d=popup('Reset zmian • wszystkie komendy',460);
+  const stations=[['lubelski','Lublin'],['opolski','Opole Lubelskie'],['pulawski','Puławy'],['leczynski','Łęczna'],['lubartowski','Lubartów']];
+  const county=el(d,'select'),shift=el(d,'select');
+  for(const [id,name] of [...stations,['all','Wszystkie komendy']])county.add(new Option(name,id));
+  ['I','II','III','Wszystkie zmiany'].forEach((x,i)=>shift.add(new Option(i===3?x:'Zmiana '+x,i+1)));
+  const result=div(d,'Reset usuwa bieżące karty i przywraca stan początkowy zmiany.');
+  const run=button(d,'Resetuj wybrane',async()=>{
+   const jobs=stations.filter(([id])=>county.value==='all'||county.value===id).flatMap(([county,name])=>[1,2,3].filter(id=>+shift.value===4||id===+shift.value).map(id=>({county,name,id})));
+   if(!confirm('Usunąć bieżący stan gry? '+county.selectedOptions[0].text+' • '+shift.selectedOptions[0].text+' ('+jobs.length+'). Tej operacji nie można cofnąć.'))return;
+   run.disabled=county.disabled=shift.disabled=true;
+   const failed=[];let ok=0;
+   for(const j of jobs){
+    result.textContent='Reset • '+j.name+' / '+j.id;
+    try{await swdRequest({op:'resetCounty',county:j.county,id:j.id});ok++}catch(err){failed.push(j.name+' / '+j.id+' – '+err.message)}
+   }
+   result.textContent='Zresetowano '+ok+' z '+jobs.length+'. '+failed.join(' • ');
+   run.disabled=county.disabled=shift.disabled=false;
+  });
+ }
  function account(u){
   if(user&&(user.nick!==u.nick||u.status!=='active'||user.canProvince&&!u.canProvince))disconnect();
   if(user?.provinceDuty&&!u.provinceDuty)kwClose();
   user=u;
+  const root=document.getElementById('lobby')||document.querySelector('.workspace > .tabs-bar');
+  let reset=document.getElementById('reset846');
+  if(root&&u.status==='active'&&(u.admin||u.canProvince)){
+   if(!reset)button(root,'Reset zmian',resetPanel846,'tab-btn').id='reset846';
+  }else reset?.remove();
   if(u.status!=='active')return;
   if(stationMode){if(!u.provinceDuty)closeBoard();else if(desk)render();return}
   if(u.county==='skkw')return;
@@ -523,6 +548,7 @@ window.provinceUI=(()=>{
   const grid=div(desk,null,'pvgrid');
   source=div(grid,null,'pvbox kwSide');
   const center=div(grid,null,'kwCenter'),bar=div(center,null,'pvline kwMapBar');
+  button(bar,'Reset zmian',resetPanel846);
   const box=div(center,null,'kwMap');
   desk.fleet=div(grid,null,'units-grid');desk.fleet.hidden=true;
   const lower=div(grid,null,'bottom-panel'),left=div(lower,null,'left-events'),right=div(lower,null,'right-details');

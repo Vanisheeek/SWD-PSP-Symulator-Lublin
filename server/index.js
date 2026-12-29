@@ -250,7 +250,7 @@ function validArchive(data) {
   if (![1, 2, 5, 10].includes(data.simSpeed ?? 1)) return false;
   const safe = (v, key) => {
     if (typeof v === "string") {
-      if (key === "radioLogs" || key === "mainRadioLogs")
+      if (key === "radioLogs" || key === "mainRadioLogs" || key === "ops846")
         return !/[<>]/.test(
           v.replace(
             /<\/?(?:div|span|b|br)(?: style="[-\w: #;.%,()]+")?\s*\/?>/gi,
@@ -327,11 +327,12 @@ async function handle(s, q) {
       logRam();
     });
   }
-  if (["reset", "import"].includes(q.op)) {
-    requireOk(isAdmin(s));
-    const r = roomFor(q.id,s.county);
+  if (["reset", "import","resetCounty"].includes(q.op)) {
+    const allowed=()=>isAdmin(s)||(q.op==='resetCounty'&&province.entitled(s));
+    requireOk(allowed());
+    const r = roomFor(q.id,q.op==='resetCounty'?q.county:s.county);
     return enqueue(r, async () => {
-      requireOk(isAdmin(s));
+      requireOk(allowed());
       if (q.op === "import")
         requireOk(
           validArchive(q.data) &&
@@ -345,7 +346,7 @@ async function handle(s, q) {
       const next = await engine(q.op === "import" ? q.data : null, (a) =>
         broadcast(r, "sound", a), r.county,
       );
-      if(q.op==='reset'&&r.game){
+      if(q.op!=='import'&&r.game){
         const prev=r.game.state().shiftStats;
         next.state().shiftStats.archive=[prev.duty,...(prev.archive||[])].filter(Boolean).slice(0,14);
       }
@@ -359,6 +360,7 @@ async function handle(s, q) {
       broadcast(r, "reset");
       frame(r, true);
       await persist(r);
+      if(q.op==="resetCounty"&&!r.players.size&&r.game===next){cancelRelease(r);next.close();r.game=undefined;clearFrames(r);}
     });
   }
   const r = s.room;

@@ -35,6 +35,14 @@ async function applyCommand6(q) {
   const ev = events.find((e) => e.id === q.id);
   const el = (id) => document.getElementById(id);
   switch (q.op) {
+    case 'relay846':{
+      const data=ev?.relay846,targets=ev?.vehicles.filter(v=>v.phase==='TRAVEL'&&!v.detachedReturn);
+      checkCommand(ev?.status==='ACTIVE'&&data&&!data.sent&&targets.length,'Brak oczekujących zastępów.');
+      data.sent=true;
+      dispatchLine(ev,currentCountyCallsign,targets.map(v=>radioVehicleLabel(v.id)).join(', '),'KDR przekazuje. '+data.note,true);
+      for(const v of targets)v.access6=data.note;
+      log8(ev,commandDesk,'Przekazano do jadących • '+data.note);return;
+    }
     case 'operations':return await operationsCommand(q,ev);
     case "staffCrew": {
  const u=unitsPSP.find(x=>x.name===q.unit),v=u?.vehicles[q.index];
@@ -43,7 +51,7 @@ async function applyCommand6(q) {
  }
     case 'phoneDial':{const prior=swdPhoneCalls.find(x=>x.key===q.key&&x.source==='ewid8'&&x.status==='ended');if(prior)return ewCall8(events.find(x=>x.id===prior.id),true,q.operator);const key=callStation(q);dialDelay(swdPhoneCalls.find(x=>x.key===key),q);return key;}
     case 'phoneAid':return await decideAid(q);
-    case 'phoneService':{swdPhoneCommand(q);dialDelay(swdPhoneCalls[0],q);return swdPhoneCalls[0].key;} case 'phonePass': case 'phonePad': case "phoneAccept": case "phoneCancel813": case "phoneEnd": case "phoneMessage": return swdPhoneCommand(q);
+    case 'phoneService':{swdPhoneCommand(q);dialDelay(swdPhoneCalls[0],q);return swdPhoneCalls[0].key;} case 'phoneHold': case 'phoneResume': case 'phoneReturn': case 'phonePass': case 'phonePad': case "phoneAccept": case "phoneCancel813": case "phoneEnd": case "phoneMessage": return swdPhoneCommand(q);
     case "ewid":return recordEwid(ev,q);
     case "recall":{
       checkCommand(ev?.status==='ACTIVE',"Karta nie jest aktywna.");
@@ -578,8 +586,11 @@ function dispatchLine(channel,from,to,body,sk){
  const safe=body.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
  const color=sk?'#00ffff':'#ffcc00',label=from+' ➔ '+to;
  if(!channel)return logToMainRadio(label,safe,color,true,true);
+ const post=()=>{
  (channel.radioLogs ||= []).push('<div style="color:'+color+'">['+getSimulationTimeOnly()+'] '+label+'<br>'+safe+'</div>');
  audioMotorola.play().catch(()=>{});
+ };
+ if(sk)post();else airQueue846('event:'+channel.id,body,post);
 }
 // Rozkaz dyspozytora nie jest pytaniem o zgodę KDR.
 function radioRecallOrder(q,text,selected){
