@@ -4,14 +4,20 @@ const isLubartow=window.RAW_PROFILES?.[0]?.id==='lubartowski';
 const isDistrictDesk=isLubartow||isLeczna||isPulawy||window.RAW_PROFILES?.[0]?.id==='opolski';
 const deskCity=isLubartow?'Lubartów':isLeczna?'Łęczna':isPulawy?'Puławy':'Opole';
 const deskPlace=isLubartow?'Lubartów':isLeczna?'Łęczna':isPulawy?'Puławy':'Opole Lubelskie';
-const districtSelect=isLubartow?'audio/lubartow/selektllb.wav':isLeczna?'audio/leczna/selekt.wav':isPulawy?'audio/pulawy/selekt.wav':'audio/opole/selektlop.wav';
+const districtSelect=isLubartow?'audio/lubartow/selektllb.wav':isLeczna?'audio/leczna/selekt.wav':isPulawy?'audio/pulawy/selektlpu.wav':'audio/opole/selektlop.wav';
 const commandKind=isDistrictDesk?'KP PSP':'KM PSP';
 const commandName=commandKind+' '+(isDistrictDesk?deskPlace:'Lublin');
 const commandDesk=isDistrictDesk?'SKKP':'SKKM';
 const commandStation=commandDesk+' '+(isDistrictDesk?deskPlace:'Lublin');
 const districtTowns=new Set(isLubartow?['Lubartów']:isLeczna?['Łęczna']:isPulawy?['Puławy','Kazimierz Dolny','Nałęczów','Kurów','Końskowola','Wąwolnica']:['Opole Lubelskie','Poniatowa','Józefów nad Wisłą']);
 function pickDistrictTown(){
- if(Math.random()<(isPulawy?.60:.55))return deskPlace;
+ const roll=Math.random();
+ if(roll<(isPulawy?.60:.55))return deskPlace;
+ if(isPulawy){
+  if(roll>=.95)return 'Wąwolnica';
+  if(roll>=.85)return 'Nałęczów';
+  if(roll>=.80)return 'Kazimierz Dolny';
+ }
  const recent=regional.recentVillages||[];
  const villages=townsList.filter(t=>!districtTowns.has(t)&&PRG_ADDRESS_DATA[t]?.length);
  const fresh=villages.filter(t=>!recent.includes(t));
@@ -2325,7 +2331,7 @@ function answerEventPrompt(id){
 }
 function deskLine843(text){
  if(!isDistrictDesk)return text;
- if(text==='Zgłaszam się.')return outingPick([deskCity+' na odbiorze.','Zgłasza się '+deskCity+' 998.',deskCity+', zgłaszam się.',deskCity+' 998 na odbiorze.',deskCity+' 998, zgłaszam się.']);
+ if(text==='Zgłaszam się.')return Math.random()<.30?text:outingPick([deskCity+' na odbiorze.','Zgłasza się '+deskCity+' 998.',deskCity+', zgłaszam się.',deskCity+' 998 na odbiorze.',deskCity+' 998, zgłaszam się.']);
  if(!['Przyjąłem.','Zrozumiałem.','Prawidłowo.'].includes(text))return text;
  if(deskCity==='Opole'&&text==='Przyjąłem.'&&Math.random()<.35)return 'Opole 998, przyjąłem, odbiór.';
  return deskCity+(Math.random()<.5?' 998':'')+', '+text.toLocaleLowerCase('pl');
@@ -7182,6 +7188,18 @@ function renderOspAlarm(){
  filterOspAlarm();
 }
 function filterOspAlarm(){const q=normalizeRadioText(document.getElementById('osp-alarm-search').value);for(const g of document.querySelectorAll('#osp-alarm-list .dispatch-unit-group'))g.hidden=!g.dataset.search.includes(q);}
+function dualAlarm845(e,unit){
+ const cars=e.vehicles.filter(v=>v.unitName===unit&&v.phase==='PREP'&&!v.awaitAlarm&&!v.detachedReturn);
+ if(!cars.some(v=>v.digitexSent&&v.eremizaInformed))return;
+ const ask=cars.find(v=>v.dual845!=null)?.dual845??(Math.random()<.10);
+ for(const v of cars){
+  if(!v.digitexSent||!v.eremizaInformed)continue;
+  v.dual845=ask;
+  if(v.alert83){v.alert83.early=false;cancelAlert83(v)}
+  if(!ask)delete v.wait88;
+ }
+}
+function wantsBrief845(v){return v.digitexSent&&(!v.eremizaInformed||v.dual845===true)}
 async function sendOspAlarm(){
  if(ospAlarmBusy)return;const ev=ospAlarmEvent();if(!ev)return;
  const chosen=[...document.querySelectorAll('#osp-alarm-list input:checked:not(:disabled)')];if(!chosen.length){alert('Wybierz zastępy OSP.');return;}
@@ -7204,7 +7222,9 @@ async function sendOspAlarm(){
    takeOffer843(v);
    selected83.add(v.unitName);
  }
- if(ospAlarmMode==='digitex'){const batch=[];for(const c of chosen){const v=ev.vehicles.find(x=>String(x.id)===String(c.value)&&x.phase!=='DONE'&&!x.detachedReturn);if(v&&!v.digitexSent){v.digitexSent=true;batch.push(v);}}if(batch.length)playOspAlarmRepeated(batch);}if(ospAlarmMode==='eremiza'){let sent=false;for(const c of chosen){if(ev.vehicles.some(v=>String(v.id)===String(c.value))) {for(const v of ev.vehicles.filter(x=>x.unitName===c.dataset.unit&&!x.detachedReturn&&x.phase!=='DONE')){v.eremizaInformed=true;v.address88=ev.street;delete v.wait88;delete v.alarmQuestionAt;}const q=ospDispatchQuestions.get(c.dataset.unit);if(q&&q.ev===ev&&q.stage!=='offer')ospDispatchQuestions.delete(c.dataset.unit);sent=recordEremiza(ev,c.dataset.unit,c.value,form)||sent;}}if(sent)playEremizaAlarm();}saveSimulationState();renderOspAlarm();}catch(e){console.error(e);alert('Nie udało się zakończyć alarmowania. Sprawdź kartę zdarzenia.');}finally{ospAlarmBusy=false;btn.disabled=false;}
+ if(ospAlarmMode==='digitex'){const batch=[];for(const c of chosen){const v=ev.vehicles.find(x=>String(x.id)===String(c.value)&&x.phase!=='DONE'&&!x.detachedReturn);if(v&&!v.digitexSent){v.digitexSent=true;batch.push(v);}}if(batch.length)playOspAlarmRepeated(batch);}if(ospAlarmMode==='eremiza'){let sent=false;for(const c of chosen){if(ev.vehicles.some(v=>String(v.id)===String(c.value))) {for(const v of ev.vehicles.filter(x=>x.unitName===c.dataset.unit&&!x.detachedReturn&&x.phase!=='DONE')){v.eremizaInformed=true;v.address88=ev.street;delete v.wait88;delete v.alarmQuestionAt;}const q=ospDispatchQuestions.get(c.dataset.unit);if(q&&q.ev===ev&&q.stage!=='offer')ospDispatchQuestions.delete(c.dataset.unit);sent=recordEremiza(ev,c.dataset.unit,c.value,form)||sent;}}if(sent)playEremizaAlarm();}
+ for(const unit of new Set(chosen.map(c=>c.dataset.unit)))dualAlarm845(ev,unit);
+ saveSimulationState();renderOspAlarm();}catch(e){console.error(e);alert('Nie udało się zakończyć alarmowania. Sprawdź kartę zdarzenia.');}finally{ospAlarmBusy=false;btn.disabled=false;}
 }
 
 // Lokalny rejestr symulowanych alarmów e-Remiza.
@@ -13813,20 +13833,21 @@ function list88(group){
  return names.length>1?names.slice(0,-1).join(', ')+' i '+names.at(-1):names[0];
 }
 function alarmHold88(e,v){
- if(!v.digitexSent||v.eremizaInformed||v.brief88||v.awaitAlarm||v.phase!=='PREP'||v.prepTime>Math.max(1,v.askAt88||1))return false;
+ if(!wantsBrief845(v)||v.brief88||v.awaitAlarm||v.phase!=='PREP'||v.prepTime>Math.max(1,v.askAt88||1))return false;
  const unit=unitsOSP.find(u=>u.name===v.unitName);if(!unit)return false;
  if(!v.confirmedOspCrew){
   const reason=v.alert83?.refusal||getOspTurnoutRefusal(unit,v);
   if(reason){(v.alert83??={}).refusal=reason;return false}
   v.confirmedOspCrew=true;
  }
- const other=e.vehicles.find(x=>x.unitName===v.unitName&&x.phase==='PREP'&&x.wait88&&!x.eremizaInformed);
+ const other=e.vehicles.find(x=>x.unitName===v.unitName&&x.phase==='PREP'&&x.wait88&&wantsBrief845(x));
  if(!other||other===v&&simClockSeconds>=v.wait88){
   v.wait88=simClockSeconds+420;
   const who=firstOspCall(v,unit);
   if(!v.sirenMode882)v.sirenMode882=Math.random()<.5?'call':'direct';
   const station=isDistrictDesk?currentCountyCallsign:outingPick(['Lublin 998','Lublin 98']);
   if(v.place88||v.nature88)ospDispatchSay({v},station+', '+who+', '+(v.place88?'podaj jeszcze rodzaj zdarzenia.':'podaj jeszcze adres.'));
+  else if(v.dual845)ospDispatchSay({v},station+', '+who+', podaj adres i rodzaj zdarzenia.');
   else if(v.sirenMode882==='call')ospDispatchSay({v},vary88('sirenCall'+who,[station+' dla '+who+'.',station+', zgłoś się dla '+(opoleNumber(v.id)?who:ospGenitive(unit))+'.']));
   else ospDispatchSay({v},'Lublin 998, '+who+', załączyłeś mi alarmowanie, słucham dyspozycji.');
  }
@@ -13844,7 +13865,7 @@ function briefReply88(raw,channel,ctx){
  if(!n||/odwol|zawroc|anuluj|wstrzymaj|wszystk|przedyspon|status|obsad|zostancie|powrot|nasluch|^pa |^jrg |^do wszystkich|^za \d+ minut/.test(n))return;
  const pairs=[];
  for(const e of events)if(e.status==='ACTIVE'&&(!channel||channel===e))
-  for(const v of e.vehicles)if(!v.awaitAlarm&&!v.detachedReturn&&(v.wait88&&v.phase==='PREP'&&!v.eremizaInformed||v.check88&&['PREP','TRAVEL'].includes(v.phase)))pairs.push({e,v});
+  for(const v of e.vehicles)if(!v.awaitAlarm&&!v.detachedReturn&&(v.wait88&&v.phase==='PREP'&&wantsBrief845(v)||v.check88&&['PREP','TRAVEL'].includes(v.phase)))pairs.push({e,v});
  if(!pairs.length)return;
  const explicit=explicitGroupTargets(raw),last=radioLastSender.get(channel?'event:'+channel.id:'main')?.id;
  if(explicit.length>1)return;
@@ -13877,7 +13898,7 @@ function briefReply88(raw,channel,ctx){
  if(nature||place&&body.replace(normalizeRadioText(ospRadioName(unit)),'').replace(st,'').replace(normalizeRadioText(e.city),'').replace(/\b(ul|ulica|jedzcie|wyjazd|osp|numer|do|na|srednim|ciezkim)\b/g,'').trim().length>4)v.nature88=true;
  v.wait88=simClockSeconds+420;
  if(!v.place88||!v.nature88)return reply(v.place88?'Adres przyjąłem, co tam mamy?':v.nature88?'Przyjąłem. Podaj jeszcze lokalizację.':'Słucham dyspozycji.');
- for(const car of e.vehicles)if(car.unitName===v.unitName&&car.phase==='PREP'&&car.digitexSent&&!car.awaitAlarm){car.brief88=true;delete car.wait88;car.askedPrep6=true;car.deskNote5=raw.slice(0,200)}
+ for(const car of e.vehicles)if(car.unitName===v.unitName&&car.phase==='PREP'&&wantsBrief845(car)&&!car.awaitAlarm){car.brief88=true;delete car.wait88;car.askedPrep6=true;car.deskNote5=raw.slice(0,200)}
  return reply(vary88('received',['Przyjąłem dyspozycję.','Zrozumiałem, przygotowujemy wyjazd.','Przyjąłem, za chwilę ruszamy.']));
 }
 function arrival88(e,group){
