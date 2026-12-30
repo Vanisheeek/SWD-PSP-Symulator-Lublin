@@ -152,7 +152,7 @@ function swdFrame(json) {
   }
   get("clock-box").textContent = getSimulationClockLabel();
   get("clock-box").classList.toggle("simulation-night", isSimulationNight());
-  if(changed("currentWeather")||changed("selectedSeasonOverride"))updateWeatherDisplay(false);
+  if(changed("currentWeather")||changed("selectedSeasonOverride")||changed("activeWeatherEpisode")||activeWeatherEpisode?.kind==="wiatr"&&Math.floor(old.simClockSeconds/86400)!==Math.floor(simClockSeconds/86400))updateWeatherDisplay(false);
   if(changed("simSpeed")){
   ensureVersionBadgeInStatusBar();
   for (const n of [1, 2, 5, 10]) {

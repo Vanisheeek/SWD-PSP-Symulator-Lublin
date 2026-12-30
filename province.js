@@ -295,7 +295,7 @@ window.provinceUI=(()=>{
       L.circleMarker(p,{radius,color:'#fff',weight:2,fillColor:color,fillOpacity:.95}).addTo(layer).bindTooltip(a).on('click',()=>{d.close();choose(r,e.id)})
      };
      if(active||e.status==='CPR')dot(pos,e.status==='CPR'?'#7739ba':e.type==='P'?'#c41319':'#db6900','ID '+e.id+' • '+[e.city,e.street,e.desc].filter(Boolean).join(' '),9);
-     if(e.jam?.path)L.polyline(e.jam.path,{color:'#e00000',weight:6}).addTo(layer).bindTooltip('Zator '+Number(e.jam.size)+' m');
+     if(e.jam?.path)jam848(map,layer,e.jam);
      for(const v of joint841(e,r).cars)if(v.pos)dot(v.pos,'#1359bd',v.id+' • '+v.unit,6)
     }
     if(table)line(name,totals(local),stats.available||0,stats.withdrawn||0)
@@ -615,7 +615,7 @@ window.provinceUI=(()=>{
     }
     if(traffic.checked)for(const path of r.stats?.roads||[])L.polyline(path,{weight:5,color:'#cf1717'}).addTo(layer);
     for(const e of r.events){
-     if(traffic.checked&&e.jam?.path)L.polyline(e.jam.path,{color:'#e00000',weight:6}).addTo(layer).bindTooltip('Zator '+Number(e.jam.size)+' m');
+     if(traffic.checked&&e.jam?.path)jam848(map,layer,e.jam);
 
     }
    }
@@ -882,3 +882,14 @@ window.provinceUI=(()=>{
   callDesk:target=>dial(null,target,false)
  };
 })();
+
+function jam848(map,layer,jam){
+ const pane='traffic848';
+ if(!map.getPane(pane)){
+  const p=map.createPane(pane);p.style.zIndex='610';p.style.pointerEvents='none';
+ }
+ const road=L.polyline(jam.path,{pane,color:'#e00000',weight:8,opacity:1,smoothFactor:0,interactive:false}).addTo(layer);
+ L.circleMarker(jam.path.at(-1),{pane,radius:5,color:'white',weight:2,fillColor:'#d00000',fillOpacity:1}).addTo(layer)
+ .bindTooltip('Zator '+Number(jam.size)+' m',{permanent:true,interactive:true,direction:'right',offset:[6,0]})
+ .on('click',()=>map.fitBounds(road.getBounds(),{padding:[80,60],maxZoom:17}));
+}

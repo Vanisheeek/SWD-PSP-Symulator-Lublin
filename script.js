@@ -26,7 +26,7 @@ function pickDistrictTown(){
  return town;
 }
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = isDistrictDesk?"SWDST 8.40 • SKKP "+deskPlace:"SWDST 8.40 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = isDistrictDesk?"SWDST 8.48 • SKKP "+deskPlace:"SWDST 8.48 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -1615,6 +1615,12 @@ function updateWeatherDisplay(force = false) {
     }
     display.title = 'Automatycznie losowana pogoda; ręcznie można zmienić tylko porę roku';
     display.textContent = `${currentWeather.icon} ${currentWeather.season} • ${currentWeather.temperature}°C • ${currentWeather.condition}`;
+    const x=activeWeatherEpisode;
+    if(x?.kind==='wiatr'&&x.endGame>simClockSeconds){
+      const label=(x.started?'Wiatr do ':'Wiatr od '+wxTime87(x.startGame)+' do ')+wxTime87(x.endGame)+' • '+(x.scope848||'ostrzeżenie');
+      display.title=label+' • '+x.zones.join(', ');
+      display.textContent=(x.started?'💨 '+x.gust+' km/h • ':'')+label;
+    }
 }
 
 function getWeatherIncidentContext() {
@@ -3767,7 +3773,24 @@ function missing835(e,cars){
  const base=/hal[ai]|magazyn|zaklad|produkcyjn|skladowisk|tartak/.test(normalizeRadioText(e.desc+' '+e.subtype))?3:2;
  return Math.max(0,base+e.growth835-cars.filter(v=>/^G(C|L)?BA/i.test(v.name)&&!v.toPoint&&!v.staged).length);
 }
+function windJob848(e){
+ if(e.type!=='MZ'||e.falseAlarmDetected||e.people?.injured||e.plannedOuting)return;
+ const t=normalizeRadioText([e.desc,e.recon814].filter(Boolean).join(' '));
+ if(/wypad|zderz|dachowal|dachowani|uwiez|zakleszcz|przewod|linie energet|na (?:auto|samoch|pojazd)|poszkodowan|przygniot|przygniecion|trakcj/.test(t.replace('nikt nie zostal przygnieciony','')))return;
+ const tree=/drzew|konar|galaz|wiatrolom/.test(t);
+ if(/dachu|dachem|dachowk|poszyci|polac dach|zerw\w* dach|uszkodz\w* dach|blach|nawis snie|sop[l]|naderwany szyld/.test(t)||tree&&/wisz|wisi|zwis|zawis|nadlam|nad (?:droga|jezdnia|chodnikiem)|wysokosci/.test(t))return 'lift';
+ if(tree&&!/kot |zwierz|na budyn|na dom/.test(t))return 'tree';
+}
+function lift848(v){return /^(?:SH|SD|SCD)|podnośnik|drabina/i.test(v.name||'')}
+function windForces848(e,cars){
+ const job=windJob848(e);
+ if(!job)return;
+ if(job==='tree')return {sufficient:cars.length>0,reason:cars.length?'Wystarczymy sami, usuwamy drzewo.':'Potrzebny jeden zastęp.'};
+ const lift=cars.find(lift848);
+ return {sufficient:!!lift,reason:lift?(lift.phase==='ONSITE'?'Sprzęt wysokościowy jest na miejscu.':'Czekamy na zadysponowany SH lub SD.'):'Potrzebujemy podnośnika lub drabiny, bez kolejnego gaśniczego.'};
+}
 function evaluateTacticalForces(ev) {
+ if(windJob848(ev))return windForces848(ev,activeSupportVehicles(ev));
  const result=baseForces835(ev);
  if(!result.sufficient||!ev.growth835)return result;
  const cars=activeSupportVehicles(ev);
@@ -6937,7 +6960,7 @@ function incidentUpdate(ev,v,text,recipient=currentCountyCallsign,direct=false) 
 function processIncidentDevelopment(ev) {
     if(ev.awaitingProvince||ev.closure||ev.finding)return;
     if(ev.plannedOuting||ev.type==='PZR'||ev.regionalTrip||ev.falseAlarmDetected)return;
-    operationalCalls(ev);growth835(ev);extraOspTick(ev);
+    operationalCalls(ev);if(windJob848(ev))return;growth835(ev);extraOspTick(ev);
     if(case86(ev)||ev.issue87||ev.second89==='active')return; // Postęp tych zdarzeń obsługuje fieldMessages.
     gearKdrTick(ev);
     if (ev.plannedOuting||ev.type==='PZR'||ev.falseAlarmDetected||ev.monitoringAlarm||ev.recognitionPending||!ev.reconReport) return;
@@ -7498,6 +7521,7 @@ function gearQuestion(q,e){
 function detailedSupport(e,vehicles){
  vehicles=vehicles.filter(v=>!cargo87(v));
     if(heightPaused87(e))return 'Praca na wysokości wstrzymana do osłabnięcia wiatru.';
+    if(windJob848(e))return windForces848(e,vehicles).reason;
     if(case86(e))return force86(e,vehicles.length).reason;
     if(grassWork(e))return grassStaff(e,vehicles).reason;
     const text=normalizeRadioText(e.desc+' '+(e.subtype||''));
@@ -7526,6 +7550,7 @@ function detailedSupport(e,vehicles){
     return 'Proszę o '+list.join(' oraz ')+'.'+(needJrg&&!jrg?' Co najmniej jeden zastęp z JRG.':'');
 }
 function radioNeeds(ev){
+ if(windJob848(ev))return windForces848(ev,activeSupportVehicles(ev)).reason;
  if(heightPaused87(ev))return 'Ze względu na wiatr czekamy z rozstawieniem sprzętu.';
  if(grassWork(ev))return reinforcementStatus(ev)||grassStaff(ev).reason;
  if(ev.finding)return 'Na miejscu wystarczymy.';
@@ -10265,7 +10290,7 @@ function commandTick(e){
  const ospUnknown=unknown.filter(ospOnCard861);
  const options=[
  ...['police','prm'].map(k=>[k,(k==='prm'?e.people?.injured>0:isRoadCall(e))&&!e.services?.[k]&&!serviceDone(e,k)&&!e.serviceArrivals?.[k],'Potwierdź, czy '+(k==='prm'?'ZRM został już powiadomiony?':'Policja została już powiadomiona?')]),
- ['lift',unknown.some(v=>/^S[HD]/i.test(v.name)),unknown.some(v=>/^SH/i.test(v.name))?'Za ile dojedzie podnośnik?':'Za ile dojedzie drabina?'],
+ ['lift',!e.askLift848&&unknown.some(lift848),unknown.some(v=>/^SH/i.test(v.name))?'Za ile dojedzie podnośnik?':'Za ile dojedzie drabina?'],
  ['osp',ospUnknown.length&&unknown.length===coming.length&&!e.answers.some(a=>a.key==='count'&&a.answer&&a.fleet===coming.map(v=>v.id).sort().join()),'Która OSP do nas jedzie?'],
  ['energy',!e.currentOff&&e.services?.energy&&!serviceDone(e,'energy'),'Masz już informację o odłączeniu prądu?'],
  ['count',unknown.length&&unknown.length===coming.length&&!e.answers.some(a=>a.key==='osp'&&a.answer&&a.fleet===coming.map(v=>v.id).sort().join()),'Ile zastępów jeszcze do mnie jedzie?'],
@@ -10365,6 +10390,10 @@ function answerKdr(e,text){
  if(['prm','police'].includes(q.key)&&q.question?.includes('powiadomion')&&/tak|nie$|powiadom|wyslan|w drodze|juz jed|zadyspon|zgloszon|jeszcze nie/.test(n)){
   q.answer=text;(e.answers??=[]).push(q);delete e.kdrQuestion;e.questionAt=simClockSeconds+480;
   return {lead,reply:/^nie|jeszcze nie|nie powiadom/.test(n)?'Przyjąłem. Proszę o powiadomienie '+(q.key==='police'?'Policji.':'ZRM.'):'Przyjąłem, '+serviceTypes[q.key][0]+' – '+serviceAnswer83(e,q.key)+'.'};
+ }
+ if(q.key==='lift'&&e.askLift848&&/^(?:tak|nie)$|nie jedzie|nie ma|nie bedzie|\b(?:sh|sd)\b|podnos|drabin|w drodze|^jedzie/.test(n)){
+  q.answer=text;(e.answers??=[]).push(q);delete e.kdrQuestion;e.questionAt=simClockSeconds+480;
+  return {lead,reply:/\bnie\b|brak/.test(n)?'Przyjąłem, zabezpieczamy teren. Daj znać, kiedy sprzęt będzie dostępny.':'Przyjąłem, czekamy na dojazd.'};
  }
  const timed=['lift','prm','lpr','police','gas'].includes(q.key);
  if(!pending&&!topics[q.key]?.()&&!(none&&['osp','count','lift'].includes(q.key))&&!(timed&&eta&&!/zrm|polic|lpr|gaz|drabin|podnos|osp|karet/.test(n)))return;
@@ -10825,6 +10854,7 @@ function accessJob(e){
  return e.type==='MZ'&&/otwar\w* (?:drzwi|mieszkan|lokal)|dostep\w* do (?:mieszkan|lokal)|brak kontaktu z lokator|nie otwiera drzwi/.test(text)&&!/zadym|pozar|ulatnia|wyciek|zawal|zakleszcz|zagrozenie wybuchem/.test(text);
 }
 function supportReason(e){
+ if(windJob848(e))return windForces848(e,activeSupportVehicles(e)).reason;
  if(grassWork(e))return reinforcementStatus(e)||grassStaff(e).reason;
  if(e.finding)return findingReport(e);
  if(e.plannedOuting||e.falseAlarmDetected||e.overhaul||e.status==='FINISHED')return 'Nie potrzebujemy dodatkowych zastępów.';
@@ -11329,11 +11359,22 @@ function drawJam(e){
  const line=jamLine(e);if(!line)return;
  const {path,split}=line,r=e.road822;
  const info='Zator '+Number(r.size)+' m • '+(r.area||r.road)+' → '+r.direction+' • ID '+e.id;
- const style={weight:7,color:'#e00000',opacity:.93,lineCap:'round'};
- if(split>1)L.polyline(path.slice(0,split),style).addTo(roadsMain).bindTooltip(()=>{const el=document.createElement('span');el.textContent=info;return el});
- if(split<path.length)L.polyline(path.slice(split-1),{...style,dashArray:'8 7'}).addTo(roadsMain).bindTooltip('Przebieg orientacyjny • zator '+Number(r.size)+' m');
- L.circleMarker(path.at(-1),{radius:5,color:'#fff',weight:2,fillColor:'#d00000',fillOpacity:1}).addTo(roadsMain)
-  .bindTooltip('Zator '+Number(r.size)+' m',{permanent:true,direction:'top',offset:[0,-4],className:'jam-length'});
+ const pane='traffic848';
+ if(!leafletMap.getPane(pane)){
+  const p=leafletMap.createPane(pane);p.style.zIndex='610';p.style.pointerEvents='none';
+ }
+ const road=L.polyline(path,{pane,weight:8,color:'#e00000',opacity:1,lineCap:'round',smoothFactor:0,interactive:false}).addTo(roadsMain);
+ const el=road.getElement();
+ if(el)el.style.filter='drop-shadow(0 0 2px white)';
+ const end=path.at(-1),dir=end[1]<path[0][1]?'left':'right';
+ const pin=L.circleMarker(end,{pane,radius:5,color:'#fff',weight:2,fillColor:'#d00000',fillOpacity:1}).addTo(roadsMain)
+  .bindTooltip('Zator '+Number(r.size)+' m',{permanent:true,interactive:true,direction:dir,offset:[dir==='left'?-6:6,0],className:'jam-length'});
+ const tip=pin.getTooltip().getElement();
+ if(tip){
+  Object.assign(tip.style,{border:'2px solid #d00000',fontWeight:'bold',color:'#a00000',cursor:'zoom-in',pointerEvents:'auto'});
+  tip.title=info+(split<path.length?' • Przebieg orientacyjny':'');
+ }
+ pin.on('click',()=>leafletMap.fitBounds(road.getBounds(),{padding:[85,65],maxZoom:17}));
 }
 
 function refreshView(){
@@ -13599,6 +13640,10 @@ function incoming861(e){
 function closeKnown861(e){
  const q=e.kdrQuestion;
  if(!q||!['osp','count','lift'].includes(q.key))return;
+ if(q.key==='lift'&&e.askLift848){
+  if(atScene(e).some(lift848)||simClockSeconds-q.time>=3600)delete e.kdrQuestion;
+  return;
+ }
  const cars=incoming861(e).filter(x=>q.key==='osp'?ospOnCard861(x):q.key==='lift'?/^S[HD]/i.test(x.name):true);
  if(!cars.length||cars.every(v=>known861(e,v)))delete e.kdrQuestion;
 }
@@ -13687,7 +13732,22 @@ const wxNames87={wiatr:'Silny wiatr',mroz:'Silny mróz',lod:'Gołoledź',snieg:'
 function gmina87(city){return city==='Lublin'?'Lublin':locationsDatabase[city]?.match(/^gm\. ([^,]+)/)?.[1]||city}
 function gust87(d){const [lo,hi]=[[0,0],[70,90],[91,115],[116,150]][d];return lo+Math.floor(Math.random()*(hi-lo+1))}
 function wxTime87(t){return (Math.floor(t/86400)>Math.floor(simClockSeconds/86400)?'jutro ':'')+formatGameTime(t)}
-function wxHeader87(x){return wxNames87[x.kind]+' • '+x.degree+'. stopień'+(x.gust?' • porywy do '+x.gust+' km/h':'')+' • '+(x.zones.join(', ')||(isDistrictDesk?(isPulawy?'powiat puławski':'powiat opolski'):'Lublin i powiat lubelski'))}
+function windArea848(x,scope){
+ if(x.kind!=='wiatr'||x.scope848&&(!scope||scope===x.scope848))return;
+ x.scope848=scope||outingPick(['cały powiat','północ powiatu','południe powiatu','cały powiat']);
+ const byZone=new Map();
+ for(const [city,,lat] of RAW_PROFILES.find(p=>p.id===currentCountyId).towns){
+  if(!locationsDatabase[city])continue;
+  const zone=gmina87(city);
+  if(!byZone.has(zone))byZone.set(zone,[]);
+  if(Number.isFinite(+lat))byZone.get(zone).push(+lat);
+ }
+ const avg=z=>byZone.get(z).reduce((a,b)=>a+b,0)/(byZone.get(z).length||1);
+ const zones=[...byZone.keys()].sort((a,b)=>avg(a)-avg(b));
+ if(x.scope848==='północ powiatu')zones.reverse();
+ x.zones=x.scope848==='cały powiat'?zones:zones.slice(0,Math.ceil(zones.length/2));
+}
+function wxHeader87(x){return wxNames87[x.kind]+' • '+x.degree+'. stopień'+(x.gust?' • porywy do '+x.gust+' km/h':'')+' • '+(x.scope848||x.zones.join(', ')||(isDistrictDesk?(isPulawy?'powiat puławski':'powiat opolski'):'Lublin i powiat lubelski'))}
 function notice87(x,msg){
  const text='Nr '+x.id+' • '+msg+' • '+wxHeader87(x);
  logToMainRadio('IMGW ➔ SKKM',text,'#ffb347',false,true);
@@ -13698,6 +13758,7 @@ function wxStart87(kind,duration,degree){
  const start=simClockSeconds+3600*(1+Math.floor(Math.random()*3));
  const x={id:regional.wxSeq87=(regional.wxSeq87||0)+1,kind,degree,local87:true,zones:selected.slice(0,degree===1?1:2),startGame:start,endGame:start+duration*60,durationMinutes:duration,
   gust:kind==='wiatr'?gust87(degree):0,review87:start-900,changes:[],next87:start+120,used87:[],count87:0};
+ windArea848(x);
  activeWeatherEpisode=x;
  notice87(x,'Ostrzeżenie od '+wxTime87(start)+' do '+wxTime87(x.endGame));
  return true;
@@ -13738,7 +13799,8 @@ function review87(x,r=Math.random()){
 }
 function tickWeather87(x){
  // Starsze zapisane zmiany mogły dostać strefę z powiatu lubelskiego.
- if(isDistrictDesk&&!x.zones.some(z=>opoleZones.some(pair=>pair.includes(z)))){
+ windArea848(x);
+ if(x.kind!=='wiatr'&&isDistrictDesk&&!x.zones.some(z=>opoleZones.some(pair=>pair.includes(z)))){
   x.zones=outingPick(opoleZones).slice(0,x.degree===1?1:2);
  }
  const t=simClockSeconds;
@@ -13751,8 +13813,8 @@ function tickWeather87(x){
   scheduleNextAutoCPR(false);
  }else if(!window.kwFollower&&t>=x.review87){delete x.review87;review87(x);if(!activeWeatherEpisode)return}
  const temps={mroz:-8-3*x.degree,lod:-2,snieg:-3};
- if(currentWeather.alert87!==x.id||currentWeather.level87!==x.degree){
-  currentWeather={...currentWeather,alert87:x.id,level87:x.degree,icon:({wiatr:'💨',mroz:'❄️',lod:'🧊',snieg:'🌨️'})[x.kind],
+ if(currentWeather.alert87!==x.id||currentWeather.level87!==x.degree||currentWeather.end848!==x.endGame){
+  currentWeather={...currentWeather,alert87:x.id,level87:x.degree,end848:x.endGame,icon:({wiatr:'💨',mroz:'❄️',lod:'🧊',snieg:'🌨️'})[x.kind],
    condition:wxNames87[x.kind].toLowerCase()+(x.gust?' '+x.gust+' km/h':''),temperature:temps[x.kind]??currentWeather.temperature};
   updateWeatherDisplay(false);
  }
@@ -13829,7 +13891,7 @@ function weatherPanel87(){
  const pre=pre8(d,'');
  const refresh=()=>{
   const text=[activeWeatherEpisode,...(regional.history87||[])].filter(x=>x?.zones).map(x=>
-    [wxHeader87(x),x.cancelled?'Odwołane':(x.finished?'Zakończone':x.started?'W trakcie':'Prognoza')+' • '+formatGameTime(x.startGame)+' – '+formatGameTime(x.finished||x.endGame),
+    [wxHeader87(x)+(x.scope848?' • '+x.zones.join(', '):''),x.cancelled?'Odwołane':(x.finished?'Zakończone':x.started?'W trakcie':'Prognoza')+' • '+formatGameTime(x.startGame)+' – '+formatGameTime(x.finished||x.endGame),
      ...(x.changes||[]),...wxBalance87(x)].join('\n')).join('\n\n');
   if(pre.textContent!==text)pre.textContent=text||'Brak ostrzeżeń na zmianie.';
  };refresh();const timer=setInterval(()=>d.isConnected?refresh():clearInterval(timer),1500);
@@ -13882,7 +13944,7 @@ function command87(e){
  if(!e.logisticRequest87&&!e.cargoDelivered87&&!e.contained&&((age>=14400&&on.length>=3)||(age>=1800&&['roof','tail'].includes(e.issue87)))&&!activeSupportVehicles(e).some(cargo87)){
   e.logisticRequest87=true;e.load87=cargoLoad87(e);actionReport(e,'Podeślij samochód kwatermistrzowski. Potrzebne będą '+e.load87+'.');
  }
- const lift=on.filter(v=>/^S[HD]/i.test(v.name));
+ const lift=on.filter(lift848);
  if(windStop87(e)&&lift.length){
   if(!e.liftHold87){e.liftHold87=true;actionReport(e,'Wstrzymuję pracę na wysokości. Przy tych porywach nie rozstawimy sprzętu. Zabezpieczamy teren z dołu.');}
  }else if(e.liftHold87){
@@ -13926,7 +13988,7 @@ function standDown87(e){
  }
 }
 const wxServices87={human:['prm','wopr'],dog:['wopr'],truck:['road','police'],power:['energy'],wire:['energy'],scaffold:['building'],chimney:['building'],heater:['prm','police']};
-function heightPaused87(e){return e.liftHold87&&windStop87(e)&&e.type==='MZ'&&/dach|drabin|wysoko|ruszt|sopl|nawis|komin|reklam|szyld|blach/i.test(e.desc)}
+function heightPaused87(e){return e.liftHold87&&windStop87(e)&&e.type==='MZ'&&(windJob848(e)==='lift'||/dach|drabin|wysoko|ruszt|sopl|nawis|komin|reklam|szyld|blach/i.test(e.desc))}
 
 // 8.18 • Ruch radiowy stanowiska i zastępów
 const recent88=new Map(),air88=[];
@@ -15449,6 +15511,14 @@ function release847(e,v){
 }
 function commandTick847(e){
  if(e.status!=='ACTIVE'||e.type==='PZR'||e.plannedOuting)return;
+ if(e.reconReport&&!e.recognitionPending&&!e.closure&&!e.overhaul&&!e.kdrQuestion&&!e.askLift848&&!e.regionalTrip&&windJob848(e)==='lift'){
+  const lead=incidentLead(e),lift=activeSupportVehicles(e).find(lift848);
+  if(lead&&lead.phase==='ONSITE'&&lift?.phase!=='ONSITE'&&!e.answers?.some(a=>a.key==='lift')){
+   const question=lift?'Potwierdź, za ile dojedzie '+code88(lift)+'?':'Czy jedzie do nas podnośnik albo drabina?';
+   e.askLift848=true;e.kdrQuestion={key:'lift',question,time:simClockSeconds,vehicle:lead.id};
+   actionReport(e,question,lead);
+  }
+ }
  if(e.release847?.length&&(e.contained||e.overhaul||e.falseAlarmDetected)){
   for(const id of e.release847){
    const v=e.vehicles.find(x=>x.id===id&&!x.detachedReturn&&['TRAVEL','ONSITE','PREP'].includes(x.phase));

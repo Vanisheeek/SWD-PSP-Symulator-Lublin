@@ -1391,6 +1391,7 @@ function kwFollow(sky){
   const x=activeWeatherEpisode,began=src.started&&!x.started,changed=x.degree!==src.degree;
   Object.assign(x,{degree:src.degree,started:src.started,startGame:src.startGame+shift,endGame:src.endGame+shift,
    durationMinutes:src.durationMinutes,icon:src.icon,gust:src.gust,endsAt:src.endsAt,review87:src.review87==null?undefined:src.review87+shift});
+  windArea848(x,src.scope848);
   if(src.local87)currentWeather.alert87=x.id;
   if(changed||began){
    if(changed&&!src.started&&src.kind==='burza')deskCall('weather','Ostrzeżenie o burzy od '+wxTime87(x.startGame)+'. Proszę potwierdzić przyjęcie.');
@@ -1518,6 +1519,8 @@ function forces847(e){
  if(e.contained||e.overhaul||e.falseAlarmDetected)return 'Nie, na tę chwilę siły wystarczają.';
  const traffic=activeSupportVehicles(e);
  if(!traffic.some(v=>v.phase==='ONSITE'))return 'Jesteśmy w drodze. Potrzeby podam po rozpoznaniu.';
+ const wind=windForces848(e,traffic);
+ if(wind)return (wind.sufficient?'Nie. ':'Tak. ')+wind.reason;
  const pending=reinforcementStatus(e);
  if(pending)return (/Nadal potrzebne/.test(pending)?'Tak. ':'Nie, na tę chwilę wystarczy. ')+pending;
  const enough=evaluateTacticalForces({...e,vehicles:traffic}).sufficient;
@@ -1570,7 +1573,9 @@ async function radio847(q,raw,channel){
   const unit=[...unitsOSP,...unitsPSP].find(u=>u.vehicles.some(v=>v.id===id));
   const vehicle=unit?.vehicles.find(v=>v.id===id);return vehicle?{unit,vehicle}:null;
  }).filter(Boolean):explicitGroupTargets(body);
- if(!targets.length&&last?.last&&getReturningVehicleState(last.last)&&location847(cards,body).length){
+ const direct=/^(?:udaj(?:cie)? sie|jedz(?:cie)?|kieruj(?:cie)? sie|wyjazd|wyjezdzaj(?:cie)?|przedyspon\w*|zmiana adresu)\b/.test(body);
+ if(!follow&&direct&&last?.last&&(!targets.length||targets[0].i>0))targets=[];
+ if(!targets.length&&last?.last&&(direct||getReturningVehicleState(last.last)&&location847(cards,body).length)){
   const unit=[...unitsOSP,...unitsPSP].find(u=>u.vehicles.some(v=>v.id===last.last));
   const vehicle=unit?.vehicles.find(v=>v.id===last.last);
   if(vehicle)targets=[{unit,vehicle,i:0,len:0}];
@@ -1626,7 +1631,7 @@ async function radio847(q,raw,channel){
   rememberRadioSender(channel?'event:'+channel.id:'main',target);
   return {last:target,until:Date.now()+120000};
  }
- const explicit=/^(?:wyjazd|wyjezdzajcie|jedzcie|udajcie sie|kierujcie sie|dysponuje|zmiana adresu|zmiana dyspozycji|przedyspon\w*)\b/.test(tail);
+ const explicit=/^(?:wyjazd|wyjezdzaj(?:cie)?|jedz(?:cie)?|udaj(?:cie)? sie|kieruj(?:cie)? sie|dysponuje|zmiana adresu|zmiana dyspozycji|przedyspon\w*)\b/.test(tail);
  const redirect=targets.every(t=>getReturningVehicleState(t.vehicle.id)||t.byStation&&t.unit.vehicles.some(v=>getReturningVehicleState(v.id))||active.some(e=>busy(e,t).some(v=>v.phase==='PREP'&&!v.awaitAlarm)));
  if(!explicit&&!follow&&targets.some(t=>active.some(e=>busy(e,t).some(v=>v.phase==='PREP'&&!v.awaitAlarm)&&location847([e],body).length)))return;
  if(denied||!follow&&!explicit&&!(redirect&&/pozar|dym|wypad|koliz|zderz|drzew|plam|zalani|dachow|gaz|woda|wod[ay]|gniazd|podtop|zdarzeni|osob/.test(tail)))return;
@@ -1637,28 +1642,50 @@ async function radio847(q,raw,channel){
  if(!choices.length)return speak(target,'Nie rozpoznaję aktywnej karty. Powtórz adres i numer budynku.',source);
  if(choices.length>1)return speak(target,'Mamy kilka kart. Podaj numer budynku lub numer karty.',source,{pick847:{ids:targets.map(t=>t.vehicle.id),cards:choices.map(x=>x.id)}});
  const dest=choices[0];
- const groups=new Map(),moving=[];
+ const groups=new Map(),moving=[],briefed=[];
+ const spoken=t=>last?.last===t.vehicle.id&&(direct||follow||explicit);
+ const brief=v=>{
+  v.brief88=true;v.askedPrep6=true;v.addressChecked=true;v.deskNote5=raw.slice(0,200);
+  delete v.wait88;delete v.check88;
+  const question=ospDispatchQuestions.get(v.unitName);
+  if(question?.v===v&&question.stage!=='offer')ospDispatchQuestions.delete(v.unitName);
+ };
  if(![dest.lat,dest.lng].every(Number.isFinite))return speak(target,'Karta nie ma ustalonej pozycji. Sprawdź adres.',dest);
  for(const t of targets){
   const current=active.flatMap(e=>busy(e,t).map(v=>({e,v})));
   if(current.length){
+   if(current.length===1&&current[0].e===dest&&current[0].v.phase==='PREP'){
+    const v=current[0].v;
+    if(v.awaitAlarm&&!spoken(t))return speak(target,'Zastęp jest na karcie. Wywołaj go lub uruchom alarmowanie OSP.',dest);
+    briefed.push(v);continue;
+   }
    if(current.length!==1||current[0].e===dest||current[0].v.awaitAlarm||current[0].v.phase==='ONSITE'||current[0].v.phase==='TRAVEL'&&!/przedyspon|zmiana/.test(tail))return speak(target,'Sprawdź aktualny przydział '+t.vehicle.id+'.',dest);
    moving.push(current[0]);continue;
   }
   const u=t.unit;
-  if(t.byStation){
+  if(t.byStation&&!spoken(t)){
    const back=u.vehicles.filter(v=>getReturningVehicleState(v.id));
    if(back.length!==1)return speak(target,'Podaj kryptonim wracającego zastępu OSP.',dest);
    t.vehicle=back[0];
   }
   const v=t.vehicle;
-  if(!paAvailable(v)||unitsOSP.includes(u)&&!getReturningVehicleState(v.id))return speak(target,'Sprawdź dostępność '+v.id+'. OSP w remizie wymaga alarmowania.',dest);
+  if(!paAvailable(v)||unitsOSP.includes(u)&&!getReturningVehicleState(v.id)&&!spoken(t))return speak(target,'Sprawdź dostępność '+v.id+'. OSP w remizie wymaga alarmowania.',dest);
   if(!groups.has(u))groups.set(u,[]);
   if(!groups.get(u).some(car=>car.id===v.id))groups.get(u).push(v);
  }
  const done=[],errors=[];
+ for(const v of briefed){
+  if(v.awaitAlarm){
+   const car=unitsOSP.find(u=>u.name===v.unitName)?.vehicles.find(c=>c.id===v.id);
+   if(!car||withdrawn(car)||active.some(e=>e.vehicles.some(c=>c!==v&&c.id===v.id&&!c.awaitAlarm&&!c.detachedReturn&&['TRAVEL','ONSITE','PREP'].includes(c.phase)))){errors.push(v.id+' niedostępny.');continue}
+   delete v.awaitAlarm;car.status='orange';v.prepTime=generateDeparturePrepSeconds(v.unitName);takeOffer843(v);
+  }
+  brief(v);done.push(v.id);dest.revision=(dest.revision||0)+1;
+ }
  for(const [u,cars] of groups){
-  try{await attachPSP(dest,u,cars);done.push(...cars.map(v=>v.id))}
+  try{await attachPSP(dest,u,cars);
+   for(const v of dest.vehicles)if(v.phase==='PREP'&&unitsOSP.includes(u)&&cars.some(c=>c.id===v.id)){brief(v);takeOffer843(v)}
+   done.push(...cars.map(v=>v.id))}
   catch(err){errors.push(u.name+' • '+err.message)}
  }
  for(const {e,v} of moving){
