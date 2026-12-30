@@ -17,17 +17,20 @@ var RAW_PROFILES = [
         "KP PSP Świdnik", "Świdnik", "Aleja Lotników Polskich 2",
         51.2263934, 22.7014476, true,
         [
-          ["530[L]81","SLOp Škoda Octavia (arch.)",1]
+          ["530[L]81","SLOp Škoda Yeti",1],
+          ["530[L]82","SLKw Toyota RAV4",1]
         ]
       ],
       [
         "JRG Świdnik", "Świdnik", "Aleja Lotników Polskich 2",
         51.2263934, 22.7014476, true,
         [
-          ["531[L]21","GBA 2,5/36 Scania P360 (arch.)",4],
+          ["531[L]21","GBA 2,5/36 Scania P360",4],
+          ["531[L]24","GBARt 2,5/16 MAN TGL 12.250/Stolarczyk",4],
           ["531[L]25","GCBA 5/32 MAN TGM 18.320",3],
           ["531[L]26","GCBA 9/50 Scania G440",3],
           ["531[L]51","SD-42 Iveco Eurocargo 180-320",2],
+          ["531[L]71","SLUav VW Crafte",2],
           ["531[L]91","SLRr Isuzu D-Max",1]
         ]
       ],
@@ -51,7 +54,7 @@ var RAW_PROFILES = [
         "OSP KSRG Częstoborowice", "Częstoborowice", "Częstoborowice 149a",
         51.0178735, 22.8563284, true,
         [
-          ["Częstoborowice","GBA (symulacja)",6]
+          ["539[L]21","GCBA 5/24 Jelcz 422/JZS",6]
         ]
       ],
       [
@@ -59,7 +62,8 @@ var RAW_PROFILES = [
         51.2034863, 22.7748378, true,
         [
           ["539[L]44","GBA-Rt 2/30 Star 14.227/ISS Wawrzaszek",6],
-          ["539[L]02","GCBA 8,5/40 Tatra 148/Rosenbauer",3]
+          ["539[L]02","GCBA-Rt 7/45 MAN TGM 18.320/Stolarczyk",6],
+          ["539[L]45","GLBM 0,2/0,8 Ford Transit/Frank-Cars",5]
         ]
       ],
       [
@@ -82,7 +86,8 @@ var RAW_PROFILES = [
         "OSP KSRG Rybczewice", "Rybczewice Drugie", "Rybczewice Drugie 119",
         51.0374242, 22.8566269, true,
         [
-          ["Rybczewice","GBARt Volvo FL 4×4 Bocar (arch.)",6]
+          ["539[L]23","GBA 3/16 Volvo FL 280 4x4/Bocar",6],
+          ["537[L]42","SLBus Daewoo Lublin II",6]          
         ]
       ],
       [
@@ -114,23 +119,21 @@ var RAW_PROFILES = [
         "OSP Dominów", "Dominów", "Dominów 83A",
         51.2167856, 22.841468, true,
         [
-          ["Dominów Magirus","GBA 2,5 Magirus (arch.)",6],
-          ["Dominów Volvo","GBA 2 Volvo (arch.)",6]
+          ["537[L]54","GLBM 0,2/0,4 MAN TGE 6.180/FHUP Perfekt",6]
         ]
       ],
       [
         "OSP Krzesimów", "Krzesimów", "Krzesimów 118",
         51.2512842, 22.8198684, true,
         [
-          ["Krzesimów","GBA 2 DAF (arch.)",6]
+          ["537[L]55","GBA 2,5/16 Star 14.227/ISS Wawrzaszek",6]
         ]
       ],
       [
         "OSP Mełgiew", "Mełgiew", "Kościelna 10",
         51.229233, 22.779954, true,
         [
-          ["Mełgiew Star","GBA 2,5 Star (arch.)",6],
-          ["Mełgiew Iveco","GBA 2,5 Iveco (arch.)",6]
+          ["537[L]52","GBA 2,5/16 Iveco EuroCargo 120E18/Stolarczyk",6]
         ]
       ],
       [
