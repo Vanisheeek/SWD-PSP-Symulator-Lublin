@@ -1,4 +1,3 @@
-// Numery symulacyjne sprzętu: 459[L]Q01–09 oraz Q11, 459[L]Ł01–02, 451[L]Ł01. Q10 potwierdzony przez OSP Ostrówek.
 // © OpenStreetMap contributors, ODbL 1.0, Geofabrik. https://www.openstreetmap.org/copyright
 // Lubartów • KP PSP, JRG, OSP, miejscowości, adresy
 // KSRG wg https://www.gov.pl/web/kppsp-lubartow/wlaczone-do-ksrg
@@ -22,7 +21,7 @@ var RAW_PROFILES = [
         "KP PSP Lubartów", "Wincentów", "Wincentów 112",
         51.482586, 22.589774, true,
         [
-          ["Hilux", "SLRr Toyota Hilux 2.4 D-4D", 3]
+          ["450[L]92", "SLRr Toyota Hilux", 3]
         ]
       ],
       [
@@ -34,6 +33,7 @@ var RAW_PROFILES = [
           ["451[L]26", "GCBA 9,5/50 Scania G440/WISS", 3],
           ["451[L]27", "GCBA 5/40 MAN TGM 18.320/Stolarczyk", 4],
           ["451[L]51", "SD-30 MAN TGM 15.290/Rosenbauer", 1],
+          ["451[L]90", "SLRr Toyota Hilux", 6],
           ["451[L]Ł01", "Łódź ratownicza Whaly", 1]
         ]
       ]
@@ -44,6 +44,7 @@ var RAW_PROFILES = [
         51.4560306, 22.3169249, true,
         [
           ["459[L]08", "GCBA 5/32 Scania P400/WISS", 6],
+          ["459[L]24", "SLKw Ford Transit/Frank-Cars", 6],
           ["459[L]Q01", "Quad Polaris Sportsman", 1]
         ]
       ],
@@ -51,7 +52,9 @@ var RAW_PROFILES = [
         "OSP KSRG Firlej", "Firlej", "Firlej, Rynek 13",
         51.558978, 22.50967, true,
         [
-          ["Firlej", "MAN TGM 13.290/Stolarczyk", 6],
+          ["459[L]53", "GBA 3,5/24 MAN TGM 13.290/Stolarczyk", 6],
+          ["459[L]55", "GLBM 0,2/0,5 Volkswagen Crafter/Perfekt", 5],
+          ["459[L]27", "SW VW T4", 6],
           ["459[L]Q03", "Quad Polaris Sportsman", 1]
         ]
       ],
@@ -60,21 +63,24 @@ var RAW_PROFILES = [
         51.6004395, 22.2783481, true,
         [
           ["459[L]21", "GLBM 0,2/0,5 Volkswagen Crafter/Perfect", 6],
-          ["Jeziorzany Scania", "GCBA 5/32 Scania", 6]
+          ["459[L]45", "GCBA 5/32 Scania P400/ISS Wawrzaszek", 6]
         ]
       ],
       [
         "OSP KSRG Kamionka", "Kamionka", "Kamionka, Grobelna 14",
         51.4677164, 22.4599296, true,
         [
-          ["Kamionka", "GBA", 6]
+          ["459[L]10", "GBA 3/16 Renault D16/Moto Truck", 6],
+          ["459[L]07", "SCCn 18 Scania G500/Metalchem", 6],
+          ["459[L]06", "GCBA 6/32 Jelcz 004/JZS", 6]
         ]
       ],
       [
         "OSP KSRG Samoklęski Wieś", "Samoklęski", "Samoklęski 55",
         51.4505023, 22.4221791, true,
         [
-          ["Samoklęski Wieś", "GBA", 6],
+          ["459[L]52", "GBA 3/29 MAN TGM 13.290/Moto-Truck", 6],
+          ["459[L]31", "GBA 2,5/16 Star 266/Osiny", 6],
           ["459[L]Q06", "Quad Polaris Sportsman", 1]
         ]
       ],
@@ -82,7 +88,8 @@ var RAW_PROFILES = [
         "OSP KSRG Kock", "Kock", "Kock, Wojska Polskiego 31",
         51.6396506, 22.4445203, true,
         [
-          ["Kock", "Renault – samochód bojowy", 6],
+          ["459[L]33", "GBA 4,5/25 Renault D16/Stolarczyk", 6],
+          ["459[L]04", "GLBM-Rt 0,3/0,5 Renault Master/Dragon", 5],
           ["459[L]Ł01", "Łódź płaskodenna", 1]
         ]
       ],
@@ -99,8 +106,9 @@ var RAW_PROFILES = [
         "OSP KSRG Michów", "Michów", "Michów, Strażacka 4",
         51.5237232, 22.3125719, true,
         [
-          ["459[L]13", "GBA 3/16 Mercedes Atego", 6],
-          ["Michów Atego 1530", "GBA 3,5 Mercedes Atego 1530/Bonex", 6],
+          ["459[L]13", "GBA-Rt 3,5/16 Mercedes Benz Atego 1530/Bonex", 6],
+          ["459[L]36", "GBA 2,5/16 Mercedes Benz Atego 1329/Bocar", 6],
+          ["459[L]14", "SLKw Ford Transit/Frank-Cars", 6],
           ["459[L]Q08", "Quad Polaris Sportsman", 1]
         ]
       ],
@@ -156,7 +164,7 @@ var RAW_PROFILES = [
         "OSP KSRG Talczyn", "Talczyn", "Talczyn 49A",
         51.6881082, 22.4111791, true,
         [
-          ["Talczyn", "Mercedes-Benz – samochód bojowy", 6],
+          ["459[L]05", "GBA 2,5/16 Mercedes-Benz Atego 1326/Stolarczyk", 6],
           ["459[L]Q07", "Quad Polaris Sportsman", 1]
         ]
       ],
@@ -172,7 +180,7 @@ var RAW_PROFILES = [
         51.4095415, 22.6717336, true,
         [
           ["459[L]39", "GBA 3,5/24 MAN TGM/Moto-Truck", 6],
-          ["459[L]Q02", "Quad Polaris Sportsman", 1],
+          ["Wólka quad", "Quad", 1],
           ["Wólka przyczepa", "Przyczepa do quada", 1]
         ]
       ],
@@ -205,7 +213,7 @@ var RAW_PROFILES = [
         "OSP KSRG Serock", "Serock", "Serock 89",
         51.570507, 22.535655, true,
         [
-          ["Serock", "Mercedes Magirus", 6]
+          ["459[L]03", "GBA 2,5/16 Mercedes Benz 1222/Ziegler", 6]
         ]
       ],
       [
@@ -347,50 +355,21 @@ var RAW_PROFILES = [
         "OSP Krępa", "Krępa", "Krępa 89",
         51.6334724, 22.3193927, true,
         [
-          ["Krępa", "GLBA Volkswagen Crafter", 6]
+          ["457[L]57", "GLBM 0,2/0,5 Volkswagen Crafter/Perfekt", 6]
         ]
       ],
       [
         "OSP Wypnicha", "Wypnicha", "Wypnicha 32",
         51.48768, 22.35664, true,
         [
-          ["Wypnicha", "SLOp Nissan Interstar", 3]
+          ["457[L]36", "GBA 2,5/16 Star 244/JZS", 3]
         ]
       ],
       [
-        "OSP Serniki", "Serniki", "Serniki 86",
-        51.436238, 22.657615, true,
-        [
-          ["Serniki", "Lekki Lublin III", 3]
-        ]
-      ],
-      [
-        "OSP Górka Kocka", "Górka", "Górka 131",
+        "OSP Górka", "Górka", "Górka 131",
         51.634587, 22.485836, true,
         [
-          ["Górka Kocka", "Jelcz", 6]
-        ]
-      ],
-      [
-        "OSP Białobrzegi", "Białobrzegi", "Białobrzegi 26A",
-        51.6260836, 22.4056534, true,
-        [
-          ["Białobrzegi Renault", "Renault", 6],
-          ["Białobrzegi Star", "Star", 6]
-        ]
-      ],
-      [
-        "OSP Stoczek Kocki", "Stoczek Kocki", "Stoczek Kocki 20",
-        51.6337264, 22.3288125, true,
-        [
-          ["Stoczek Kocki", "GBA 2,5/16 Star", 6]
-        ]
-      ],
-      [
-        "OSP Blizocin", "Blizocin", "Blizocin 36",
-        51.5890162, 22.2109272, true,
-        [
-          ["Blizocin", "GLBM 1/8 DAF", 6]
+          ["457[L]23", "GBA 2,6/16 Renault Premium", 6]
         ]
       ]
     ],
