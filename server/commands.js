@@ -1569,7 +1569,7 @@ async function radio847(q,raw,channel){
  const cards=active.filter(e=>!e.regionalTrip&&!e.closure);
  const scope=channel?[channel]:active;
  const last=q.pa?.until>Date.now()&&q.pa.until<=Date.now()+121000?q.pa:null;
- const prefix=n.match(/^(?:(?:lublin|opole|pulawy|lubartow|leczna) )?(?:998|98) (?:dla )?/);
+ const prefix=n.match(/^(?:(?:lublin|opole|pulawy|lubartow|swidnik|leczna) )?(?:998|98) (?:dla )?/);
  let body=n.slice(prefix?.[0].length||0).replace(/^(?:dla|wywoluje) /,'');
  const speak=(who,msg,event,extra={})=>{
   if(event&&who&&incidentLead(event)?.id===who){
@@ -1662,7 +1662,7 @@ async function radio847(q,raw,channel){
  }
  if(!target)return;
  const tail=follow?'':body.slice(targets.at(-1).i+targets.at(-1).len).trim();
- if(!follow&&targets.length===1&&isSimpleRadioCall(raw)&&!question&&!pendingRadioCalls?.get(channel?'event:'+channel.id:'main')?.items?.length&&/^(?:|zglos sie|zgloscie sie|dla (?:(?:lublin|opole|pulawy|lubartow|leczna) )?(?:998|98))$/.test(tail)&&(!channel||source)){
+ if(!follow&&targets.length===1&&isSimpleRadioCall(raw)&&!question&&!pendingRadioCalls?.get(channel?'event:'+channel.id:'main')?.items?.length&&/^(?:|zglos sie|zgloscie sie|dla (?:(?:lublin|opole|pulawy|lubartow|swidnik|leczna) )?(?:998|98))$/.test(tail)&&(!channel||source)){
   const key=(channel?'event:'+channel.id:'main')+'|'+target;
   const prev=calls849.get(key),now=Date.now();
   if(prev)clearTimeout(prev.timer);

@@ -1,5 +1,5 @@
 const swdKW=document.body.id==='kwStation';
-const swdCounty=swdKW||(document.getElementById('county')&&sessionStorage.getItem('swd-county')==='skkw')?'skkw':sessionStorage.getItem("swd-county")==="lubartowski"?"lubartowski":sessionStorage.getItem("swd-county")==="leczynski"?"leczynski":sessionStorage.getItem("swd-county")==="pulawski"?"pulawski":sessionStorage.getItem("swd-county")==="opolski"?"opolski":"lubelski";
+const swdCounty=swdKW||(document.getElementById('county')&&sessionStorage.getItem('swd-county')==='skkw')?'skkw':sessionStorage.getItem("swd-county")==="lubartowski"?"lubartowski":sessionStorage.getItem("swd-county")==="swidnicki"?"swidnicki":sessionStorage.getItem("swd-county")==="leczynski"?"leczynski":sessionStorage.getItem("swd-county")==="pulawski"?"pulawski":sessionStorage.getItem("swd-county")==="opolski"?"opolski":"lubelski";
 const countyChoice=document.getElementById("county");
 if(countyChoice){
  countyChoice.value=swdCounty;
@@ -148,10 +148,10 @@ function swdRoster(){
     const cell=head.insertCell();cell.textContent=label;cell.style.cssText='padding:7px;background:#082565;color:white;font-weight:bold;border:1px solid #aaa';
   }
   head.cells[0].style.width='155px';
-  for(const county of ['lubelski','opolski','pulawski','leczynski','lubartowski']){
+  for(const county of ['lubelski','opolski','pulawski','leczynski','lubartowski','swidnicki']){
     const row=table.insertRow();
     const label=row.insertCell();
-    label.textContent={lubelski:'SKKM Lublin',opolski:'SKKP Opole Lubelskie',pulawski:'SKKP Puławy',leczynski:'SKKP Łęczna',lubartowski:'SKKP Lubartów'}[county];
+    label.textContent={lubelski:'SKKM Lublin',opolski:'SKKP Opole Lubelskie',pulawski:'SKKP Puławy',leczynski:'SKKP Łęczna',swidnicki:'SKKP Świdnik',lubartowski:'SKKP Lubartów'}[county];
     label.style.cssText='padding:7px;background:#e6e6e6;border:1px solid #aaa;font-weight:bold';
     for(let id=1;id<=3;id++){
       const data=crews.find(r=>r.county===county&&r.id===id);
@@ -231,7 +231,7 @@ async function swdAccount(u) {
         "Zmiana " + shiftName(i + 1) + "   " + names.length + "/3";
       b.append(
         title,
-        (u.county==="lubartowski"?"SKKP PSP Lubartów\n\n":u.county==="leczynski"?"SKKP PSP Łęczna\n\n":u.county==="pulawski"?"SKKP PSP Puławy\n\n":u.county==="opolski"?"SKKP PSP Opole Lubelskie\n\n":"SKKM PSP Lublin\n\n") +
+        (u.county==="swidnicki"?"SKKP PSP Świdnik\n\n":u.county==="lubartowski"?"SKKP PSP Lubartów\n\n":u.county==="leczynski"?"SKKP PSP Łęczna\n\n":u.county==="pulawski"?"SKKP PSP Puławy\n\n":u.county==="opolski"?"SKKP PSP Opole Lubelskie\n\n":"SKKM PSP Lublin\n\n") +
           (names.join(", ") || "Wolna zmiana"),
       );
       b.disabled = names.length >= 3;

@@ -1,7 +1,7 @@
 'use strict';
 // Stan operacyjny jest tylko do odczytu. Nie uruchamiamy silników pustych zmian.
 module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireOk,enqueue,persist,frame}){
- const countyNames={lubelski:'SKKM Lublin',opolski:'SKKP Opole Lubelskie',pulawski:'SKKP Puławy',leczynski:'SKKP Łęczna',lubartowski:'SKKP Lubartów'};
+ const countyNames={lubelski:'SKKM Lublin',opolski:'SKKP Opole Lubelskie',pulawski:'SKKP Puławy',leczynski:'SKKP Łęczna',swidnicki:'SKKP Świdnik',lubartowski:'SKKP Lubartów'};
  const entitled=s=>approved(s)&&(s.uid===ADMIN_UID||users.get(s.uid)?.skkw===true);
  const nick=s=>users.get(s.uid)?.nick;
  const roomName=r=>countyNames[r.county]+' • '+['','I','II','III'][r.id];
