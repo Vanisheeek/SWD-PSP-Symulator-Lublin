@@ -65,10 +65,18 @@ async function applyCommand6(q) {
       return setSimulationSpeed(q.speed);
     case "season":
       return setSimulationSeason(q.season);
-    case 'exercise900':{
-      checkCommand(Object.hasOwn(stories900,q.kind)&&!currentCPRData&&!cprBusy,'Najpierw obsłuż bieżącą formatkę.');
-      const c=new900('WCPR-2026-'+cprCounter++,q.kind);
-      checkCommand(c,'Brak odpowiedniego miejsca w tym rejonie.');start837(c);return;
+    case 'crew91':{
+      checkCommand(ev?.status==='ACTIVE'&&!ev.plannedOuting&&!ev.regionalTrip&&ev.type!=='PZR','Wybierz aktywną kartę.');
+      const v=ev.vehicles.find(v=>v.id===q.vehicle&&eligible91(v));
+      checkCommand(v,'Zastęp nie jest w przygotowaniu.');
+      if(q.action==='cancel'){delete v.mission91;return}
+      if(q.action==='load')checkCommand(loads91(ev).includes(q.load)&&carrier91(v),'Nieprawidłowy transport.');
+      checkCommand(['allow','wait','full','load'].includes(q.action));
+      const decision=['allow','wait'].includes(q.action);
+      if(decision)checkCommand(v.mission91?.ask||v.mission91?.wait,'Brak pytania o obsadę.');
+      const reply=decision?decision91(ev,v,q.action==='allow'):assign91(ev,v,q.action==='full',q.action==='load'?q.load:null,ev);
+      if(!v.awaitAlarm)dispatchLine(ev,radioVehicleLabel(v.id),currentCountyCallsign,reply,false);
+      return;
     }
     case 'order900':return order900(ev,q.action,q.operator);
     case "generate":
@@ -119,6 +127,8 @@ async function applyCommand6(q) {
       const raw88=q.text==='__SWD_ACK__'?'Zgłaszam się.':clean(q.text),channel88=q.op==='radio'?ev:null;
  const key89=channel88?'event:'+ev.id:'main',prio=priority89.get(key89);
  if(!prio&&q.text!=='__SWD_ACK__'){
+  const response91=radio91(q,raw88,channel88);
+  if(response91!==undefined)return response91;
   const parsed=await radio847(q,raw88,channel88);
   if(parsed!==undefined)return parsed;
  }
@@ -1959,10 +1969,53 @@ function answer900(e,n,raw,lead){
  if(/^(?:tak |no |dobra )?(?:juz jedzie|juz jada|w drodze|przyjalem|zrozumialem|prawidlowo|ok|dzieki|przekazalem|wyslane)$/.test(n)&&!e.kdrQuestion&&!e.dialog850?.release)return ack;
  if(/^(?:a |no )?(?:czego (?:ci )?potrzeba|potrzeba ci czegos|co jeszcze potrzebujesz|co ci podeslac)$/.test(n)){
   if(!e.reconReport)return 'Jeszcze rozpoznajemy.';
-  const requests=Object.keys(e.logistics900||{}).filter(k=>e.logistics900[k].state==='need');
-  if(requests.length)return 'Potrzebuję zaplecza. '+requests.join(', ')+'.';
+  if(e.bottleRequest&&!bottlesComing(e))return 'Potrzebuję zastępu z zapasem butli do aparatów.';
+  if(e.logisticRequest87&&!e.cargoDelivered87&&e.load87)return 'Potrzebne będą '+e.load87+'.';
   if(x?.k==='gas'&&!e.services?.gas)return 'Potrzebuję pogotowia gazowego.';
   if(e.people?.injured&&!e.services?.prm)return 'Podeślij ZRM.';
   return radioNeeds(e);
  }
+}
+
+function radio91(q,text,channel){
+ const n=normalizeRadioText(text);
+ const full=/\b(?:peln\w* (?:obsad|sklad|zalog|stan)|komplet(?:na|nej|na)? obsad|na podmian|na zmiane zalog|w komplecie|obsad\w* (?:ma byc )?peln)/.test(n);
+ const cargo=/\b(?:zabierz|bierz|wez|wezm|zabier|dowiez|dostarc|przywiez|zaladuj|pojedz|jedz|wyjazd|wyjedz|wyjezdz|macie jechac|z butl)/.test(n);
+ const load=cargo?(/butl|aodo/.test(n)?'butle do aparatów':/oswietl/.test(n)?'oświetlenie':/paliw/.test(n)?'paliwo':/posilk|jedzeni/.test(n)?'posiłki':/weze|wezy/.test(n)?'węże':/plandek/.test(n)?'plandeki i linki':''):'';
+ const wait=/\b(?:czekaj|poczekaj|zaczekaj|czekac|poczekac|zaczekac|nie jedz|nie wyjezdz|nie zezwalam|bez zgody|do kompletu|czekacie)/.test(n);
+ const allow=!wait&&/\b(?:mozecie|mozesz|pozwalam|zgoda|zezwalam|jedzcie|jedz|wyjezdzajcie|wyjezdzaj|ruszajcie|wyjazd|tak)\b/.test(n);
+ if(!full&&!load&&!wait&&!allow)return;
+ if(/\b(?:czy|kiedy|ilu|ile was|nie zabieraj|nie bierz|nie wez|nie przywoz|nie potrzeba)\b/.test(n)||text.includes('?'))return;
+ const targets=explicitGroupTargets(text),all=/\b(?:wszystki|zastepy|kazdy|obie jednostki)/.test(n);
+ const scope=(channel?[channel]:events).filter(e=>e.status==='ACTIVE'&&!e.plannedOuting&&!e.regionalTrip&&e.type!=='PZR');
+ const same=(v,t)=>t.byStation?v.unitName===t.unit.name:v.id===t.vehicle.id;
+ const pairs=scope.flatMap(e=>e.vehicles.filter(eligible91).map(v=>({e,v})));
+ const pending=({v})=>v.mission91?.ask||v.mission91?.wait;
+ const matches=targets.length?pairs.filter(({v})=>targets.some(t=>same(v,t))):pairs;
+ let list=matches.filter(p=>pending(p));
+ const prior=q.pa?.until>Date.now()?q.pa.last:null;
+ const priorMatch=arr=>arr.filter(p=>p.v.id===prior);
+ if(!targets.length&&!all&&list.length>1&&priorMatch(list).length===1)list=priorMatch(list);
+ const decision=list.length&&(wait||allow&&!full&&!load)&&!/(?:do koszar|do bazy|do remizy|powrot|ulica|zawroc|zmiana adresu)/.test(n);
+ if(!decision&&!full&&!load)return;
+ if(!channel&&!targets.length&&!all&&priorMatch(list).length!==1&&decision)return;
+ if(!channel&&!targets.length&&!all&&priorMatch(matches).length!==1&&!decision)return;
+ if(!decision){
+  if(wait||/\bnie\b/.test(n))return;
+  list=matches;
+  if(!targets.length&&!all&&priorMatch(list).length===1)list=priorMatch(list);
+ }
+ const sk=msg=>{dispatchLine(channel,currentCountyCallsign,'Dyspozycja',text,true);dispatchLine(channel,'SWD',currentCountyCallsign,msg,false);return null};
+ if(!list.length){
+  if(!channel&&!targets.length&&!all)return;
+  return sk('Brak pasującego zastępu przed wyjazdem. Najpierw przypisz samochód do karty.');
+ }
+ if(new Set(list.map(p=>p.e.id)).size>1||(!targets.length&&!all&&list.length>1)||(!targets.length&&!channel&&!all&&!prior&&!decision))return sk('Podaj kryptonim zastępu albo wybierz kanał karty.');
+ const e=list[0].e;
+ dispatchLine(channel,currentCountyCallsign,list.map(p=>p.v.id).join(', '),text,true);
+ for(const {v} of list){
+  const msg=decision?decision91(e,v,!wait):assign91(e,v,full,load,channel);
+  dispatchLine(channel,radioVehicleLabel(v.id),currentCountyCallsign,msg,false);
+ }
+ return {last:list.length===1?list[0].v.id:null,event:e.id,until:Date.now()+120000};
 }
