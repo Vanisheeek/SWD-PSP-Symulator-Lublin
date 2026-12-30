@@ -26,7 +26,7 @@ var RAW_PROFILES = [
         51.2263934, 22.7014476, true,
         [
           ["531[L]21","GBA 2,5/36 Scania P360",4],
-          ["531[L]24","GBARt 2,5/16 MAN TGL 12.250/Stolarczyk",4],
+          ["531[L]24","GBARt 2,5/16 MAN TGL 12.250",4],
           ["531[L]25","GCBA 5/32 MAN TGM 18.320",3],
           ["531[L]26","GCBA 9/50 Scania G440",3],
           ["531[L]51","SD-42 Iveco Eurocargo 180-320",2],
@@ -148,6 +148,34 @@ var RAW_PROFILES = [
         51.179271, 22.972738, true,
         [
           ["537[L]65","GLBA 1/0,8 Ford Transit/Frank-Cars",5]
+        ]
+      ],
+      [
+        "OSP Wierzchowiska", "Wierzchowiska", "Wierzchowiska Drugie 79, 21-050 Wierzchowiska Pierwsze",
+        51.18307155594167, 22.758805781521335, true,
+        [
+          ["537[L]30","GLBM 0,3/0,5 Volkswagen Crafter",5]
+        ]
+      ],
+      [
+        "OSP Kozice Górne", "Kozice Górne", "DW836 27, 21-050 Majdanek Kozicki",
+        51.18307155594167, 22.758805781521335, true,
+        [
+          ["537[L]31","GLBM 1/1 Iveco Turbo Daily 70-180",5]
+        ]
+      ],
+      [
+        "OSP Majdan Kozicki", "Majdan Kozicki", "Majdan Kozic Górnych 20, 21-050 Majdan Kozic Górnych",
+        51.09362343294313, 22.73315283932115, true,
+        [
+          ["537[L]28","GBA 2,5/16 Star 244",5]
+        ]
+      ],
+      [
+        "OSP Brzezice", "Brzezice", "21-050 Brzezice",
+        51.14810686168973, 22.889842590581456, true,
+        [
+          ["537[L]22","GBA 2,5/25 Man TGM 13.280",5]
         ]
       ],
       [
