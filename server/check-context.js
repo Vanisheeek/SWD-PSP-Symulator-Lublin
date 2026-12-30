@@ -16,8 +16,9 @@ process.env.SWD_OFFLINE='1';
  assert.match(landing.enRouteQuestion.question,/lądowiska/);
  w.Math.random=previous;
  const e=g.state().events[0],car=e.vehicles.find(v=>v.id==='301[L]21'),paw=e.vehicles.find(v=>v.unitName===osp.name);
- const radio=async text=>{await g.command({op:'radio',id:e.id,text});return e.radioLogs.at(-1)};
- const main=async text=>{await g.command({op:'main',text});return g.state().mainRadioLogs.at(-1)};
+ const flush=()=>{const old=w.Date.now;let time=old();w.Date.now=()=>time;for(let i=0;i<6;i++){time+=5000;w.drain846()}w.Date.now=old}
+ const radio=async text=>{await g.command({op:'radio',id:e.id,text});flush();return e.radioLogs.at(-1)};
+ const main=async text=>{await g.command({op:'main',text});flush();return g.state().mainRadioLogs.at(-1)};
  car.phase='TRAVEL';paw.phase='ONSITE';e.enRouteQuestion={vehicleId:car.id,askedAt:Date.now(),question:'Czy zgłaszający wspominał o osobach zagrożonych?'};
  assert.match(await radio('no sluchaj, jedziesz tylko na zabezpieczenie ladowiska dla smiglowca'),/301\[L\]21.*lądowiska/);
  assert(!e.enRouteQuestion);

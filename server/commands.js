@@ -1519,7 +1519,7 @@ function forces847(e){
  if(e.contained||e.overhaul||e.falseAlarmDetected)return 'Nie, na tę chwilę siły wystarczają.';
  const traffic=activeSupportVehicles(e);
  if(!traffic.some(v=>v.phase==='ONSITE'))return 'Jesteśmy w drodze. Potrzeby podam po rozpoznaniu.';
- const wind=windForces848(e,traffic);
+ const wind=spill849(e,traffic)||windForces848(e,traffic);
  if(wind)return (wind.sufficient?'Nie. ':'Tak. ')+wind.reason;
  const pending=reinforcementStatus(e);
  if(pending)return (/Nadal potrzebne/.test(pending)?'Tak. ':'Nie, na tę chwilę wystarczy. ')+pending;
@@ -1585,6 +1585,16 @@ async function radio847(q,raw,channel){
  const source=target?scope.find(e=>busy(e,targets[0]).length):channel||active.find(e=>e.id===last?.event||e.vehicles.some(v=>v.id===last?.last&&v.phase==='ONSITE'));
  const lead=source&&incidentLead(source);
  const who=target||lead?.id;
+ const current=source||(!target&&active.find(e=>e.vehicles.some(v=>v.id===radioLastSender.get('main')?.id&&v.phase==='ONSITE')&&Date.now()-radioLastSender.get('main')?.at<120000));
+ if(current&&targets.length<=1){
+  const kdr=incidentLead(current);
+  if(kdr&&!question&&!raw.includes('?')){
+   const reply=promise849(current,n);
+   if(reply)return speak(kdr.id,reply,current);
+  }
+  if(kdr&&current.reconReport&&/jak dlug|dlugosc|ile metr|ile drzew|jaka wysokosc|jak wysoko|powierzchni|rozmiar|wielkosc|ile arow|ile hektar/.test(n)&&sizeText849(current))
+    return speak(kdr.id,sizeText849(current),current);
+ }
  if(force&&source)return speak(lead?.id||who,forces847(source),source);
  if(lead&&(!target||target===lead.id)&&/co (?:tam )?ma(?:sz|cie) na miejscu|jak (?:tam )?sytuacja na miejscu/.test(n)){
   const status=source.contained?'Pożar opanowany.':source.developmentReport||source.reconReport||'Trwa rozpoznanie.';
@@ -1612,6 +1622,32 @@ async function radio847(q,raw,channel){
  }
  if(!target)return;
  const tail=follow?'':body.slice(targets.at(-1).i+targets.at(-1).len).trim();
+ if(!follow&&targets.length===1&&isSimpleRadioCall(raw)&&!question&&!pendingRadioCalls?.get(channel?'event:'+channel.id:'main')?.items?.length&&/^(?:|zglos sie|zgloscie sie|dla (?:(?:lublin|opole|pulawy|lubartow|leczna) )?(?:998|98))$/.test(tail)&&(!channel||source)){
+  const key=(channel?'event:'+channel.id:'main')+'|'+target;
+  const prev=calls849.get(key),now=Date.now();
+  if(prev)clearTimeout(prev.timer);
+  const repeat=prev&&prev.until>now;
+  const entry={until:now+60000};
+  const label=radioVehicleLabel(target);
+  dispatchLine(channel,currentCountyCallsign,label,raw,true);
+  calls849.set(key,entry);
+  const answer=()=>{
+   if(calls849.get(key)!==entry)return;
+   calls849.delete(key);
+   if(channel&&(channel.status!=='ACTIVE'||!events.includes(channel)))return;
+   dispatchLine(channel,label,currentCountyCallsign,'Zgłaszam się.',false);
+   rememberRadioSender(channel?'event:'+channel.id:'main',target);
+  };
+  const roll=repeat?0:Math.random();
+  if(roll<.55)answer();
+  else if(roll<.94)entry.timer=setTimeout(answer,1500+Math.floor(Math.random()*3500));
+  else entry.timer=setTimeout(()=>{if(calls849.get(key)===entry)calls849.delete(key)},60000);
+  return {last:target,event:source?.id,until:now+120000};
+ }
+ if(calls849.size&&target){
+  const key=(channel?'event:'+channel.id:'main')+'|'+target;
+  clearTimeout(calls849.get(key)?.timer);calls849.delete(key);
+ }
  if(!follow&&/^(?:i |oraz )?\d{1,3} (?:l )?\d{2}\b/.test(tail)&&/wyjazd|zawro|wracaj|odeslij/.test(tail))return speak(target,'Nie rozpoznałem wszystkich kryptonimów. Powtórz dyspozycję.',source);
  const denied=question||/\b(?:nie|bez|gdyby|mozliwe)\b/.test(tail);
  if(!denied&&/^(?:(?:prosze|mozecie|wszyscy) )?(?:zawro(?:c|ccie|cie|t)|zawracajcie|wroc(?:cie)?|wracajcie|powrot|do koszar|do remizy|do bazy)\b/.test(tail)&&!/(?:^| )po |jak /.test(tail)){
@@ -1696,3 +1732,5 @@ async function radio847(q,raw,channel){
  if(done.length)log8(dest,commandDesk,'Dyspozycja radiowa • '+done.join(', '));
  return speak(done[0]||target,[(done.length?done.join(' i ')+', przyjąłem. '+getSafePlace(dest)+', '+dest.desc:''),...errors].filter(Boolean).join(' '),dest);
 }
+
+const calls849=new Map();
