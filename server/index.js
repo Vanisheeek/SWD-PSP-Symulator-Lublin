@@ -383,7 +383,7 @@ async function handle(s, q) {
       q.operator=p?[p.rank,p.first,p.last,"["+p.code+"]",u.nick].join(" "):u.nick;
       q.canUnlock=!!isAdmin(s);
     }
-    if(q.op==="communicator"||q.op==="operations"||String(q.op).startsWith("phone"))q.operator=String(users.get(s.uid)?.nick||"Dyspozytor");
+    if(q.op==="order900"||q.op==="communicator"||q.op==="operations"||String(q.op).startsWith("phone"))q.operator=String(users.get(s.uid)?.nick||"Dyspozytor");
     const before=r.game.window.dutySnapshot();
     const result = await province.command(s,r,q);
     if(q.op==="season")province.tick(r);

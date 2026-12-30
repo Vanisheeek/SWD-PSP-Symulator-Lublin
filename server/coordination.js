@@ -8,6 +8,7 @@ module.exports=function coordination({rooms,online,approved,requireOk:ok,onDuty,
  const canSee=(s,m)=>approved(s)&&(onDuty(s)||room(s)&&(!m.keys||m.keys.includes(key(s.room))));
  function publish(kind,text,keys,from='SKKW'){
   const m={kind,text,keys,from,time:Date.now()};
+  for(const r of rooms)if(active(r)&&(!keys||keys.includes(key(r))))r.game.window.journal900?.('SKKW',from,kind+' • '+text);
   feed.unshift(m);if(feed.length>200)feed.pop();
   for(const s of online)if(canSee(s,m))s.emit('kwNotice',{kind});
  }

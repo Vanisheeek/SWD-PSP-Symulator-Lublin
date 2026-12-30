@@ -65,6 +65,12 @@ async function applyCommand6(q) {
       return setSimulationSpeed(q.speed);
     case "season":
       return setSimulationSeason(q.season);
+    case 'exercise900':{
+      checkCommand(Object.hasOwn(stories900,q.kind)&&!currentCPRData&&!cprBusy,'Najpierw obsłuż bieżącą formatkę.');
+      const c=new900('WCPR-2026-'+cprCounter++,q.kind);
+      checkCommand(c,'Brak odpowiedniego miejsca w tym rejonie.');start837(c);return;
+    }
+    case 'order900':return order900(ev,q.action,q.operator);
     case "generate":
       if (!cprBusy && !currentCPRData)
         simulateIncomingCPR().catch(console.warn);
@@ -233,6 +239,8 @@ async function applyCommand6(q) {
     case "regional":return await handleRegional(q);
     case "finish":
       checkCommand(ev?.status === "ACTIVE");
+      checkCommand(!ev.hold900||simClockSeconds>=ev.hold900.until,'Miejsce oczekuje na przekazanie.');
+      checkCommand(ev.case900?.k!=='flight'||ev.case900.stage,'Oczekiwanie na wynik lądowania.');
       checkCommand(!reportDue(ev),'Przekaż meldunek telefoniczny do SKKW.');
       checkCommand(!ev.story||ev.story.result,'Poczekaj na weryfikację relacji świadków.');
       checkCommand(!ev.inquiry?.support||ev.inquiry.done,'Policja potrzebuje wsparcia przy oględzinach.');
@@ -1623,6 +1631,8 @@ async function radio847(q,raw,channel){
  const current=source||(!target&&active.find(e=>e.vehicles.some(v=>v.id===radioLastSender.get('main')?.id&&v.phase==='ONSITE')&&Date.now()-radioLastSender.get('main')?.at<120000));
  if(current&&targets.length<=1){
   const leader=incidentLead(current);
+  const answer=(!target||target===leader?.id||targets[0]?.byStation&&leader?.unitName===targets[0].unit.name)&&answer900(current,n,raw,leader);
+  if(answer)return speak(leader.id,answer,current);
   const dialogue=await talk850(current,n,raw,leader);
   if(dialogue)return speak(leader.id,dialogue,current);
   const support=support850(current,n);
@@ -1894,4 +1904,65 @@ async function talk850(e,n,raw,lead){
  }
  if(kind&&/wystarcz|starcz|jedzie|jada|potrzeb|podesle|dosle|wysle/.test(n))remember();
  if(/co (?:ci |wam )?(?:obiecalem|mialem podeslac)|o czym rozmawialismy|ostatnie ustalenia/.test(n))return e.history850?.length?'Ostatnio ustaliliśmy • '+e.history850.at(-1).answer:'Jeszcze nic nie ustaliliśmy.';
+}
+
+function answer900(e,n,raw,lead){
+ if(!lead||e.type==='PZR'||e.status!=='ACTIVE'||e.plannedOuting||e.regionalTrip)return;
+ const t=simClockSeconds,ack=ack900(lead);
+ if(e.case900&&/wystarcz|starczy|dacie rade/.test(n)&&!/zamiast|moge ci/.test(n))return e.reconReport?resource900(e):'Jeszcze rozpoznajemy.';
+ if(e.hold900&&/zostaw|odeslij reszt|dozor/.test(n)&&!/nie zostaw/.test(n)){
+  try{order900(e,'guard');return 'Dozór pełni '+e.hold900.unit+'.'}catch(err){return err.message}
+ }
+ const x=e.case900;
+ if(x&&/co z |jak (?:tam|sytuacja)|podaj sytuacje|jak wyglada/.test(n)&&/ladowan|samolot|dzieck|kajak|gospodar|gazociag|pracownik|tory|przejazd|kolej|pociag|pasazer|zaloga|hala|sytuac/.test(n)){
+  if(x.k==='flight'&&!x.stage)return 'Do lądowania około '+Math.ceil(Math.max(0,x.at+720-t)/60)+' minut.';
+  if(x.k==='rail'&&!x.confirmed)return 'Nie mam jeszcze potwierdzenia od kolei.';
+  return e.developmentReport||e.reconReport||'Trwa rozpoznanie.';
+ }
+ const a=e.ask900;
+ if(a&&!a.answer&&t-a.at<900&&/juz dojezdza|za \d+|minel|minut|dopiero wyjech|organizuje|nie bedzie|jeszcze nie mam|jest wycofan|jedzie z /.test(n)&&!raw.includes('?')){
+  a.answer=raw.slice(0,200);
+  if(/nie bedzie|wycofan/.test(n))return 'Przyjąłem. Sprawdź możliwość zastępstwa za '+a.id+'.';
+  if(/organizuje|jeszcze nie mam/.test(n))return 'Dobrze, daj znać jak potwierdzisz.';
+  return ack;
+ }
+ if(/ostatnie ustalenia|co (?:ci |wam )?obiecalem|co ustalilismy/.test(n)&&e.memo900?.length)return [...Object.values(e.status900||{}),e.reserve900?.note].filter(Boolean).join('. ')||e.memo900.at(-1);
+ if(/(?:za ile|gdzie|daleko|kiedy).*(?:wsparcie|drabin|ciezk|sredni|podnosnik)/.test(n)){
+  const car=incoming861(e).find(v=>/drabin|podnosnik/.test(n)?lift848(v):/ciezk/.test(n)?promised849('heavy',v):/sredni/.test(n)?promised849('medium',v):true);
+  return car?code88(car)+' w drodze, według karty jeszcze około '+Math.ceil(car.travelTime/5)+' min.':'Nie widzę takiego zastępu w drodze na tej karcie.';
+ }
+ const kind=/ciezk|gcba/.test(n)?'heavy':/sredni|\bgba/.test(n)?'medium':/drabin|podnosnik/.test(n)?'lift':'';
+ const remember=msg=>{e.memo900=[...(e.memo900||[]),msg].slice(-8);return msg};
+ if(/(?:drug|kolejn|jeszcze jed).*(?:moge|zalatw|z |za \d+)/.test(n)&&(kind==='heavy'||!kind&&(e.dialog850?.kind==='heavy'||/ciezk|gcba/.test(normalizeRadioText(e.developmentReport||e.reconReport))))&&!/nie (moge|mam)/.test(n)){
+  const place=raw.match(/\bz\s+([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż-]+)/gu)?.at(-1)||'z sąsiedniego rejonu';
+  const need=waterGap(e)>1||e.pump850?.dry;
+  if(e.status900)delete e.status900.heavy;
+  e.reserve900={from:place,check:t+240,stage:e.fireStage||0,before:activeSupportVehicles(e).map(v=>v.id),expected:activeSupportVehicles(e).some(v=>v.phase!=='ONSITE'&&promised849('heavy',v))?1:2,closed:!!need,note:need?'Prośba o oba ciężkie.':'Drugi ciężki '+place+' w rezerwie, bez dyspozycji.'};
+  return remember(need?'Potrzebuję obu ciężkich. Potwierdź po zadysponowaniu.':'Podeślij pierwszego. Z drugim '+place+' na razie się wstrzymaj.');
+ }
+ if(kind&&!raw.includes('?')&&!/\b(?:czy|jesli|gdyby|moze|moge|zamiast|wystarczy|starczy)\b/.test(n)){
+  const labels={heavy:'ciężki',medium:'średni',lift:'sprzęt wysokościowy'};
+  const no=/nie (?:wysylam|wysle|podsy[lł]am|posylam|dysponuje|bedzie|pojedzie|jedzie|podesle|dosle|mam)|odwoluje/.test(n);
+  if(no||/jednak|tez (?:jedzie|pojedzie)|jedzie tylko/.test(n)){
+   const parts=[];
+   for(const [key,re] of [['heavy',/ciezk|gcba/],['medium',/sredni|\bgba/],['lift',/drabin|podnosnik/]]){
+    if(!re.test(n))continue;
+    const clause=n.split(/(?: ale | tylko | jednak |,|\bjedzie tylko\b)/).find(s=>re.test(s))||n;
+    const cancel=/\bnie\b|odwoluje/.test(clause);
+    if(cancel){if(e.promises849)delete e.promises849[key];if(key==='heavy'&&e.reserve900){e.reserve900.closed=true;e.reserve900.note='Rezerwa odwołana.'}}
+    const assigned=activeSupportVehicles(e).some(v=>v.phase!=='ONSITE'&&promised849(key,v));
+    parts.push((e.status900??={})[key]=labels[key]+(cancel?(assigned?' nadal w karcie, potwierdź odwołanie':' nie przyjedzie'):assigned?' w drodze':' zapowiedziany, czekam na przydział'));
+   }
+   return remember('Przyjąłem, '+parts.join(', ')+'.');
+  }
+ }
+ if(/^(?:tak |no |dobra )?(?:juz jedzie|juz jada|w drodze|przyjalem|zrozumialem|prawidlowo|ok|dzieki|przekazalem|wyslane)$/.test(n)&&!e.kdrQuestion&&!e.dialog850?.release)return ack;
+ if(/^(?:a |no )?(?:czego (?:ci )?potrzeba|potrzeba ci czegos|co jeszcze potrzebujesz|co ci podeslac)$/.test(n)){
+  if(!e.reconReport)return 'Jeszcze rozpoznajemy.';
+  const requests=Object.keys(e.logistics900||{}).filter(k=>e.logistics900[k].state==='need');
+  if(requests.length)return 'Potrzebuję zaplecza. '+requests.join(', ')+'.';
+  if(x?.k==='gas'&&!e.services?.gas)return 'Potrzebuję pogotowia gazowego.';
+  if(e.people?.injured&&!e.services?.prm)return 'Podeślij ZRM.';
+  return radioNeeds(e);
+ }
 }

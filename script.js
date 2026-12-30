@@ -27,7 +27,7 @@ function pickDistrictTown(){
  return town;
 }
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = isDistrictDesk?"SWDST 8.51 • SKKP "+deskPlace:"SWDST 8.51 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = isDistrictDesk?"SWDST 9.0 • SKKP "+deskPlace:"SWDST 9.0 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -64,6 +64,7 @@ function updateLine112(){
  if(b)b.hidden=!currentLine112();
 }
 function startCprFormatkaAlarm() {
+    if(currentCPRData?.case900)for(const k of ['id','city','street','caller','desc'])safeSetElementText('cpr-'+k,currentCPRData[k]);
     updateLine112();
     stopCprFormatkaAlarm();
     const alarm=currentCPRData;
@@ -2426,7 +2427,7 @@ function firstOspCall(v,u){
  if(!opoleNumber(v.id))return ospRadioName(u);
  if(!v.introduced831){
   v.introduced831=true;
-  if(Math.random()<.35)return ospRadioName(u);
+  if(style900(v)===2||style900(v)!==0&&Math.random()<.30)return ospRadioName(u);
  }
  return opoleSpoken(v.id);
 }
@@ -3272,6 +3273,8 @@ function updateMapMarkers() {
     }
     }
     reportMarker(currentCPRData,'cpr');
+    for(const ev of events)if(ev.status==='ACTIVE'&&ev.case900?.spread)put('event:spread:'+ev.id,L.marker(ev.case900.spread,{icon:L.divIcon({className:'',html:'<b style="background:#ae0000;color:white;white-space:nowrap;padding:3px">Pożar • ID '+ev.id+' • II</b>'})}));
+
     if(opole&&pendingCprPoint?.id&&activeEditingId===null&&
        document.getElementById('modal-event')?.style.display==='flex'&&
        currentCPRData?.id!==pendingCprPoint.id&&!events.some(e=>e.cprRef===pendingCprPoint.id))
@@ -4291,13 +4294,19 @@ async function triggerArrivalRadioReport(ev, vehicle) {
      if(mode===2)reportText+=' Działamy w rejonie '+getSafePlace(ev)+'. Na miejscu '+atScene(ev).length+' zast.';
     }
     if(ev.growth835&&!isFalseAlarm&&!ev.finding)reportText=(ev.growth835===2?'Pożar mocno rozwinięty. ':'Ogień rozprzestrzenił się przed dojazdem. ')+reportText;
+    if(ev.case900){
+      reportText=ev.recon814;
+      if(ev.people?.injured)reportText+=' Poszkodowani — '+ev.people.injured+'.';
+      if(style900(vehicle)===1)reportText+=' Na miejscu '+atScene(ev).length+' zast.';
+      if(!['flight','machine','rail','gas','child'].includes(ev.case900.k))reportText+=' '+resource900(ev);
+    }
     if(ev.job90)reportText=cases90[ev.job90][1];
     if(!ev.job90&&!isFalseAlarm&&!ev.finding&&!ev.regionalTrip&&!landing(ev.desc)){
         const needs=neededServices(ev);
         if(needs.length){ev.requestedServices=needs;ev.remindAt=Date.now()+45000;reportText+=' '+serviceCall(needs)}
         if(ev.quickRecon)reportText=reportText.replace(ev.quickRecon,'').trim();
         if(ev.quickRecon&&/dachu|konstrukcj|strop/i.test(ev.desc)&&!isRoadCall(ev))reportText='Ograniczyliśmy dostęp do zagrożonej części obiektu. '+reportText;
-        if(!ev.local837&&!grassWork(ev)&&reportText.length<105&&style813(vehicle)!==0)reportText+=' '+(ev.type==='P'&&/budyn|mieszk|klatce|hal[ię]/i.test(ev.desc)?'Kontrolujemy sąsiednie pomieszczenia i sprawdzamy, czy ogień nie przeniósł się dalej.':'Wyznaczyliśmy obszar działań. Sprawdzamy, czy zagrożenie obejmuje też sąsiedni teren.');
+        if(!ev.case900&&!ev.local837&&!grassWork(ev)&&reportText.length<105&&style813(vehicle)!==0)reportText+=' '+(ev.type==='P'&&/budyn|mieszk|klatce|hal[ię]/i.test(ev.desc)?'Kontrolujemy sąsiednie pomieszczenia i sprawdzamy, czy ogień nie przeniósł się dalej.':'Wyznaczyliśmy obszar działań. Sprawdzamy, czy zagrożenie obejmuje też sąsiedni teren.');
     }
     if(!isFalseAlarm&&!ev.finding&&!ev.regionalTrip&&!landing(ev.desc)&&!ev.dispatchKind&&!object813(ev)){
        if(style813(vehicle)===1)reportText='Po rozpoznaniu. '+reportText;
@@ -5389,6 +5398,11 @@ function renderSelectedEventDetails() {
     const sisBody = document.getElementById('details-sis-body');
     if (!sisBody) return;
 
+    const extra900=document.getElementById('info900');
+    if(extra900){
+      extra900.textContent=ev.status==='ACTIVE'?(ev.hold900?'Dozór do '+formatGameTime(ev.hold900.until):ev.case900?.k==='flight'&&!ev.case900.stage?'Lądowanie '+formatGameTime(ev.case900.at+720):Object.values(ev.logistics900||{}).some(r=>r.state==='need')?'Potrzeby logistyczne':ev.case900?'Sytuacja':''):'';
+      extra900.hidden=!extra900.textContent;
+    }
     const history=document.getElementById('history847');
     if(history){
       const size=objectHistory847(ev).length;
@@ -5626,6 +5640,8 @@ function openEditEventModal(id) {
 // Dla ekspresówek nie geokodujemy opisu typu "S17, rejon..., kierunek..."
 // jako zwykłego adresu, bo geokoder potrafi wskazać miejscowość lub złą jezdnię.
 function getCurrentIncidentCoordinates(city = '', street = '') {
+    const exact900=pendingCprPoint?.case900?pendingCprPoint:events.find(e=>e.id===activeEditingId&&e.case900);
+    if(exact900?.city===city&&exact900.street===street)return {lat:exact900.lat,lng:exact900.lng};
     if(isSwidnik){
       const site=pendingCprPoint?.dispatchKind==='sw851'?pendingCprPoint:events.find(e=>e.id===activeEditingId);
       if(site&&site.city===city&&site.street===street&&Number.isFinite(site.lat)&&Number.isFinite(site.lng))return {lat:site.lat,lng:site.lng,highway:site.highway};
@@ -6151,7 +6167,7 @@ function ensureMovingRoad(ev,v,returning){
     if(![...from,...to].every(n=>n!=null&&Number.isFinite(Number(n))))return false;
     if(haversineKm(...from,...to)<0.015){v[field]=[from,from];return true;}
     // Na ekspresówce brak geometrii nie zatrzymuje czasu przejazdu.
-    const estimate=!!ev.road822;
+    const estimate=!!ev.road822||!!ev.case900||!!v.approach900;
     const left=returning?'returnTime':'travelTime',total=returning?'returnRouteSeconds':'baseRouteSeconds';
     if(estimate&&(!Number.isFinite(v[left])||!Number.isFinite(v[total])||v[total]<=0)){
         const seconds=Math.max(5,Math.round(haversineKm(...from,...to)*23));
@@ -6160,9 +6176,13 @@ function ensureMovingRoad(ev,v,returning){
     if((pendingRoadRetries.get(v)||0)>now)return estimate;
     pendingRoadRetries.set(v,Infinity);
     const phase=v.phase,token=v.route22,via=!returning&&v.via22;
-    getRoadRouting(...from,...(via?via[0]:to),true).then(route=>{
+    getRoadRouting(...from,...(via?via[0]:to),true).then(async route=>{
         if(v.route22!==token)return;
-        if(via&&route.coordinates?.length>1){
+        if(v.approach900&&via&&route.coordinates?.length>1){
+            const leg=await getRoadRouting(...via[0],...to,true);
+            if(v.route22!==token||!leg?.coordinates?.length)return;
+            route={...route,coordinates:route.coordinates.concat(leg.coordinates),durationSec:route.durationSec+leg.durationSec};
+        }else if(via&&route.coordinates?.length>1){
             if(haversineKm(...route.coordinates.at(-1),...via[0])>.035)return;
             route={...route,coordinates:[...route.coordinates,...via],durationSec:route.durationSec+via.slice(1).reduce((sum,p,i)=>sum+23*haversineKm(...via[i],...p),0)};
         }
@@ -6199,6 +6219,7 @@ function runSimulationTick() {
         if (ev.status === 'ACTIVE') {
             const commander89=incidentLead(ev);
  if(ev.platoon90){move90(ev);return;}
+            tick900(ev);
             if(commander89&&ev.reconReport&&!ev.plannedOuting&&!ev.regionalTrip&&ev.type!=='PZR')scene90(ev,commander89);
             if(commander89&&ev.reconReport&&!ev.plannedOuting&&!ev.regionalTrip&&ev.type!=='PZR'&&!ev.falseAlarmDetected&&!ev.closure&&!ev.awaitingProvince){
              secondFire89(ev,commander89);power89(ev,commander89);smoke89(ev);
@@ -7573,6 +7594,7 @@ function detailedSupport(e,vehicles){
     return 'Proszę o '+list.join(' oraz ')+'.'+(needJrg&&!jrg?' Co najmniej jeden zastęp z JRG.':'');
 }
 function radioNeeds(ev){
+ if(ev.case900)return resource900(ev);
  if(ev.size849?.kind==="spill")return spill849(ev,activeSupportVehicles(ev)).reason;
  if(windJob848(ev))return windForces848(ev,activeSupportVehicles(ev)).reason;
  if(heightPaused87(ev))return 'Ze względu na wiatr czekamy z rozstawieniem sprzętu.';
@@ -7901,7 +7923,9 @@ function validTownPoint(key,lat,lng,name,municipality){
 const specialistGroups={
     chem:'SGRChem-Eko',water:'SGRW-N',height:'SGRWys',search:'SGPR',tech:'SGRT'
 };
-function suggestedGroup(ev){if(ev.job90==='silo')return 'height';
+function suggestedGroup(ev){
+ if(ev.case900?.k==='kayak'&&!ev.case900.found&&ev.case900.stage)return 'water';
+ if(ev.case900?.k==='machine'&&ev.case900.roll>=.5||ev.case900?.k==='ruin'&&ev.case900.roll>=.45)return 'tech';if(ev.job90==='silo')return 'height';
     if(ev.falseAlarmCandidate||ev.falseAlarmDetected||ev.plannedOuting||ev.type==='PZR')return '';
     if(['human','dog'].includes(ev.issue87))return 'water';if(ev.case86===28)return 'height';
     if([25,34,35].includes(ev.case86))return 'chem';
@@ -8223,6 +8247,7 @@ const serviceTypes={
 };
 function emptyServices(){return Object.fromEntries('prm police gas energy waterworks municipal building road rail forest vet environment tow lpr wopr generator bags'.split(' ').map(k=>[k,false]))}
 function neededServices(e){
+ if(e.case900)return demand900(e);
  if(wxServices87[e.issue87])return wxServices87[e.issue87].filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&!serviceDone(e,k));
  if(e.lane89)return [...(e.road822?.kind==='mop'?[]:['road','police']),...((e.road822?.injured||e.road822?.mode==='crisis')?['prm']:[]),...(/bydła/.test(e.desc)?['vet']:[])].filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&!serviceDone(e,k));
  if(case86(e))return case86(e).services.filter(k=>!e.services?.[k]&&!e.serviceArrivals?.[k]&&!serviceDone(e,k));
@@ -8882,6 +8907,7 @@ function monitorDial8(e,q){
 }
 const phases8={PREP:'Alarmowanie',ASSIGN:'Przypisany',TRAVEL:'W drodze',ONSITE:'Na miejscu',RETURN:'Powrót',DONE:'W bazie',CANCEL:'Odwołany',REFUSE:'Odmowa'};
 function log8(e,who,msg){
+ if(e&&['Karta','Przekazanie','Dozór','Zaplecze','Logistyka','Sytuacja','CPR'].includes(who))journal900(who,who,msg,e.id);
  if(!e)return;const a=e.journal8??=[];a.push([simClockSeconds,who,String(msg).slice(0,900)]);if(a.length>350)a.shift();
 }
 function verify8(e,manual=false){
@@ -10119,6 +10145,7 @@ function inspectionSchedule(day){
  return plan;
 }
 function operationalPhone(source,label,opening,id,extra={}){
+ journal900('Telefon',label,opening,id);
  const call={key:'ops-'+simClockSeconds+'-'+(++swdPhoneSequence)+'-'+Date.now(),source,id,label,opening,status:'ringing',logs:[],...extra};
  swdPhoneCalls.unshift(call);
  swdPhoneCalls=swdPhoneCalls.filter((x,i)=>i<100||x.status!=='ended'||x.callback112&&!x.sent112);
@@ -10482,6 +10509,7 @@ function closureStep(e){
  if(e.falseAlarmDetected||e.regionalTrip||e.plannedOuting||!e.reconReport)return false;
  const on=atScene(e),osp=guardCrew(on);
  if(!on.length)return false;
+ const transfer=transfer900(e,on,osp);if(transfer!==undefined)return transfer;
  if(e.inquiry){
   if(!e.inquiry.team){e.remainingSeconds=1;return true;}
   if(holdForInquiry(e,on,osp))return true;
@@ -10670,7 +10698,7 @@ function pickCommandPoint(id,action='point'){
 function openOperations(id=selectedEvIdForRadio){
  const e=events.find(x=>x.id===id&&x.status==='ACTIVE'&&!x.plannedOuting&&x.type!=='PZR'&&!x.regionalTrip);
  if(!e)return alert('Wybierz aktywną kartę zdarzenia.');
- const d=extraDialog('Dowodzenie • '+getSafePlace(e),740);
+ const d=extraDialog('Dowodzenie • '+getSafePlace(e),740);situation900(d,e);
  const run=async(action,rest={})=>{
   try{await opsRequest(action,{id,...rest});d.remove();openOperations(id);}catch(err){alert(err.message);}
  };
@@ -11032,7 +11060,7 @@ function kwLabel(t){
  if(!t||t.state==='plan')return 'Brak zgłoszonej inspekcji JRG.';
  return t.unit+' • '+({out:'KW w drodze',ready:'oczekiwanie na alarm próbny',alarm:'mobilizacja załóg',drill:'zadanie praktyczne',home:t.result,end:t.result}[t.state])+(t.until?' • do '+formatGameTime(t.until):'')+'.';
 }
-function kwLog(t,msg){logToMainRadio('KW PSP ➔ SKKM',t.unit+' – '+msg,'#fcd054',true,true);}
+function kwLog(t,msg){journal900('SKKW',t.unit,msg);logToMainRadio('KW PSP ➔ SKKM',t.unit+' – '+msg,'#fcd054',true,true);}
 function kwEnd(t,msg){
  t.result=msg;t.finish=simClockSeconds;kwLog(t,msg);
  for(const c of swdPhoneCalls)if(c.topic==='kw'&&c.status==='ringing')c.status='ended';
@@ -11156,6 +11184,7 @@ function dutySnapshot(){
 }
 function dutyCommand(nick,q,before){
  const site=q.id==null&&q.op==='save'?events.at(-1):events.find(x=>x.id===(q.attach6||q.id));
+ commandLog900(nick,q,site);
  const action=({save:'Zapis karty',finish:'Polecenie zakończenia',recall:'Zawrócenie',alarm:'Alarmowanie OSP',group:'Grupa specjalistyczna',accept:'Dołączenie zgłoszenia'})[q.op];
  if(site&&action)log8(site,nick,action+' • '+(q.vehicle||site.desc));
  const p=dutyMember(nick);
@@ -12034,6 +12063,7 @@ function dialDelay(c,q){
  c.busy=Math.random()<.05;c.logs.push('Łączenie…');
 }
 function specialPhoneReply(c,text,e){
+ if(c.source==='update900')return e?.case900?.confirmed?'Ruch wstrzymany, potwierdzam.':e?.case900?.outcome||c.opening;
  if(e&&['witness','incoming','back112','line112'].includes(c.source)&&/na miejscu|czeka na|gdzie (?:jest )?zglaszaj|pod budynkiem|na zewnatrz/.test(normalizeRadioText(text))&&!/adres|numer posesji|gps/.test(normalizeRadioText(text))){
   const cpr=c.source==='back112';
   const place=e.callerHere849??=(e.search?.absent849?false:Math.random()<.75);
@@ -12585,6 +12615,7 @@ function fireHeadline112(first,type){
  return first;
 }
 function maybeLine833(c){
+    inject900(c);
     if(!c.dispatchKind&&!c.search&&!c.isExpressway&&!monitoringCall(c)&&!landing(c.desc)&&
        !/Policj|Dyspozytor|monitoring/i.test(c.caller)&&Math.random()<.22)open112(c);
 }
@@ -12634,12 +12665,15 @@ function recordUpdate112(e,c){
  e.radioLogs.push('<div style="color:#76dcff">'+getSimulationTimeOnly()+' CPR • '+c.detail.replace(/[<>&]/g,' ')+'</div>');
 }
 function bindDispatch(e,p){
+ bind900(e,p);
  bind837(e,p);
  if(p.road822&&p.dispatchKind!=='patrol89'){e.road822={...p.road822};e.kmMark=p.kmMark;e.highway=p.road;e.highwayArea=p.area;e.highwayDirection=p.direction;}
  if(p.dispatchKind==='venue822'){e.people={injured:0,dead:0};e.storyChecked=true;e.falseAlarmCandidate=false}
  if(p.job90&&p.city===e.city&&p.type===e.type){e.job90=p.job90;e.storyChecked=true;e.people={injured:p.job90==='silo'?1:0,dead:0};e.remainingSeconds=150;e.falseAlarmCandidate=false;}
  if(p.dispatchKind==='patrol89'){
-   if(p.road822){e.road822={...p.road822};e.parent822=p.parent822;e.people={injured:p.road822.injured,critical:p.road822.critical,dead:0};e.falseAlarmCandidate=false;}
+   if(p.road822){e.road822={...p.road822};e.parent822=p.parent822;
+   if(p.parent822){const parent=events.find(a=>a.id===p.parent822);if(parent){parent.child900=e.id;log8(parent,'CPR','Drugi wypadek • ID '+e.id);}}
+   e.people={injured:p.road822.injured,critical:p.road822.critical,dead:0};e.falseAlarmCandidate=false;}
    e.lane89=p.lane;e.highway=p.road;e.highwayArea=p.area;e.highwayDirection=p.direction;e.kmMark=e.kmMark||p.kmMark;e.roadNo=e.roadNo||p.roadNo;e.storyChecked=true;
  }
  if(p.dispatchKind==='smoke89'){e.people={injured:0,critical:false,dead:0};e.storyChecked=true;}
@@ -14264,6 +14298,7 @@ function pass88(e,v){
 // 8.19.0 — stan i czas dotyczą wyłącznie symulacji.
 const priority89=new Map();
 function pauseRadio89(key){
+ if(typeof key==='string'&&/^(event|ops):/.test(key)&&events.some(e=>e.quiet900>simClockSeconds&&e.status==='ACTIVE'&&String(e.id)===key.split(':')[1]))return true;
  const stop=priority89.get(key);
  return !!stop&&stop.until>simClockSeconds;
 }
@@ -14480,6 +14515,12 @@ function target822(lat,lng){
  }
 }
 function upstream822(r,meters){
+ if(isSwidnik){
+  const line=jamLine({road822:{...r,size:meters}}),p=line?.path.at(-1);
+  if(!p||line.split!==line.path.length||!getJRGForCoordinates(...p)||!freshExpressPoint(...p,.32))return;
+  const town=swRoads.slice().sort((a,b)=>haversineKm(...p,a[1],a[2])-haversineKm(...p,b[1],b[2]))[0][0];
+  return {road:r.road,area:r.area,direction:r.direction,town,lat:p[0],lng:p[1],bearing:r.bearing,kind:'tail',kmMark:''};
+ }
  if(isPulawy){
   const pt=jamLine({road822:{...r,size:meters}})?.path?.at(-1);
   if(!pt)return;
@@ -14740,6 +14781,7 @@ function supply90(e,lead){
  }
 }
 function hold90(e){
+ if(delay900(e))return true;
  const road=e.road822?.s22;
  if(road&&!e.falseAlarmDetected&&e.remainingSeconds<=2&&(road.wait||road.order?.length&&!e.closure))return true;
  const x=e.tasks90;
@@ -15803,4 +15845,414 @@ function pump850(e,lead){
    if(missing)actionReport(e,missing===2?'Pożar się rozwija, podeślij teraz te dwa ciężkie.':'Pożar się rozwija, podeślij jeszcze jednego ciężkiego.',lead);
   }
  }
+}
+
+// 9.0. Zdarzenia i decyzje są symulowane. Punkty © OpenStreetMap contributors ODbL 1.0.
+const places900={"lubelski":{"rail":[["Niemce","Kolejowa 88",51.353291,22.642674],["Lublin","Ptasia 89a",51.15437,22.476374],["Lublin","Krochmalna 2A",51.228789,22.564638],["Lublin","Wrotkowska 2",51.220835,22.554506],["Lublin","Krochmalna 6b",51.227895,22.563007],["Lublin","Krochmalna 6b",51.227964,22.563029],["Lublin","Jana Kasprowicza 7",51.248998,22.637271],["Lublin","Gazowa 6b",51.229618,22.566738],["Niemce","Szklarniowa 72",51.354752,22.650219],["Lublin","Antoniny Grygowej 6",51.237291,22.63337],["Lublin","Tokarska 12",51.240199,22.620663],["Lublin","Jana Kasprowicza 7",51.249046,22.637291],["Niemce","Spacerowa 52",51.335038,22.623621],["Lublin","Gazowa 6b",51.229856,22.566219],["Lublin","Janowska 1b",51.219127,22.53618],["Lublin","Chemiczna 10",51.238421,22.608583],["Lublin","Krochmalna 6b",51.228492,22.561622],["Lublin","Krochmalna 6b",51.227765,22.562856],["Lublin","Wojenna 12",51.225439,22.569401],["Lublin","Krężnicka 25A",51.18396,22.519951],["Lublin","Macieja Rataja 15",51.236873,22.624607],["Lublin","Chemiczna 10",51.238368,22.60857],["Lublin","Macieja Rataja 15",51.237376,22.624553],["Strzeszkowice Duże","141",51.147762,22.425351],["Lublin","Antoniny Grygowej 6",51.237283,22.635171],["Lublin","Gazowa 6b",51.229701,22.566567],["Lublin","Krochmalna 6b",51.227734,22.562632],["Niedrzwica Kościelna","Józefa Piłsudskiego 2",51.08535,22.358224],["Kozubszczyzna","77",51.22035,22.428833],["Lublin","Gazowa 6b",51.22973,22.566507],["Krężnica Jara","222A",51.154567,22.451417],["Lublin","Macieja Rataja 46",51.236089,22.630716],["Lublin","Janowska 1b",51.219107,22.536243],["Lublin","Mełgiewska 145",51.243037,22.650285],["Lublin","Aleksandra Świętochowskiego 152a",51.199925,22.568193]],"bus":[["Lublin","Władysława Kunickiego 139",51.216965,22.580162],["Lublin","Władysława Kunickiego 44",51.229509,22.572327],["Lublin","Wyścigowa 29",51.223136,22.568018],["Łuszczów Drugi","82A",51.275735,22.7509],["Lublin","Krężnicka 1a",51.194373,22.527252],["Lublin","Wileńska 13",51.243394,22.521604],["Lublin","aleje Racławickie 18",51.248605,22.542748],["Lublin","aleja Józefa Piłsudskiego 26",51.235371,22.567817],["Lublin","Wojciechowska 21b",51.246962,22.50317],["Radawiec Duży","308",51.211205,22.415714],["Lublin","księdza Jerzego Popiełuszki 5",51.252282,22.541682],["Lublin","Pawia 40",51.228131,22.575436],["Lublin","Krężnicka 135A",51.173846,22.508289],["Lublin","Młyńska 19",51.231115,22.565393],["Kazimierzówka","160",51.196428,22.686672],["Lublin","Mełgiewska 11a",51.245312,22.621058],["Lublin","Koncertowa 4a",51.266927,22.542385],["Przybysławice","61",51.359194,22.280697],["Majdan Krasieniński","107",51.344369,22.446072],["Maszki","125A",51.256282,22.254566],["Zemborzyce Podleśne","66e",51.186042,22.490101],["Lublin","Dożynkowa 13a",51.277747,22.581995],["Bychawka Trzecia","36",51.07456,22.528856],["Piotrków Pierwszy","100",51.051511,22.630955],["Ługów","11",51.326307,22.32707],["Kolonia Pliszczyn","120",51.29246,22.616419],["Radawiec Duży","154",51.206203,22.386584],["Zemborzyce Tereszyńskie","84b",51.190015,22.433957],["Lublin","Kalinowszczyzna 41",51.251659,22.585995],["Rudnik","65A",51.28631,22.613355],["Tomaszówka (gm. Niedrzwica Duża)","60",51.130743,22.361524],["Piotrowice-Kolonia","21A",51.35349,22.407266],["Lublin","Turystyczna 32",51.253636,22.601928],["Lublin","Krężnicka 135A",51.173688,22.508359],["Wólka","30",51.262507,22.641248]],"park":[["Lublin","Zygmunta Augusta 43",51.217984,22.639537],["Lublin","Koncertowa 30c",51.281461,22.541978],["Lublin","Droga Męczenników Majdanka 14",51.234841,22.586156],["Lublin","Niecała 7b",51.251942,22.56234],["Kalinówka","Bukowa 25",51.214086,22.638989],["Lublin","Młodej Polski 34",51.268646,22.556967],["Lublin","Gościnna 2",51.230857,22.532048],["Lublin","Generała Stanisława Skalskiego 6",51.216235,22.628917],["Lublin","Bursztynowa 25",51.222607,22.517049],["Lublin","Gorczańska 1",51.277695,22.549438],["Lublin","Nałkowskich 97",51.213268,22.544227],["Lublin","Bazylianówka 93",51.26852,22.577323],["Lublin","Jantarowa 7",51.223424,22.492185],["Lublin","Milenijna 5",51.260866,22.557184],["Lublin","Antoniego Słomkowskiego 3",51.199549,22.543349],["Lublin","Tarasowa 5",51.267147,22.521177],["Lublin","Agatowa 13",51.221008,22.503503],["Panieńszczyzna","Żołnierzy II AWP 2",51.306261,22.432458],["Bełżyce","Bychawska 19",51.174278,22.295019],["Lublin","Antoniego Słomkowskiego 11",51.198447,22.542474],["Lublin","Teodora Leszetyckiego 12",51.273413,22.553599],["Kolonia Pliszczyn","30C",51.299422,22.633958],["Lublin","Wojciechowska 32",51.247031,22.510105],["Lublin","Vetterów 22",51.21963,22.651214],["Lublin","Leonarda 13",51.240465,22.514014],["Lublin","Budrysów 24",51.260307,22.5765],["Lublin","Kaskadowa 1",51.264257,22.524873],["Lublin","Kawaleryjska 6A",51.233976,22.51074],["Lublin","Onyksowa 5a",51.221952,22.498639],["Lublin","Konstantynów 1B",51.238232,22.503762],["Lublin","Mieczysława Karłowicza 1",51.245997,22.555667],["Lublin","Czechowska 2",51.251502,22.55578],["Lublin","Niepodległości 5",51.257525,22.594848],["Lublin","Niepodległości 16",51.25905,22.592488],["Lublin","Lipowa 4",51.246797,22.552518]],"garage":[["Lublin","Wędrowna 1",51.271503,22.528461],["Lublin","Władysława Orkana 6",51.233827,22.495427],["Lublin","Długa 7",51.233674,22.575463],["Lublin","Chabrowa 11",51.277031,22.502086],["Lublin","Zbożowa 26e",51.272096,22.504467],["Lublin","Chabrowa 13a",51.276931,22.50177],["Lublin","Wrońska 1b",51.23545,22.584067],["Lublin","Henryka Wolińskiego 1a",51.20555,22.551947],["Lublin","Gęsia 35c",51.226411,22.485503],["Lublin","Młodej Polski 18",51.263417,22.555378],["Lublin","Wędrowna 2",51.270018,22.526182],["Lublin","Królowej Jadwigi 27",51.217433,22.639127],["Lublin","Zygmunta Augusta 25",51.216591,22.633666],["Lublin","Zesłańców Sybiru 5",51.245865,22.557355],["Lublin","Dożynkowa 13a",51.277487,22.582132],["Lublin","Wyścigowa 37",51.224312,22.564248],["Lublin","Generała Stanisława Skalskiego 7",51.216082,22.627793],["Lublin","Chabrowa 17",51.276834,22.501447],["Lublin","Trześniowska 43a",51.265323,22.596945],["Lublin","Wrońska 8a",51.236237,22.581593],["Lublin","Łukasza Rodakiewicza 3",51.19978,22.545162],["Lublin","Generała Stanisława Skalskiego 10",51.215754,22.629183],["Lublin","Tadeusza Szeligowskiego 6",51.255536,22.557544],["Lublin","Hetmańska 7",51.233525,22.503256],["Lublin","Mełgiewska 16d",51.24772,22.619179],["Lublin","Chabrowa 13",51.276947,22.501847],["Lublin","Kwarcowa 30",51.221663,22.488124],["Lublin","Nadbystrzycka 114b",51.230328,22.538159],["Lublin","Biskupa Mariana Fulmana 8",51.200122,22.542689],["Lublin","Zygmunta Augusta 29",51.21676,22.634817],["Lublin","Cyrkoniowa 12",51.223517,22.487222],["Lublin","Dziewanny 31",51.234026,22.518937],["Lublin","Poligonowa 12",51.266469,22.527109],["Lublin","Ludomira Michała Rogowskiego 5a",51.257334,22.541414],["Lublin","Relaksowa 20b",51.2682,22.526749]],"river":[["Lublin","Krężnicka 6",51.189402,22.527826],["Lublin","Krężnicka 4A",51.191159,22.532848],["Lublin","Krężnicka 4A",51.19213,22.532273],["Lublin","Muzyczna 10a",51.237505,22.55832],["Zalesie (gm. Bełżyce)","39",51.134054,22.233553],["Lublin","Krężnicka 4A",51.191705,22.532104],["Lublin","Osmolicka 15",51.188408,22.541974],["Lublin","Osmolicka 15",51.188431,22.541962],["Lublin","Krężnicka 6",51.189248,22.527803]],"silo":[["Chmielnik-Kolonia","143",51.214754,22.213961],["Chmielnik-Kolonia","112",51.204675,22.222858],["Szczuczki VI Kolonia","13",51.225649,22.187253],["Ożarów","138",51.318201,22.28904],["Lublin","Doświadczalna 6",51.220591,22.626562],["Chmielnik-Kolonia","143",51.214971,22.214797],["Chmielnik-Kolonia","143",51.214718,22.21403],["Skrzynice Pierwsze","87",51.12108,22.661984],["Lublin","Mełgiewska 34b",51.247008,22.629631],["Podole","71A",51.196104,22.28241],["Skrzynice Pierwsze","87",51.1211,22.662094],["Lublin","Mełgiewska 115",51.244698,22.642032],["Chmielnik-Kolonia","42",51.197177,22.212029],["Szczuczki VI Kolonia","13",51.225661,22.187338],["Piotrawin","46",51.325883,22.428899],["Motycz","241C",51.24774,22.38923],["Lublin","Wrotkowska 3",51.220477,22.549714],["Chmielnik-Kolonia","22",51.195639,22.215376],["Lublin","Wrotkowska 3",51.220732,22.550995],["Jastków","67",51.317847,22.441846],["Stasin (gm. Wojciechów)","25",51.219306,22.287919],["Chmielnik-Kolonia","22",51.195609,22.215349],["Chmielnik-Kolonia","116",51.20357,22.225244],["Lublin","Wrotkowska 3",51.220421,22.549858],["Lublin","Wrotkowska 1a",51.223115,22.554499],["Wojciechów-Kolonia Pierwsza","57",51.242562,22.222353],["Podole","53",51.188038,22.297833],["Podole","53",51.188093,22.297754],["Lublin","Wrotkowska 1a",51.22308,22.554536],["Tomaszówka (gm. Wojciechów)","38B",51.226012,22.253706],["Piotrawin","46",51.325881,22.428971],["Chmielnik-Kolonia","22",51.195589,22.215318],["Wojciechów","68",51.224173,22.248101],["Maszki k. Wojciechowa","25",51.259635,22.281196],["Chmielnik-Kolonia","116",51.203645,22.225292]],"hall":[["Dominów","162",51.168441,22.603382],["Piotrawin","12D",51.312985,22.419896],["Dominów","84b",51.171484,22.586091],["Niedrzwica Kościelna","Spacerowa 10",51.095101,22.365],["Snopków","100F",51.314154,22.491592],["Turka","241",51.290296,22.703602],["Kępa","46",51.064349,22.241877],["Piotrowice","94b",51.087103,22.474747],["Bystrzyca Nowa","10C",51.05714,22.449374],["Lublin","Krochmalna 13h",51.227441,22.553585],["Wojciechów-Kolonia Piąta","35A",51.233719,22.236298],["Jabłonna-Majątek","62",51.09906,22.580583],["Sporniak (gm. Konopnica)","51D",51.239119,22.359876],["Dominów","82",51.173104,22.586177]],"factory":[["Skrzyniec","22",51.111418,22.240493],["Lublin","Mełgiewska 7a",51.247188,22.607508],["Lublin","Anny Walentynowicz 34",51.236407,22.611042],["Lublin","Wspólna 19",51.231546,22.574308],["Niemce","Przemysłowa 2",51.370606,22.639744],["Lublin","Beskidzka 87",51.281251,22.550224],["Żabia Wola (gm. Strzyżewice)","130",51.109152,22.509453],["Lublin","Narzędziowa 8",51.242032,22.615709],["Lublin","Metalurgiczna 17G",51.238775,22.647917],["Lublin","Al. Wincentego Witosa 3b",51.23276,22.603942],["Lublin","Mariana Rapackiego 25",51.273789,22.565033],["Lublin","Laury Kaufman 14",51.225274,22.6383],["Lublin","Konstruktorów 42",51.239859,22.626292],["Kozubszczyzna","23",51.225234,22.434567],["Sporniak (gm. Konopnica)","49",51.234674,22.356075],["Lublin","Gospodarcza 31",51.249619,22.606981],["Lublin","Bohaterów Monte Cassino 53g",51.245355,22.504784],["Lublin","Wacława Moritza 3",51.219793,22.645473],["Lublin","Braci Krausse 6",51.22709,22.645775],["Lublin","Nadrzeczna 62c",51.208166,22.589495],["Lublin","Stefana Okrzei 5",51.254717,22.581521],["Konopnica","208b",51.216778,22.453992],["Lublin","Konstruktorów 20",51.243854,22.613305],["Lublin","Aleja Warszawska 150",51.274331,22.484525],["Lublin","Zadębie 54",51.255817,22.630728],["Lublin","Tokarska 15",51.242719,22.617162],["Lublin","Inżynierska 6a",51.216184,22.55557],["Abramowice Prywatne","28",51.20468,22.61396],["Lublin","Gospodarcza 25A",51.248871,22.604858],["Lublin","Zimna 11",51.252399,22.606911],["Lublin","Frezerów 15",51.239729,22.603536],["Lublin","Turystyczna 9i",51.252029,22.604391],["Krężnica Okrągła","36B",51.164251,22.231518],["Lublin","Gospodarcza 25A",51.248753,22.605576],["Lublin","Władysława Kunickiego 106",51.224192,22.575609]],"ruin":[["Osmolice Pierwsze","21",51.103929,22.4973],["Lublin","Lipniak 31",51.240046,22.480569],["Lublin","Dożynkowa 41a",51.279541,22.59693],["Lublin","Łęczyńska 9d",51.237686,22.582883],["Lublin","Garbarska 6a",51.23335,22.574629],["Lublin","Gospodarcza 38",51.250618,22.60463],["Lublin","Czechowska 8a",51.252352,22.554354],["Lublin","Aleja Warszawska 82",51.259069,22.509432],["Lublin","Białkowska Góra 10",51.251768,22.5825],["Motycz","227",51.252475,22.401073],["Lublin","Rybna 12",51.249504,22.567283],["Lublin","Malwowa 2A",51.280037,22.595666],["Lublin","Garbarska 6a",51.233443,22.574585],["Bychawka Trzecia","41C",51.079755,22.528173],["Kiełczewice Maryjskie","38",51.015984,22.42621],["Lublin","Aleja Warszawska 26",51.25356,22.520592],["Lublin","Turystyczna 54A",51.259734,22.615264],["Lublin","Królewska 3b",51.246664,22.565582],["Lublin","Malwowa 1",51.28094,22.595555],["Lublin","Jaspisowa 13",51.22335,22.488708],["Lublin","Agronomiczna 8",51.26017,22.502467],["Dębówka","9",51.267509,22.473367],["Lublin","Łęczyńska 9d",51.23783,22.582801],["Lublin","Cyrkoniowa 10a",51.223959,22.488529],["Motycz","263",51.251918,22.384071],["Motycz Leśny","19",51.242933,22.348444],["Lublin","Malwowa 2A",51.279926,22.595557],["Rudnik","61a",51.283492,22.610506],["Lublin","Białkowska Góra 12a",51.251573,22.583148],["Rudnik","44a",51.286958,22.589916],["Lublin","Krochmalna 6b",51.227686,22.561937],["Garbów","Kościelnisko 7",51.350139,22.338391],["Piotrków Pierwszy","211A",51.039159,22.650537],["Lublin","Archidiakońska 3",51.248145,22.569709],["Lublin","Dominikańska 3",51.247248,22.569552]],"farm":[["Giełczew Pierwsza","161",50.958364,22.682546],["Krężnica Jara","229",51.155943,22.448176],["Kępa-Kolonia","78",51.064725,22.224897],["Antoniówka (gm. Wysokie)","96",50.931833,22.756476],["Kiełczewice Górne","48",51.001041,22.438712],["Sobieska Wola Druga","77A",50.95723,22.756902],["Karolin (gm. Garbów)","27",51.360701,22.375845],["Niedrzwica Kościelna","Spacerowa 2",51.093263,22.365453],["Urszulin","47",50.970928,22.610273],["Giełczew-Kolonia","39",50.956221,22.71334],["Niedrzwica Kościelna","Ułańska 25",51.080136,22.343266],["Wierzchowiska Górne","1A",51.131197,22.286159],["Motycz","212",51.235568,22.366976],["Żabia Wola (gm. Strzyżewice)","125J",51.107999,22.511272],["Skrzyniec-Kolonia","37",51.113414,22.257868],["Maciejów Stary","32",50.900436,22.726168],["Zaraszów-Kolonia","57a",50.964433,22.572644],["Annów","30",50.920249,22.501898],["Lublin","Wspólna 56",51.229422,22.5763],["Niedrzwica Duża","Bednarzówka 35",51.108263,22.407118],["Kolonia Kiełczewice Dolne","37",51.038813,22.385045],["Żabia Wola (gm. Strzyżewice)","10",51.116647,22.506336],["Bystrzyca Nowa","71",51.069164,22.429144],["Niedrzwica Duża","Graniczna 10",51.109082,22.350635],["Giełczew Druga","157",50.957883,22.661123],["Piotrowice","49a",51.090314,22.45189],["Łosień","67",50.925665,22.683726],["Sobieska Wola Druga","72",50.954951,22.75214],["Dragany","196",50.89433,22.658579],["Krebsówka","27",51.112092,22.427961],["Kępa","93",51.082399,22.245125],["Łuszczów Drugi","91A",51.284838,22.751363],["Sobieszczany-Kolonia","65",51.056301,22.380387],["Policzyzna","7",51.047178,22.801587],["Osina","49",51.057003,22.329006]]},"opolski":{"rail":[["Wola Rudzka","31",51.167273,21.98555],["Szczekarków-Kolonia","45",51.252923,21.872463],["Wymysłów","54",51.244869,22.064917],["Polanówka","32",51.234148,21.931157],["Majdan Trzebieski","37A",51.18261,22.037385],["Poniatowa","Opolska 26B",51.180878,22.03135],["Kowala Druga","80A",51.228055,22.040921],["Niezabitów","92",51.259995,22.122982],["Karczmiska Pierwsze","Opolska 2",51.215952,21.997548],["Kazimierzów","144",51.180097,22.005987],["Poniatowa","Opolska 26A",51.181382,22.033102],["Obliźniak","51a",51.246952,22.08768],["Wymysłów","48",51.245609,22.066346],["Głusko Duże","1B",51.206519,22.002343],["Szczekarków-Kolonia","10",51.244954,21.881025],["Kazimierzów","162",51.17694,22.017525],["Szczekarków-Kolonia","24",51.235777,21.891139],["Obliźniak","43",51.25032,22.099412],["Poniatowa","Kraczewicka 95",51.185772,22.047291],["Kazimierzów","144",51.180098,22.005937],["Niezabitów","80C",51.255597,22.121031],["Karczmiska Pierwsze","Kolejowa 72",51.21529,21.986951],["Poniatowa","Opolska 2",51.18046,22.060471],["Szczekarków-Kolonia","24",51.232053,21.892323],["Kazimierzów","152A",51.177618,22.008472],["Karczmiska Pierwsze","Opolska 2",51.215893,21.997549],["Wymysłów","28",51.247915,22.071893],["Wymysłów","84",51.242715,22.054132],["Wymysłów","12",51.248539,22.075509],["Szczekarków-Kolonia","38",51.238143,21.890003],["Kazimierzów","150",51.177907,22.008082],["Wymysłów","28",51.248054,22.072462],["Poniatowa","Opolska 26B",51.180678,22.030656],["Majdan Trzebieski","37A",51.182379,22.036572],["Karczmiska Pierwsze","Opolska 2",51.215922,21.997549]],"bus":[["Siewalka","90",51.145705,22.100018],["Nowe Komaszyce","27",51.117205,22.054945],["Niezabitów-Kolonia","53",51.244437,22.106679],["Piotrawin","95C",51.108807,21.799978],["Siewalka","10",51.147282,22.117897],["Kamień","44",51.125042,21.813467],["Piotrawin","4",51.107337,21.799029],["Opole Lubelskie","Lubelska 30",51.151334,21.971472],["Opole Lubelskie","Kaliszańska 3",51.145029,21.948625],["Kowala Druga","3",51.218683,22.069881],["Idalin","10",50.990113,21.989176],["Emilcin","3a",51.125529,22.027206],["Emilcin","35",51.131296,22.037919],["Dąbrowa Wronowska","39a",51.162866,22.094567],["Boiska-Kolonia","2",51.006501,21.943048],["Zofianka","1",51.262778,22.128653],["Ożarów Pierwszy","25A",51.107153,21.935308],["Kamień","2",51.132056,21.819164],["Adelina","12",51.137135,22.158015],["Poniatowa Wieś","20",51.175567,22.134695],["Idalin","39",51.001018,21.986155],["Kowala Pierwsza","70",51.226857,22.077564],["Ratoszyn Pierwszy","183",51.080125,22.164277],["Opole Lubelskie","Józefowska 84",51.144622,21.951559],["Trzebiesza","1",51.16703,22.015458],["Chodel","Partyzantów 31",51.1129,22.136149],["Dąbrowa Wronowska","91a",51.160344,22.113616],["Kolonia Łaziska","13a",51.124695,21.885766],["Wrzelowiec","Rynek 1",51.091473,21.926315],["Adelina","9",51.136915,22.159698],["Kraczewice Prywatne","69",51.211112,22.080763],["Elżbieta","33A",51.121646,21.941331],["Siewalka","11",51.146594,22.117824],["Kamień","45",51.124889,21.812145],["Poniatowa-Kolonia","13",51.180643,22.142116]],"park":[["Józefów nad Wisłą","Opolska 10a",51.041858,21.833146],["Łopoczno","50",51.06213,21.823709],["Poniatowa","Lubelska 6",51.182005,22.072853],["Żmijowiska","58",51.21819,21.898069],["Łaziska","62",51.141759,21.877733],["Basonia","97A",51.004202,21.826066],["Poniatowa","Fabryczna 16K",51.175077,22.07468],["Opole Lubelskie","Fabryczna 25a",51.14832,21.975305],["Opole Lubelskie","Józefa Piłsudskiego 6",51.147841,21.970501],["Opole Lubelskie","Lubelska 8",51.149164,21.970394],["Poniatowa","Partyzantów 25",51.192093,22.077908],["Opole Lubelskie","Władysława Broniewskiego 9",51.144004,21.952159],["Poniatowa","11 Listopada 22",51.188052,22.078728],["Poniatowa","Szkolna 22",51.187621,22.058128],["Opole Lubelskie","Józefowska 17",51.146395,21.962309],["Poniatowa","Brzozowa 12",51.188479,22.063608],["Łaziska","115",51.138388,21.897603],["Ratoszyn Pierwszy","102",51.083307,22.157959],["Poniatowa","Przemysłowa 3",51.175536,22.072174],["Łaziska","79",51.141356,21.878846],["Opole Lubelskie","Kolejowa 6",51.150937,21.978908],["Opole Lubelskie","Długa 29",51.14541,21.969719],["Opole Lubelskie","Lubelska 37",51.151868,21.971808],["Prawno","21",51.00401,21.889392],["Rybitwy","10",51.027577,21.847353],["Opole Lubelskie","Lubelska 17",51.149713,21.96996],["Poniatowa","Kraczewicka 13",51.194921,22.0705],["Wola Rudzka","34a",51.171249,21.996982],["Poniatowa","Przemysłowa 54",51.169703,22.064322],["Opole Lubelskie","Lipowa 16",51.150185,21.974829],["Poniatowa","Przemysłowa 11",51.173887,22.072622],["Opole Lubelskie","Puławska 17",51.150843,21.967591],["Wrzelowiec","Południowa 3",51.090797,21.928414],["Opole Lubelskie","Puławska 4",51.151153,21.970343],["Kraczewice Prywatne","76",51.200871,22.100662]],"garage":[["Poniatowa","Przemysłowa 20",51.172842,22.068449]],"river":[["Chodlik","16",51.197845,21.933018]],"silo":[["Kraczewice Prywatne","114",51.201716,22.107303],["Kraczewice Rządowe","64",51.199278,22.104146],["Kraczewice Rządowe","47",51.200203,22.110023],["Kraczewice Prywatne","103",51.201401,22.105864],["Kraczewice Prywatne","109",51.201832,22.106944],["Kraczewice Rządowe","64",51.199129,22.104272],["Noworąblów","16",51.268332,22.080283],["Kraczewice Rządowe","47",51.200243,22.110019],["Kraczewice Rządowe","64",51.199324,22.104143],["Kraczewice Prywatne","139",51.202319,22.113049],["Kraczewice Prywatne","95",51.200998,22.104574],["Kraczewice Prywatne","139",51.202316,22.112873],["Noworąblów","16",51.26836,22.08034],["Kraczewice Prywatne","109",51.201867,22.106944],["Kraczewice Prywatne","132",51.202043,22.110071],["Kraczewice Prywatne","85",51.201531,22.103062],["Kraczewice Prywatne","90",51.201519,22.103145],["Kraczewice Prywatne","109",51.201731,22.107137],["Kraczewice Prywatne","139",51.202475,22.113099],["Kraczewice Prywatne","96",51.201211,22.104925],["Kraczewice Rządowe","47",51.200287,22.110016],["Kraczewice Prywatne","96",51.201251,22.104925],["Kraczewice Rządowe","38",51.200448,22.113888],["Kraczewice Rządowe","38",51.200453,22.113971]],"hall":[["Poniatowa","Fabryczna 13",51.176524,22.073142],["Emilcin","39A",51.132708,22.038665]],"factory":[["Łaziska","117",51.138728,21.898846],["Opole Lubelskie","Przemysłowa 42",51.138563,21.975385],["Poniatowa","Przemysłowa 40",51.172943,22.062808],["Szkuciska","8",51.23628,21.833893],["Opole Lubelskie","Przemysłowa 42",51.138076,21.976483],["Poniatowa","Przemysłowa 21",51.17277,22.071471],["Karczmiska Pierwsze","Pogodna 87",51.228541,21.985011],["Opole Lubelskie","Przemysłowa 42",51.139137,21.975354],["Kluczkowice","158",51.086392,21.926446],["Słotwiny","124A",51.274182,22.024154],["Granice","20",51.055128,22.097722],["Poniatowa","Przemysłowa 34",51.173143,22.065505],["Poniatowa","Leśniczówka 32B",51.192709,22.035562],["Kępa Chotecka","18",51.235322,21.8213],["Poniatowa","Leśniczówka 32B",51.192652,22.035649],["Głusko Duże-Kolonia","22",51.202866,22.010241],["Poniatowa","Leśniczówka 32B",51.192754,22.036034],["Ratoszyn Drugi","94",51.067724,22.16856],["Ratoszyn Drugi","94",51.068053,22.168752],["Słotwiny","124A",51.273965,22.02356],["Poniatowa","Fabryczna 11B",51.17805,22.072294],["Poniatowa","Przemysłowa 32",51.172538,22.067122],["Poniatowa","Przemysłowa 46",51.172097,22.063266],["Ratoszyn Drugi","157",51.071542,22.176933],["Poniatowa","Przemysłowa 10",51.176919,22.067446],["Karczmiska Drugie","Lubelska 12",51.233243,22.009639],["Miłoszówka","34",50.958525,21.920345],["Łaziska","115A",51.137589,21.900059],["Ratoszyn Drugi","94",51.067587,22.168445],["Łaziska","62D",51.143056,21.875573],["Kępa Chotecka","19A",51.235463,21.821033],["Opole Lubelskie","Długa 94A",51.13818,21.974929],["Poniatowa","Fabryczna 11B",51.177786,22.072561],["Poniatowa","Leśniczówka 32B",51.192945,22.035751],["Poniatowa","Leśniczówka 21",51.191987,22.037386]],"ruin":[["Darowne","50",51.162249,22.050655],["Darowne","51",51.162146,22.050809],["Kamień","138",51.132877,21.81615],["Grabówka","78",51.145269,22.024886],["Karczmiska Drugie","Plebanka 1",51.235852,21.999559],["Darowne","50",51.162182,22.050597],["Darowne","50",51.16197,22.050398]],"farm":[["Trzciniec (gm. Chodel)","38",51.12555,22.19103],["Karczmiska Pierwsze","Pogodna 196",51.229273,21.969617],["Opole Lubelskie","Księdza Piotra Ściegiennego 3",51.145077,21.974265],["Szczekarków-Kolonia","34",51.251217,21.896068],["Karczmiska Drugie","Wesoła 57",51.243493,22.00719],["Kępa Gostecka","20",51.154291,21.795043],["Ratoszyn Drugi","46",51.06263,22.157868],["Stasin (gm. Józefów nad Wisłą)","6",50.970401,21.905731],["Kępa Chotecka","36",51.239788,21.819625],["Ratoszyn Drugi","187",51.078164,22.1636],["Adelina","59A",51.139094,22.136479],["Ożarów Pierwszy","39A",51.11156,21.941954],["Kluczkowice","133",51.085109,21.933788],["Boiska-Kolonia","19",51.00334,21.950173],["Kowala Druga","21",51.217476,22.065611],["Boiska-Kolonia","3",51.006026,21.944285],["Stanisławów","25",51.082043,22.005904],["Kępa Gostecka","82",51.16405,21.807469],["Karczmiska Drugie","Słoneczna 51",51.236584,22.006437],["Wólka Komaszycka","3",51.114948,22.0929],["Szczuczki-Kolonia","10",51.207971,22.15504],["Darowne","14A",51.160558,22.037047],["Dąbrowa Wronowska","74",51.160881,22.102956],["Wałowice-Kolonia","21",50.979768,21.83226],["Poniatowa","Młynki 54",51.179009,22.083237],["Karczmiska Drugie","Starowiejska 397A",51.242801,22.013362],["Spławy (gm. Józefów nad Wisłą)","53",51.036128,21.910782],["Siewalka","62",51.146554,22.106705],["Braciejowice","100",51.17338,21.822263],["Lubomirka","7",51.226408,21.836],["Idalin","21",50.99867,21.991501],["Grądy","6",51.095674,22.220789],["Granice","42",51.058056,22.097294],["Poniatowa Wieś","83",51.182178,22.119858],["Braciejowice","126",51.173986,21.816961]]},"leczynski":{"rail":[["Starościce","137",51.209211,22.882197],["Puchaczów","Kazimierza Bogdanowicza 119",51.319079,22.994277],["Starościce","162",51.210085,22.870978],["Bogdanka","27",51.331403,23.014887],["Zawadów","122",51.239084,23.063515],["Jasieniec","40",51.26055,23.034519],["Puchaczów","Kazimierza Bogdanowicza 121",51.312779,23.000453],["Nadrybie-Wieś","1",51.334377,23.021448],["Łysołaje-Kolonia","65B",51.189017,22.928763],["Jawidz","4",51.369453,22.676071],["Wesołówka","3",51.279617,23.034187],["Brzeziny","52A",51.304353,23.008721],["Stefanów","45",51.326343,23.047393],["Białka-Kolonia","43",51.219859,23.023115],["Nadrybie-Wieś","52B",51.329655,23.03022],["Starościce","162",51.21012,22.870986],["Wesołówka","40",51.290009,23.023732],["Nadrybie-Wieś","1",51.334431,23.021498],["Zawadów","246",51.254076,23.043392],["Puchaczów","12",51.327219,23.007339],["Wesołówka","113",51.293178,23.020097],["Łysołaje","128",51.194646,22.926023],["Starościce","137",51.20918,22.882188],["Starościce","119",51.208245,22.89367],["Łysołaje-Kolonia","57",51.193239,22.925641],["Jasieniec","41",51.264704,23.033954],["Białka-Kolonia","19",51.216533,23.009835],["Białka","103",51.211576,22.990163],["Jaszczów-Kolonia","1",51.208591,22.981967],["Jawidz","4",51.369453,22.676133],["Nadrybie Ukazowe","24",51.326735,23.040837],["Zawadów","158",51.245052,23.056701],["Zawadów","119",51.237059,23.065552],["Zgniła Struga","7",51.222931,23.057487],["Łysołaje-Kolonia","57",51.193236,22.925731]],"bus":[["Świerszczów-Kolonia","2B",51.328842,23.149569],["Milejów-Osada","Partyzancka 11b",51.222934,22.928638],["Zezulin Pierwszy","77C",51.347381,22.853237],["Brzeziny","169",51.30333,22.971567],["Ludwin","32",51.346456,22.911601],["Starościce","48",51.211464,22.871586],["Łęczna","Marszałka Józefa Piłsudskiego 25A",51.303261,22.884953],["Podzamcze","210",51.319405,22.891712],["Świerszczów","2D",51.326736,23.146518],["Łęczna","Krasnystawska 52",51.291934,22.878293],["Jaszczów","321A",51.21434,22.922853],["Cyców","Chełmska 21",51.304059,23.132894],["Kaniwola","47",51.365425,23.029654],["Jawidz","3J",51.350413,22.733511],["Łęczna","Aleja Jana Pawła II 18",51.302093,22.878273],["Dąbrowa","35",51.363378,22.957751],["Rogóźno","28",51.388911,22.971345],["Łęczna","177",51.309497,22.857081],["Ciechanki Łęczyńskie","14",51.282738,22.865392],["Głębokie","20",51.288365,23.074907],["Spiczyn","10C",51.340316,22.754795],["Głębokie","16D",51.288578,23.076698],["Łęczna","Perłowa 2",51.295843,22.877828],["Wesołówka","54",51.290779,23.016088],["Cyców","Chełmska 33",51.303296,23.135096],["Witaniów","5",51.316001,22.866816],["Kaniwola","48A",51.36558,23.027997],["Jaszczów","176",51.215975,22.930077],["Łęczna","Braci Wójcickich 25",51.296166,22.894876],["Zezulin Pierwszy","44",51.367528,22.85489],["Nadrybie-Wieś","7",51.339284,23.028406],["Rogóźno","30A",51.392803,22.975867],["Łuszczów-Kolonia","26",51.297562,22.785465],["Charlęż-Kolonia","23",51.33019,22.719953],["Podgłębokie","24",51.30992,23.100933]],"park":[["Łęczna","Aleja Jana Pawła II 97",51.296845,22.888219],["Łęczna","Aleja Jana Pawła II 95B",51.299136,22.886005],["Spiczyn","10C",51.339993,22.755035],["Łęczna","Aleja Jana Pawła II 95A",51.298477,22.885505],["Łęczna","Spacerowa 7",51.289241,22.883132],["Milejów-Osada","Spacerowa 1",51.219738,22.92995],["Wólka Cycowska","97",51.304462,23.120552],["Łęczna","Wiosenna 2",51.290478,22.889015],["Cyców","Chełmska 32",51.30393,23.132433],["Łęczna","Wacława Jawoszka 3",51.295404,22.888917],["Puchaczów","Partyzantów 20A",51.331885,22.98548],["Łęczna","Wiklinowa 5",51.289732,22.887603],["Łęczna","Kapitana Stanisława Żabickiego 5",51.301277,22.895895],["Łęczna","Marszałka Józefa Piłsudskiego 14A",51.303416,22.886857],["Łęczna","Obrońców Pokoju 8",51.294734,22.893686],["Łęczna","Gwarków 7",51.30334,22.89703],["Kijany","19",51.336395,22.771268],["Łęczna","Krasnystawska 54",51.288222,22.877249],["Łęczna","Aleja Jana Pawła II 89",51.299575,22.885259],["Łęczna","Wierzbowa 1",51.291069,22.890152],["Łęczna","Aleja Jana Pawła II 99",51.298309,22.887972],["Milejów","103A",51.231879,22.925747],["Łęczna","Legionistów 8",51.294798,22.894468],["Łęczna","Braci Wójcickich 25",51.296243,22.895027],["Łęczna","Górnicza 7",51.303928,22.888581],["Łęczna","Leśna 5",51.288293,22.883332],["Łęczna","Aleja Jana Pawła II 112",51.29939,22.892413],["Łęczna","Braci Wójcickich 15",51.296425,22.894044],["Kijany Kościelne","1",51.334466,22.775844],["Łęczna","Obrońców Pokoju 5",51.294673,22.89375],["Nadrybie-Dwór","3",51.333517,23.050288],["Łęczna","Marszałka Józefa Piłsudskiego 14",51.302928,22.886117],["Milejów","111",51.230242,22.925764],["Łęczna","Szkolna 6",51.304337,22.89156],["Łęczna","Wacława Jawoszka 1",51.296503,22.888985]],"garage":[["Łęczna","Wacława Jawoszka 7",51.295203,22.887051],["Łęczna","Wacława Jawoszka 3",51.295338,22.888235],["Łęczna","Łańcuchowska 7",51.307409,22.879425]],"river":[["Rozpłucie Pierwsze","10A",51.388332,23.036318],["Wólka Nadrybska","26",51.377042,23.093507]],"silo":[["Zakrzów","51",51.273124,22.858843],["Wólka Cycowska","30N",51.310676,23.140993],["Ludwin","75",51.350981,22.910701],["Zakrzów","51",51.272982,22.858815],["Zofiówka","213A",51.306627,22.828519],["Ludwin","75",51.350651,22.910758],["Ludwin","75",51.350465,22.910779],["Wólka Cycowska","30N",51.310808,23.141083],["Wólka Cycowska","30N",51.310541,23.140995],["Wólka Cycowska","30N",51.310472,23.14109],["Zofiówka","213A",51.306565,22.828201],["Wólka Cycowska","30N",51.310471,23.141],["Ludwin","75",51.350903,22.910717],["Jaszczów","377",51.19912,22.915984],["Wólka Cycowska","30N",51.310741,23.141088],["Jaszczów","377",51.199048,22.915896],["Ludwin","76",51.351111,22.910714],["Zofiówka","213A",51.306606,22.828416],["Zofiówka","213A",51.306696,22.828486],["Zakrzów","51",51.273047,22.858841],["Ludwin","75",51.35056,22.910767],["Zofiówka","213A",51.30663,22.82817],["Ludwin","76",51.35124,22.910646],["Zofiówka","213A",51.306588,22.828311],["Zakrzów","51",51.273103,22.858879],["Wólka Cycowska","30N",51.310609,23.141],["Wólka Cycowska","30N",51.310811,23.140974],["Wólka Cycowska","30N",51.310746,23.140988],["Wólka Cycowska","30N",51.310676,23.141092],["Wólka Cycowska","30N",51.310603,23.141092],["Milejów-Osada","Spacerowa 10",51.22302,22.93164],["Zofiówka","213A",51.306672,22.828385],["Ludwin","75",51.350819,22.910731],["Wólka Cycowska","30N",51.310544,23.14109],["Ludwin","75",51.350735,22.910743]],"hall":[["Cyców","Chełmska 1F",51.30446,23.123432]],"factory":[["Jawidz","4",51.36744,22.674966],["Nowogród","79",51.324013,22.817239],["Nadrybie-Dwór","3",51.334114,23.051216],["Ciechanki Krzesimowskie","78",51.277101,22.867987],["Milejów-Osada","Partyzancka 11",51.224085,22.931263],["Milejów-Osada","Partyzancka 11",51.223422,22.931536],["Nadrybie-Dwór","5",51.336461,23.05354],["Stefanów","36A",51.311853,23.038163],["Bogdanka","27B",51.328452,23.000941],["Łysołaje-Kolonia","65a",51.189487,22.931819],["Stefanów","28a",51.307854,23.041972],["Nadrybie-Dwór","3",51.335998,23.049793],["Nadrybie-Dwór","3",51.334541,23.050541],["Puchaczów","12",51.32838,23.004296],["Starościce","44",51.210954,22.876473],["Stefanów","28a",51.307608,23.04283],["Stefanów","28a",51.308148,23.041827],["Bogdanka","27B",51.3286,23.000647],["Milejów-Osada","Partyzancka 11",51.223769,22.930864],["Starościce","46",51.211852,22.873663],["Nadrybie-Dwór","49",51.336491,23.051656],["Puchaczów","12",51.329121,23.005605],["Kijany Kościelne","1",51.334696,22.774902],["Puchaczów","12",51.328974,23.005559],["Nadrybie-Dwór","3",51.33527,23.051895],["Jawidz","3",51.365645,22.675702],["Milejów-Osada","Partyzancka 11",51.223956,22.931294],["Nadrybie-Dwór","3",51.335408,23.052638],["Starościce","44",51.21057,22.876696],["Milejów-Osada","Kasztanowa 1",51.225229,22.928759],["Milejów-Osada","Spacerowa 10",51.222628,22.932311],["Puchaczów","12",51.327398,23.005],["Wólka Cycowska","34B",51.310219,23.13351],["Wólka Łańcuchowska","64",51.26419,22.879629],["Stefanów","28a",51.308411,23.043975]],"ruin":[["Popławy","36",51.199949,22.903803],["Popławy","63",51.200197,22.904809],["Cyców-Kolonia Druga","51",51.302523,23.143742],["Zawieprzyce","3",51.357497,22.761253],["Rozpłucie Pierwsze","1A",51.384056,23.019574],["Cyców","Brzozowa 8",51.291578,23.144122],["Rozpłucie Pierwsze","1B",51.383847,23.019819]],"farm":[["Dratów","53B",51.349345,22.9478],["Zawadów","40",51.245093,23.046333],["Ludwinów","46",51.272568,23.208671],["Kobyłki","3",51.360564,23.015804],["Nadrybie Ukazowe","156A",51.348879,23.038749],["Górne","66",51.25968,22.882247],["Uciekajka","16A",51.367325,22.991621],["Rogóźno","6",51.386948,22.94885],["Malinówka","54",51.260062,23.073001],["Bekiesza","38A",51.301531,23.213661],["Kajetanówka","44",51.248298,22.901499],["Malinówka","41",51.24582,23.071886],["Ludwin","22A",51.347345,22.914123],["Nadrybie Ukazowe","128",51.346174,23.05049],["Kobyłki","31",51.340546,22.981709],["Kijany","31",51.331961,22.784276],["Bekiesza","28",51.301423,23.203198],["Łuszczów-Kolonia","62",51.283419,22.792235],["Antoniów-Kolonia","10",51.227911,22.88976],["Bogdanka","50",51.326293,23.028232],["Uciekajka","20",51.366581,22.98926],["Dratów","18B",51.3582,22.945837],["Ludwinów","38",51.270099,23.221533],["Zalesie","26",51.234774,22.852784],["Piotrówek Drugi","10",51.280641,22.820933],["Kaniwola","2",51.355106,23.030268],["Ciechanki","154",51.278762,22.93618],["Karolin","25",51.331428,22.830128],["Białka-Kolonia","30A",51.221493,23.011334],["Krzczeń","13",51.392497,22.921908],["Dratów-Kolonia","5",51.373129,22.918518],["Kobyłki","4",51.357295,23.00917],["Kajetanówka","13",51.23891,22.896231],["Nadrybie Ukazowe","168A",51.361584,23.066957],["Wólka Cycowska","30N",51.31096,23.139382]]},"pulawski":{"rail":[["Puławy","Ignacego Mościckiego 14",51.459664,21.984914],["Puławy","Ignacego Mościckiego 16",51.461003,21.963793],["Drzewce-Kolonia","117",51.312306,22.178437],["Puławy","Aleja Tysiąclecia Państwa Polskiego 13A",51.457386,21.982669],["Puławy","Ignacego Mościckiego 16",51.462291,21.972235],["Puławy","Aleja Tysiąclecia Państwa Polskiego 13A",51.457166,21.987271],["Puławy","Aleja Tysiąclecia Państwa Polskiego 13A",51.457299,21.987652],["Gołąb","Stacja Kolejowa 4A",51.505293,21.909976],["Puławy","Ignacego Mościckiego 14",51.464488,21.981034],["Drzewce-Kolonia","83",51.314585,22.184278],["Puławy","Ignacego Mościckiego 16",51.461069,21.968856],["Puławy","Ignacego Mościckiego 16",51.46368,21.97602],["Drzewce-Kolonia","86",51.318624,22.187624],["Wąwolnica","Kębelska 22a",51.294144,22.138675],["Stara Wieś","Różana 104",51.398442,22.048312],["Puławy","Ignacego Mościckiego 16",51.464096,21.976107],["Puławy","Gołębska 5",51.470547,21.95512],["Puławy","Ignacego Mościckiego 16",51.464278,21.960828],["Puławy","Ignacego Mościckiego 14",51.46035,21.98001],["Puławy","Ignacego Mościckiego 14",51.458305,21.971104],["Puławy","Ignacego Mościckiego 14",51.463691,21.978815],["Puławy","Ignacego Mościckiego 14",51.460322,21.979935],["Puławy","Ignacego Mościckiego 16",51.464439,21.978122],["Mareczki","21",51.300707,22.13708],["Drzewce-Kolonia","18C",51.317743,22.211122],["Sadurki","198",51.289149,22.279883],["Wólka Gołębska","113",51.486844,21.937055],["Puławy","Ignacego Mościckiego 14",51.459641,21.984852],["Drzewce-Kolonia","24",51.317721,22.210413],["Klementowice","348",51.329698,22.151507],["Puławy","Ignacego Mościckiego 16",51.46322,21.97475],["Kębło","5",51.287698,22.134741],["Końskowola","Pożowska 41",51.394225,22.065991],["Puławy","Ignacego Mościckiego 14",51.461032,21.978612],["Borowa","168",51.540134,21.848456]],"bus":[["Składów","36",51.572241,22.214893],["Puławy","Janusza Kusocińskiego 27",51.422734,21.972486],["Puławy","Feliksa Jaroszyńskiego 2",51.437263,22.00701],["Puławy","Aleja Tysiąclecia Państwa Polskiego 13A",51.451296,21.982947],["Góra Puławska","Adamówka 9",51.39689,21.926306],["Kazimierz Dolny","Słoneczna 39",51.309051,21.942433],["Zastawie","32",51.423287,22.226277],["Niebrzegów","5",51.537286,21.940708],["Okale","24",51.299967,21.922955],["Wierzchoniów","2A",51.333184,22.03445],["Cholewianka","10",51.30264,21.93101],["Puławy","Henryka Arciucha 2",51.441744,21.998822],["Janowice","10",51.313716,21.852301],["Końskowola","Kurowska 71",51.409434,22.060062],["Chrząchów","12A",51.412106,22.149788],["Puławy","Ignacego Mościckiego 16",51.462499,21.972315],["Kazimierz Dolny","Doktora Tadeusza Tyszkiewicza 12",51.323712,21.948118],["Puławy","Aleja Partyzantów 59",51.426298,21.984579],["Kazimierz Dolny","Puławska 88",51.332017,21.959595],["Kurów","Puławska 36",51.387295,22.172049],["Bochotnica","Puławska 46A",51.344108,21.989102],["Bochotnica","Nałęczowska 70G",51.3365,22.004113],["Sadurki","16",51.27377,22.272865],["Opoka","36A",51.411026,22.078529],["Puławy","Marszałka Józefa Piłsudskiego 28",51.417229,21.960923],["Żerdź","12",51.521249,22.080321],["Końskowola","Pożowska 8",51.402271,22.06033],["Gołąb","Puławska 48A",51.48288,21.886029],["Puławy","Lubelska 2i",51.416,21.97302],["Sadurki","99",51.277201,22.26365],["Żyrzyn","Powstania Styczniowego 16",51.497473,22.069073],["Janów","3A",51.402164,21.852294],["Osiny","190",51.464133,22.074905],["Janowiec","Nowy Janowiec 10",51.341408,21.854852],["Strzelce","102A",51.296077,22.232998]],"park":[["Puławy","Składowa 1A",51.416965,21.997637],["Puławy","Na Stoku 2",51.412665,21.981953],["Puławy","Lubelska 59A",51.414966,22.000326],["Płonki","222b",51.376511,22.185205],["Puławy","Włostowicka 14",51.40124,21.970591],["Puławy","Zielona 3",51.414286,21.969982],["Trzcianki","93",51.366587,21.907444],["Puławy","Żyrzyńska 8",51.426892,21.993552],["Bochotnica","Nałęczowska 76",51.334715,22.014291],["Kurów","Jana Kilińskiego 16",51.388436,22.187063],["Puławy","Aleja Królewska 9",51.415104,21.966431],["Nałęczów","Stanisława Augusta Poniatowskiego 27",51.28914,22.220081],["Bronice","11",51.337919,22.216635],["Baranów","Rynek 14C",51.558267,22.136065],["Olempin","14b",51.39019,22.250478],["Nałęczów","Ewy Szelburg-Zarembiny 1",51.283395,22.222626],["Puławy","Zygmunta Wróblewskiego 3",51.420735,21.97012],["Kurów","Przemysłowa 7",51.403343,22.208219],["Puławy","Piaskowa 7",51.418318,21.954505],["Łany","31a",51.37838,22.24531],["Kurów","Wojska Polskiego 47",51.385003,22.191902],["Nałęczów","Bochotnica 3A",51.286338,22.224686],["Baranów","Michowska 27",51.556722,22.142197],["Puławy","Centralna 21d",51.417816,21.961738],["Puławy","Piotra Norblina 17",51.40439,21.975135],["Żyrzyn","Powstania Styczniowego 17",51.49738,22.068832],["Nałęczów","Henryka Wiercieńskiego 62D",51.290137,22.188915],["Piotrowice","25",51.316687,22.213477],["Puławy","Stanisława Baca 11",51.409537,21.972174],["Bochotnica-Kolonia","5",51.282991,22.242984],["Klementowice","99",51.355255,22.13583],["Puławy","Lubelska 57",51.414065,21.997568],["Puławy","Czartoryskich 2",51.416452,21.958203],["Puławy","Armii Krajowej 6",51.413282,21.98453],["Puławy","Dęblińska 20",51.434776,21.94837]],"garage":[["Nałęczów","Spółdzielcza 10A",51.291766,22.209523],["Puławy","Centralna 12",51.418319,21.963312]],"river":[["Kazimierz Dolny","Krakowska 16a",51.322699,21.941054],["Puławy","Dęblińska 9",51.428952,21.94705],["Kazimierz Dolny","Bulwar 9",51.32495,21.945946],["Góra Puławska","Radomska 4",51.41192,21.941754],["Kazimierz Dolny","Senatorska 28",51.323024,21.941538],["Puławy","Portowa 3",51.415093,21.951267],["Oblasy","198",51.321262,21.918914],["Oblasy","198",51.318928,21.914615],["Puławy","Dęblińska 9",51.428699,21.94658],["Pogonów","86",51.574807,22.06756],["Puławy","Portowa 5",51.414535,21.950068],["Kośmin","31",51.565478,21.986675],["Puławy","Portowa 2",51.415199,21.952001],["Kośmin","7",51.569476,21.992409],["Mięćmierz","Albrechtówka 45",51.319023,21.915768],["Góra Puławska","Radomska 3",51.412071,21.941065],["Puławy","Wiślana 10",51.424096,21.947237]],"silo":[["Karczunek","3",51.519018,22.213257],["Karczunek","4",51.519009,22.21333],["Baranów","9",51.52813,22.208472],["Drzewce","30a",51.327606,22.207308],["Dębczyna","11",51.556568,22.196446],["Łukawica","6a",51.537209,22.226285],["Drzewce-Kolonia","125a",51.310439,22.183256],["Borysów","73",51.501621,22.031969],["Łukawica","6a",51.537179,22.226277],["Śniadówka","172",51.507833,22.14747],["Baranów","9",51.528117,22.208408],["Bronice","27",51.334961,22.20997],["Baranów","9",51.528112,22.208332],["Śniadówka","172",51.50784,22.147354],["Łukawica","4",51.536925,22.225983],["Zarzeka","25A",51.296723,22.159079],["Bronice","27",51.334922,22.210013],["Bronice","28",51.335476,22.210641],["Łukawica","2",51.536934,22.225829],["Drzewce","35",51.329515,22.208178]],"hall":[["Puławy","Lubelska 25",51.415476,21.981869],["Góra Puławska","Podwale 18",51.418155,21.939082],["Kaleń","34",51.370812,22.224282],["Drzewce-Kolonia","67B",51.314824,22.194408],["Sosnów","1a",51.403245,21.864903],["Dobrosławów","67",51.418823,21.870581],["Góra Puławska","Powiśle 32",51.418717,21.934799]],"factory":[["Łopatki","37b",51.325102,22.145603],["Puławy","Aleja Tysiąclecia Państwa Polskiego 13A",51.453928,21.98643],["Kurów","Wojska Polskiego 70",51.379243,22.198467],["Łopatki","37b",51.325696,22.146173],["Kurów","Wojska Polskiego 70",51.379259,22.198524],["Puławy","Ignacego Mościckiego 14",51.457454,21.973303],["Łopatki","36",51.326282,22.144662],["Łopatki","37b",51.325657,22.145497],["Kurów","Wojska Polskiego 68B",51.380444,22.197579],["Puławy","Ignacego Mościckiego 14",51.460533,21.98291],["Wola Czołnowska","34",51.541147,22.179485],["Wola Czołnowska","34",51.541056,22.18004],["Puławy","Ignacego Mościckiego 16",51.460234,21.970804],["Puławy","Ignacego Mościckiego 14",51.461472,21.985699],["Klikawa","Leśna 5m",51.412584,21.920516],["Puławy","Aleja Tysiąclecia Państwa Polskiego 13A",51.45827,21.985535],["Puławy","Ignacego Mościckiego 16",51.466704,21.976626],["Puławy","Aleja Tysiąclecia Państwa Polskiego 13A",51.455508,21.980842],["Puławy","Ignacego Mościckiego 16",51.461373,21.970302],["Puławy","Ignacego Mościckiego 16",51.460198,21.970905],["Nałęczów","Bochotnica 95A",51.283064,22.239019],["Klikawa","Leśna 5g",51.413485,21.921112],["Łopatki","37a",51.326336,22.146976],["Puławy","Ignacego Mościckiego 14",51.458133,21.972969],["Puławy","Ignacego Mościckiego 14",51.460814,21.979699],["Leokadiów","46",51.406658,21.80525],["Puławy","Dęblińska 52",51.444662,21.949035],["Motoga","25",51.54792,22.111505],["Puławy","Ignacego Mościckiego 14",51.458542,21.974277],["Puławy","Ignacego Mościckiego 14",51.461652,21.985927],["Puławy","Budowlanych 5",51.454504,21.968228],["Sosnów","10",51.399788,21.860537],["Janowiec","Radomska 84",51.326212,21.87798],["Puławy","Ignacego Mościckiego 14",51.456977,21.971184],["Brzozowa Gać","100B",51.396449,22.177814]],"ruin":[["Kazimierz Dolny","Krakowska 65",51.318495,21.929218],["Kazimierz Dolny","Doły 45",51.319558,21.979159],["Nałęczów","Głębocznica 2",51.288158,22.216408],["Puławy","Powstańców Listopadowych 9A",51.401457,21.98665],["Rzeczyca","105",51.311554,22.036676],["Kozioł","60",51.523253,22.187706],["Kazimierz Dolny","Doły 46",51.318377,21.976072],["Śniadówka","200",51.509234,22.17615],["Kazimierz Dolny","Plebanka 24",51.315233,21.93766],["Drzewce","54",51.325409,22.195897],["Kazimierz Dolny","Zamkowa 10",51.324127,21.953827],["Bronice-Kolonia","7",51.347247,22.211069],["Sadurki","187",51.28816,22.279217],["Mięćmierz","Albrechtówka 45",51.313448,21.918812],["Celejów","52",51.337701,22.058622]],"farm":[["Puławy","Adama Mickiewicza 2",51.422125,21.979826],["Łysa Góra","25",51.516129,22.119557],["Śniadówka","192",51.509171,22.165583],["Puławy","Majdan 11",51.445138,21.960434],["Skowieszynek","79",51.31574,22.019468],["Pogonów","20",51.560778,22.097723],["Zagrody","102",51.492233,22.124791],["Witoszyn","85",51.320182,22.051308],["Rzeczyca","82",51.3054,22.031123],["Rzeczyca","15",51.308925,22.048816],["Bałtów","96",51.495188,21.996015],["Opatkowice","39",51.450908,21.877043],["Kochanów","38",51.386693,21.842139],["Rzeczyca","42",51.293945,22.055041],["Skowieszynek","22",51.312832,22.002739],["Witoszyn","90",51.319771,22.050332],["Bobowiska","34",51.414275,22.261182],["Góra Puławska","Kościelna 13",51.412072,21.928383],["Rzeczyca-Kolonia","40",51.284807,22.038343],["Kochanów","19D",51.386344,21.849544],["Puławy","Eugeniusza Kwiatkowskiego 2",51.451524,21.970721],["Rzeczyca-Kolonia","45A",51.287135,22.035386],["Zarzecze","15",51.408551,21.834916],["Barłogi","1",51.413455,22.196686],["Kazimierz Dolny","Dębowe Góry 12",51.315561,21.933208],["Wojszyn","40",51.343575,21.945346],["Brześce","49",51.296623,21.839478],["Kotliny","84",51.484684,22.16793],["Czołna","34",51.534882,22.1479],["Cholewianka","63",51.304366,21.959447],["Rąblów","5",51.307896,22.086226],["Tomaszów","37",51.390636,21.890166],["Rzeczyca","85",51.306015,22.026704],["Łysa Góra","17",51.513857,22.121387],["Kłoda","23",51.411714,22.216734]]},"swidnicki":{"rail":[["Dominów","120B",51.213293,22.831757],["Oleśniki","382",51.131455,23.035911],["Bonów","1",51.175856,22.938011],["Oleśniki","382",51.131502,23.035903],["Minkowice-Kolonia","13A",51.214069,22.774133],["Trawniki","444",51.125625,22.986361],["Nowy Krępiec","Kasztanowa 6E",51.221536,22.741715],["Trawniki","276",51.133686,22.998273],["Świdnik","Dworcowa 1",51.224478,22.690157],["Świdnik","Mechaniczna 19",51.232245,22.715927],["Trawniki","444B",51.126276,22.987045],["Świdnik","Króla Jana III Sobieskiego 1",51.233925,22.715789],["Podzamcze","28",51.208653,22.800475],["Dominów","1a",51.210856,22.861536],["Minkowice","165",51.211734,22.781086],["Świdnik","Generała Stanisława Maczka 2",51.221144,22.712142],["Świdnik","Targowa 14",51.223177,22.702051],["Podzamcze","28",51.208687,22.800471],["Trawniki","444",51.125613,22.986429],["Biskupice","Józefa Piłsudskiego 27",51.152392,22.952215],["Trawniki","673",51.130661,23.011164],["Trawniki","519",51.139789,22.985299],["Biskupice","Józefa Piłsudskiego 27",51.152369,22.952163],["Podzamcze","76b",51.211463,22.817031],["Dominów","1a",51.210888,22.861542],["Trawniki","673",51.130741,23.011074],["Podzamcze","10",51.209679,22.787351],["Świdnik","Dworcowa 1",51.224536,22.690188],["Trawniki","465E",51.129738,22.990333],["Trawniki","444",51.12564,22.986539],["Trawniki","444",51.12496,22.985845],["Trawniki","444",51.124781,22.98566],["Dominów","179",51.212723,22.838844],["Podzamcze","10",51.209732,22.787347],["Dominów","179",51.212687,22.838842]],"bus":[["Świdnik","Partyzantów 55",51.219187,22.682977],["Jacków","Lubelska 1",51.226355,22.770696],["Gardzienice Pierwsze","42",51.098758,22.842635],["Kozice Dolne-Kolonia","38",51.125218,22.783916],["Świdnik","Krępiecka 3A",51.21369,22.712829],["Wola Piasecka","17",51.135535,22.809354],["Świdnik","Jaworowa 2",51.2102,22.703795],["Świdnik","Piasecka 18",51.211492,22.646251],["Świdnik","Piasecka 130",51.200545,22.676445],["Świdnik","Klubowa 2",51.222612,22.694123],["Struża-Kolonia","213",51.162207,22.943859],["Świdnik","Klonowa 21",51.210091,22.702732],["Struża","62A",51.156074,22.914467],["Krępiec","Jarzębinowa 100",51.193974,22.706525],["Jacków","12A",51.221756,22.762767],["Świdnik","Aleja Lotników Polskich 138",51.206569,22.679542],["Świdnik","Lotnicza 4",51.228888,22.675625],["Świdnik","Krępiecka 1",51.213344,22.711009],["Świdnik","Aleja Lotników Polskich 66",51.213476,22.68653],["Świdnik","Brzegowa 55",51.233981,22.657131],["Świdnik","Żwirki i Wigury 99",51.227755,22.672343],["Wygnanowice","24",51.081297,22.834724],["Świdnik","Racławicka 85",51.218334,22.687141],["Struża-Kolonia","217",51.15962,22.940686],["Biskupice","Rynek 4",51.152626,22.944594],["Oleśniki","171",51.116308,22.982133],["Bystrzejowice Drugie","95",51.157105,22.784975],["Świdnik","Bartłomieja Kopera 9",51.208116,22.689991],["Świdnik","Aleja Lotników Polskich 110",51.209873,22.682753],["Świdnik","Henryka Sienkiewicza 1",51.222285,22.685724],["Bystrzejowice Trzecie","50",51.145101,22.716706],["Bystrzejowice Trzecie","27",51.142351,22.702601],["Franciszków","Szkolna 13",51.224528,22.717554],["Bystrzejowice Drugie","7",51.157062,22.756585],["Mełgiew","Osiedlowa 1",51.23384,22.786207]],"park":[["Piaski Wielkie","31",51.152306,22.840337],["Bystrzejowice Pierwsze","61",51.159321,22.759975],["Świdnik","Niepodległości 1",51.220643,22.695356],["Świdnik","Tadeusza Kościuszki 8",51.218092,22.703303],["Świdnik","Kardynała Stefana Wyszyńskiego 19",51.216727,22.698823],["Świdnik","Klonowa 29",51.209564,22.700428],["Świdnik","Aleja Armii Krajowej 15A",51.217024,22.714624],["Świdnik","Aleja Lotników Polskich 56",51.214836,22.688863],["Świdnik","Racławicka 30c",51.215504,22.697227],["Świdnik","Generała Stefana \"Grota\" Roweckiego 19",51.21497,22.718839],["Świdnik","Klonowa 73",51.209131,22.687696],["Świdnik","Modrzewiowa 5A",51.212358,22.70329],["Świdnik","Elizy Orzeszkowej 1",51.223738,22.69227],["Biskupice","Rynek 9",51.153107,22.945331],["Świdnik","Modrzewiowa 16",51.209392,22.700217],["Świdnik","Króla Jana III Sobieskiego 1",51.235396,22.716705],["Świdnik","Akacjowa 7",51.21136,22.70724],["Świdnik","Romualda Traugutta 17",51.221591,22.685682],["Wierzchowiska Drugie","101A",51.182444,22.722461],["Świdnik","Racławicka 8",51.21524,22.704414],["Świdnik","Świętego Brata Alberta 10",51.209935,22.685764],["Świdnik","Kardynała Stefana Wyszyńskiego 36",51.211664,22.697436],["Świdnik","Marii Skłodowskiej-Curie 2",51.218915,22.698997],["Świdnik","Stanisława Wyspiańskiego 17C",51.218879,22.696227],["Świdnik","Mikołaja Kopernika 5",51.21859,22.706796],["Świdnik","Chabrowa 2",51.214993,22.682509],["Świdnik","Spadochroniarzy 1B",51.213635,22.695681],["Świdnik","3 Maja 1",51.219387,22.70137],["Trawniki","617",51.136055,22.994255],["Świdnik","Piasecka 14",51.21227,22.644887],["Świdnik","Bronisława Ratajczaka 18",51.211348,22.690751],["Świdnik","Henryka Gontarza 18b",51.199686,22.690141],["Trawniki","439A",51.126788,22.994224],["Wierzchowiska Drugie","103A",51.181596,22.724825],["Świdnik","Warsztatowa 4",51.227135,22.698742]],"garage":[["Świdnik","Drewniana 61",51.209588,22.671967]],"silo":[["Rybczewice Drugie","110",51.036578,22.841569],["Zygmuntów","26",50.979048,22.894556],["Świdnik","Elektryczna 9",51.22665,22.708214],["Świdnik","Elektryczna 9",51.226789,22.707565]],"hall":[["Świdnik","Aleja Lotników Polskich 11",51.222997,22.695076],["Świdnik","Kardynała Stefana Wyszyńskiego 38",51.211455,22.696821],["Mełgiew","Lubelska 6",51.225719,22.77044],["Biskupice","Podwal 22A",51.158631,22.945542],["Mełgiew","Handlowa 3",51.230808,22.781665],["Biskupice","Józefa Piłsudskiego 12",51.152183,22.947283]],"factory":[["Świdnik","Żwirki i Wigury 6",51.226262,22.707338],["Świdnik","Metalowa 18",51.230618,22.707117],["Jacków","Laurowa 10",51.220825,22.75956],["Świdnik","Piasecka 164",51.198115,22.686425],["Świdnik","Metalowa 7",51.22924,22.710133],["Świdnik","Gospodarcza 105",51.199783,22.68066],["Mełgiew","Partyzancka 20",51.232868,22.782356],["Świdnik","Narzędziowa 2",51.228236,22.709001],["Świdnik","Sportowa 17",51.22923,22.697322],["Świdnik","Żwirki i Wigury 117",51.228971,22.665334],["Jacków","Wrzosowa 87",51.234001,22.734043],["Świdnik","Budowlana 6",51.226271,22.703248],["Świdnik","Mechaniczna 23",51.232377,22.712669],["Świdnik","Metalowa 18",51.230446,22.70648],["Świdnik","Sportowa 13",51.228354,22.697402],["Świdnik","Piasecka 136a",51.200692,22.679079],["Świdnik","Piasecka 138",51.199913,22.680194],["Świdnik","Warsztatowa 4a",51.227567,22.698626],["Świdnik","Mechaniczna 23",51.232377,22.712669],["Świdnik","Fabryczna 13",51.228628,22.701659],["Świdnik","Metalowa 4",51.230206,22.711408],["Franciszków","Głogowa 8",51.222084,22.719562],["Świdnik","Metalowa 20",51.230514,22.706212],["Świdnik","Narzędziowa 24",51.232019,22.711189],["Mełgiew","Lubelska 37",51.232447,22.773898],["Bystrzejowice Pierwsze","85B",51.164167,22.764992],["Świdnik","Nadleśna 9",51.23193,22.670824],["Piaski","Chełmska 3",51.139938,22.85873],["Świdnik","Metalurgiczna 17",51.232731,22.706853],["Jacków","Laurowa 1",51.219924,22.759618],["Świdnik","Elektryczna 25A",51.22853,22.70372],["Świdnik","Fabryczna 13",51.228792,22.702502],["Świdnik","Gospodarcza 102d",51.198589,22.685079],["Świdnik","Żwirki i Wigury 6",51.225784,22.707732],["Jacków","Laurowa 2",51.221655,22.760436]],"ruin":[["Piaski Wielkie","11",51.144426,22.848542],["Wola Gardzienicka","18",51.083325,22.845329],["Bazar","29",50.997374,22.847929]],"farm":[["Józefów","72",51.253831,22.77861],["Żurawniki","89A",51.229302,22.832027],["Żegotów","16",51.075599,22.878494],["Krzesimów","199A",51.256886,22.810285],["Stryjno-Kolonia","51",51.048895,22.848859],["Rybczewice Drugie","136",51.039297,22.822935],["Częstoborowice","152",51.015456,22.849129],["Izdebno","7",51.002971,22.926586],["Izdebno","43",50.999053,22.916728],["Stryjno Drugie","72",51.054272,22.79007],["Częstoborowice","146",51.013767,22.839431],["Janowice","61",51.245158,22.767603],["Piotrówek Pierwszy","26",51.254162,22.84433],["Rybczewice Drugie","129",51.043332,22.826836],["Częstoborowice","184",51.012577,22.895758],["Stryjno Drugie","18",51.060142,22.820315],["Trzeszkowice","81",51.246584,22.799498],["Stryjno Drugie","38",51.056002,22.816294],["Stryjno-Kolonia","85A",51.054035,22.821027],["Częstoborowice","173",51.018537,22.827624],["Krzesimów","41",51.248824,22.821677],["Rybczewice Pierwsze","80",51.031836,22.861919],["Rybczewice Drugie","26",51.023704,22.864961],["Stryjno-Kolonia","47A",51.050046,22.848042],["Rybczewice Pierwsze","53",51.040185,22.858001],["Rybczewice Drugie","103A",51.035427,22.849489],["Izdebno-Kolonia","13",51.015649,22.926525],["Pilaszkowice Drugie","2",50.972494,22.817712],["Józefów","83",51.259914,22.77374],["Stryjno-Kolonia","85",51.053615,22.8213],["Rybczewice Pierwsze","109",51.03431,22.895716],["Krzesimów","66",51.243546,22.813217],["Zygmuntów","12",50.970414,22.885462],["Bazar","93",51.008172,22.810123],["Trzeszkowice","100",51.244496,22.798906]]},"lubartowski":{"rail":[["Annobór","63A",51.424915,22.617702],["Brzeźnica Bychawska","135",51.521103,22.731442],["Lubartów","Nowodworska 18",51.459268,22.597155],["Tarło-Kolonia","95",51.505184,22.701288],["Tarło-Kolonia","135",51.50993,22.715452],["Wólka Rokicka","100",51.37616,22.640282],["Wólka Rokicka","100",51.362478,22.66464],["Lubartów","Przemysłowa 24",51.434868,22.613067],["Tarło","130A",51.513769,22.720945],["Brzeźnica Bychawska","43C",51.535888,22.752606],["Brzeźnica Bychawska","1",51.528593,22.742158],["Pałecznica-Kolonia","27A",51.490363,22.658301],["Wandzin","52A",51.399065,22.629672],["Tarło-Kolonia","1",51.501934,22.675152],["Pałecznica","1K",51.483831,22.647537],["Lubartów","Przemysłowa 16",51.440985,22.610236],["Lubartów","Lipowa 35",51.464712,22.599145],["Tarło","112",51.505461,22.708364],["Zabiele","46",51.543088,22.762931],["Lubartów","Przemysłowa 16",51.440996,22.610293],["Trzciniec","91A",51.412092,22.623648],["Zabiele","124",51.549912,22.772234],["Tarło-Kolonia","92",51.506416,22.685663],["Lubartów","Przemysłowa 16",51.440976,22.610194]],"bus":[["Siedliska","32",51.461194,22.487515],["Lubartów","Hutnicza 46",51.446055,22.615796],["Starościn-Kolonia","4",51.408612,22.419621],["Jeziorzany","Rynek 30",51.60078,22.278257],["Brzeźnica Leśna","39C",51.55237,22.686484],["Gołąb","37",51.502913,22.395983],["Tarkawica","34",51.629947,22.581424],["Rokitno","46A",51.385017,22.715529],["Kozłówka","64",51.444606,22.514864],["Skrobów-Kolonia","33",51.462367,22.538295],["Nowodwór","70A",51.442092,22.544671],["Kolechowice-Folwark","47",51.471963,22.841963],["Lubartów","Królowej Jadwigi 6",51.47064,22.59558],["Starościn","34B",51.400139,22.430308],["Lubartów","Lipowa 38a",51.464361,22.595172],["Lubartów","Lubelska 216",51.436779,22.623972],["Pałecznica","132",51.483174,22.677173],["Lubartów","Lubelska 45",51.458326,22.609657],["Kierzkówka","74A",51.494672,22.422429],["Ostrów Lubelski","Lubartowska 29",51.49156,22.836133],["Skrobów-Kolonia","88C",51.462297,22.566525],["Dębica","78",51.639476,22.578909],["Kierzkówka","12B",51.491975,22.431858],["Nowodwór-Piaski","71b",51.449931,22.572077],["Baranówka","14",51.418691,22.656629],["Tarło-Kolonia","57",51.497602,22.707959],["Katarzyn","117",51.562517,22.297128],["Marcinów","48",51.471588,22.288647],["Brzeźnica Leśna","15",51.545388,22.682935],["Siedliska","71B",51.462395,22.50674],["Kolechowice-Kolonia","66",51.451723,22.815064],["Jeziorzany","Warszawska 30",51.604764,22.277858],["Rudno","Spacerowa 24",51.531587,22.350643],["Lubartów","Nowodworska 10",51.455543,22.598449],["Lubartów","Cmentarna 18",51.46346,22.605655]],"park":[["Ostrów Lubelski","Unicka 5",51.503194,22.858046],["Lubartów","1 Maja 55",51.452119,22.612921],["Lubartów","Lubelska 36b",51.456237,22.609053],["Ostrówek-Kolonia","32",51.592179,22.612765],["Przytoczno","117",51.616788,22.266736],["Lubartów","Księdza Jerzego Popiełuszki 37",51.449302,22.616953],["Lubartów","Powstańców Warszawy 23",51.454845,22.608381],["Leszkowice","215",51.549344,22.613303],["Firlej","Cmentarna 41",51.559215,22.518355],["Lubartów","Juliusza Słowackiego 11",51.466319,22.606761],["Kock","Przechodnia 9",51.64172,22.438144],["Lubartów","Juliusza Słowackiego 16",51.466729,22.60776],["Lubartów","Powstańców Warszawy 79",51.450834,22.609153],["Lubartów","1 Maja 82",51.454754,22.613662],["Starościn","10",51.404134,22.414784],["Lubartów","Piotra Firleja 2",51.465684,22.608735],["Lubartów","Krzywe Koło 53",51.457289,22.614445],["Firlej","Serocka 35",51.563493,22.51743],["Lubartów","Lubelska 102",51.445333,22.61182],["Michów","Tysiąclecia 17",51.528496,22.312332],["Ostrówek-Kolonia","35",51.591899,22.613],["Lubartów","Krańcowa 68",51.441391,22.609219],["Kock","Plac Anny Jabłonowskiej 32A",51.638728,22.447317],["Kock","Polna 4",51.640512,22.444927],["Lubartów","Powstańców Warszawy 41a",51.453044,22.608511],["Michów","Zasadnia 109",51.527205,22.324131],["Lubartów","Krańcowa 67",51.441268,22.607859],["Lubartów","Juliusza Słowackiego 5b",51.464967,22.607107],["Lubartów","Lubelska 102A",51.445086,22.612539],["Lubartów","Juliusza Słowackiego 5a",51.464487,22.606408],["Lubartów","Cicha 17",51.456823,22.61142],["Lubartów","3 Maja 42",51.471104,22.604224],["Lubartów","Księdza Aleksandra Szulca 36",51.458754,22.611073],["Lubartów","Ludwika Stanisława Licińskiego 3",51.450578,22.615292],["Abramów","Szkolna 5A",51.462412,22.30128]],"garage":[["Lubartów","Księdza Jerzego Popiełuszki 39",51.449688,22.617551],["Lubartów","Księdza Jerzego Popiełuszki 41",51.449636,22.618213]],"river":[["Szczekarków","11C",51.48467,22.632123],["Krasne","187",51.429715,22.959929],["Wólka Rokicka-Kolonia","11",51.414133,22.677009]],"silo":[["Anielówka","1",51.570158,22.294198],["Kock","Kolonia Kock 6",51.657903,22.461503],["Lubartów","Nowodworska 20",51.4539,22.595686],["Annobór","8A",51.431191,22.596169]],"hall":[["Kock","Józefa Piłsudskiego 19",51.642337,22.446879],["Kock","Generała Franciszka Kleeberga 68C",51.64315,22.423134],["Lubartów","Powstańców Warszawy 106",51.447278,22.607678],["Kock","Generała Franciszka Kleeberga 68E",51.642287,22.422837],["Łucka-Kolonia","126A",51.429481,22.633979]],"factory":[["Serock","21A",51.56096,22.530351],["Lubartów","Przemysłowa 9",51.442504,22.61123],["Lubartów","Nowodworska 1",51.455542,22.60181],["Drewnik","37",51.586213,22.281053],["Kock","Łukowska 5",51.644802,22.435883],["Chlewiska","100",51.461942,22.642625],["Samoklęski-Kolonia Druga","21",51.440028,22.451905],["Starościn","10",51.403804,22.416704],["Lubartów","Krańcowa 1",51.455612,22.602589],["Michów","Składowska 19",51.524732,22.306291],["Lubartów","Adama Mickiewicza 50A",51.458667,22.61695],["Łucka-Kolonia","83H",51.423031,22.641041],["Lubartów","Nowodworska 18c",51.45701,22.600334],["Lubartów","Krańcowa 17K",51.450114,22.599244],["Ostrów Lubelski","Spółdzielcza 6",51.494878,22.844941],["Lubartów","Kozłowiecka 8",51.451928,22.596686],["Lubartów","Kozłowiecka 8",51.451047,22.597625],["Lubartów","Nowodworska 14",51.45651,22.598067],["Skrobów-Kolonia","104a",51.462935,22.550224],["Lubartów","Nowodworska 1",51.455762,22.60176],["Lubartów","Strefowa 30",51.455411,22.591826],["Stary Uścimów","40",51.47215,22.941221],["Lubartów","Strefowa 6",51.460117,22.588257],["Baranówka","3A",51.419648,22.654109],["Lubartów","Strefowa 4",51.459412,22.586633],["Kock","Generała Franciszka Kleeberga 16A",51.644441,22.438224],["Michów","Składowska 19",51.524516,22.306422],["Chlewiska","68A",51.466256,22.639919],["Drozdówka","79B",51.497012,22.960641],["Chlewiska","68C",51.465736,22.642684],["Stary Uścimów","40",51.472577,22.939778],["Lubartów","Przemysłowa 13",51.44283,22.612701],["Kock","Świętego Jana Chrzciciela 33",51.647132,22.454799],["Lubartów","Przemysłowa 9",51.442478,22.611508],["Mieczysławka","41",51.492604,22.575331]],"ruin":[["Lubartów","Legionów 20",51.460759,22.608144],["Serniki","Leśna 16",51.441975,22.650627],["Lubartów","Aleje Zwycięstwa 82b",51.469713,22.584472],["Krępa","57",51.604557,22.321862],["Lubartów","Wierzbowa 87",51.476686,22.626051],["Lubartów","Legionów 22",51.460979,22.608155],["Lisów","2",51.481246,22.610979]],"farm":[["Wólka Zabłocka","8",51.467385,22.741614],["Serock","25",51.563264,22.533202],["Białobrzegi","96",51.63008,22.393394],["Dębiny","64",51.511066,22.216717],["Tarkawica","161",51.626995,22.522035],["Zawada","24",51.624581,22.598965],["Meszno","19",51.56331,22.246885],["Luszawa","33",51.576746,22.572134],["Dębiny","8",51.494117,22.23306],["Zawada","30",51.622872,22.598977],["Kamienowola","27",51.584832,22.625926],["Dębica","80",51.638818,22.578879],["Firlej","Spacerowa 8A",51.559762,22.500324],["Tarkawica","130A",51.628674,22.538511],["Dębiny","69",51.506049,22.221494],["Skrobów","26A",51.473136,22.56401],["Leszkowice","4B",51.550831,22.613595],["Lubartów","Olchowa 32",51.462788,22.61673],["Blizocin","42",51.589707,22.211],["Natalin","75",51.507725,22.268837],["Dębica","46",51.653508,22.551429],["Ostrówek-Kolonia","77",51.594956,22.60277],["Gołąb","9",51.512764,22.378631],["Wólka Zabłocka","58C",51.466292,22.725804],["Brzeźnica Książęca-Kolonia","57",51.571227,22.701752],["Firlej","Rynek 29",51.557906,22.511248],["Antoniówka","15A",51.580513,22.659037],["Przypisówka","145",51.536809,22.562773],["Leszkowice","74",51.553905,22.595567],["Leszkowice","19",51.550436,22.608152],["Lubartów","Stefana Żeromskiego 16a",51.460937,22.599378],["Zagrody Łukówieckie","26A",51.584744,22.50805],["Rudzienko","264",51.504843,22.324638],["Lubartów","Lipowa 37a",51.4615,22.597796],["Antoniówka","43A",51.579829,22.675967]]}};
+const stories900={
+ garage:['garage','P','Mieszkaniec czuje dym na klatce. Dym wydobywa się z drzwi do garażu podziemnego.','Dwa auta na poziomie −1. Sprawdzamy pozostałe klatki.','Proszę o wsparcie do ewakuacji i zapas butli.'],
+ rail:['rail','MZ','Auto unieruchomione na przejeździe. Kierowca odczytuje oznaczenie z żółtej naklejki.','Auto nadal na torze, kierowca poza pojazdem. Czy jest potwierdzenie od kolei?','Wjazd od drugiej strony wymaga osobnego zabezpieczenia.'],
+ kayak:['river','MZ','Pusty kajak na Wiśle, w środku plecak i telefon. Świadek nie widzi właściciela.','Kajak odnaleziony przy brzegu. Sprawdzamy linię brzegową.','Brak kontaktu z właścicielem. Potrzeba łodzi i grupy wodno-nurkowej.'],
+ silo:['silo','P','Rolnik zgłasza zapach spalenizny i dym nad suszarnią ziarna.','Ogień wewnątrz zbiornika. Trzeba uzgodnić z gospodarzem opróżnienie suszarni.','W trakcie rozładunku znajdujemy kolejne zarzewia. Konieczna podmiana ludzi.'],
+ flight:['airport','MZ','Lotnisko zgłasza usterkę samolotu. Planowane lądowanie za 12 minut. Proszą o koncentrację przy terminalu.','Jesteśmy przy terminalu. Kontakt z lotniskową strażą nawiązany.',''],
+ waste:['park','P','Dym z zabudowy śmieciarki. Kierowca przemieszcza się do miejsca postoju.','Pożar w przestrzeni ładunkowej. Potrzebny przedstawiciel odbiorcy odpadów.','Pojazd stoi. Pozostaje dogaszenie i przekazanie odpadów.'],
+ child:['park','MZ','Dziecko zamknięte w samochodzie. Zgłaszający nie widzi opiekuna.','Jesteśmy przy samochodzie. Sprawdzamy stan dziecka.',''],
+ gas:['bus','MZ','Koparka podczas robót ziemnych uszkodziła gazociąg. Słychać syk, czuć gaz.','Gaz uchodzi przy zabudowaniach. Potrzebuję gazowników i Policji do zamknięcia ulicy.','Ewakuacja mieszkańców dwóch budynków. Oczekujemy na odcięcie gazu.'],
+ coach:['bus','P','Kierowca zgłasza pożar autobusu. Według niego wszyscy wysiedli.','Pali się komora silnika. Trwa liczenie pasażerów.','Opiekun grupy zgłosił brak jednego dziecka. Ustal listę pasażerów.'],
+ party:['hall','MZ','Podczas wesela kilku gości zasłabło. Zgłaszająca nie zna liczby poszkodowanych.','Dwie osoby wymagają pomocy. Sprawdzamy pozostałych uczestników.','Kolejne osoby zgłaszają dolegliwości. Proszę o kontakt z dyspozytorem medycznym.'],
+ plant:['factory','P','Nocna zmiana zgłasza dym w hali. Ochrona nie ma dostępu do części pomieszczeń.','Hala zadymiona. Ustal z administratorem listę pracowników i dostęp do pomieszczeń.','Kierownik zmiany nie doliczył się dwóch pracowników.'],
+ machine:['farm','MZ','Pracownik uwięziony w maszynie rolniczej. Zgłaszający nie może go uwolnić.','Jedna osoba uwięziona. Proszę o ZRM, sprawdzamy dostęp do poszkodowanego.','Utrudniony dostęp. Potrzebuję wsparcia ratownictwa technicznego.'],
+ ruin:['ruin','MZ','Częściowe zawalenie pustostanu. Świadek widywał tam ludzi.','Zawalony strop. Nie mamy potwierdzenia, czy ktoś został w środku.','Świadek widział człowieka przed zawaleniem. Proszę o grupę poszukiwawczą i nadzór budowlany.'],
+ farms:['farm','P','Pożar stodoły. Wiatr przenosi iskry na sąsiednie gospodarstwo.','Płonie budynek gospodarczy. Sprawdzamy zagrożone zabudowania.','']
+};
+function rows900(k){
+ if(k==='flight')return isSwidnik?[['Świdnik','Port Lotniczy Lublin',51.2356342,22.7151628]]:[];
+ if(k==='kayak')return geo837.sites[currentCountyId]?.['Wisła']||[];
+ return places900[currentCountyId]?.[stories900[k][0]]||[];
+}
+function new900(id,k,base){
+ const town=base?.city,capital=isDistrictDesk?deskPlace:'Lublin';
+ const rows=rows900(k).filter(([city,a,y,x])=>locationsDatabase[city]&&(!town||((city===capital)===(town===capital)&&(!isSwidnik||city!=='Piaski')&&(!isPulawy||city===town||!districtTowns.has(town)&&!districtTowns.has(city))))&&getJRGForCoordinates(y,x)&&(!base||cprPointFresh(city,a,y,x)));
+ if(!rows.length)return;
+ const [city,a,lat,lng]=outingPick(rows),[,type,brief]=stories900[k];
+ const code=k==='rail'?'SIM-'+(rows900(k).findIndex(r=>r[2]===lat&&r[3]===lng)+1).toString().padStart(3,'0'):'';
+ const street=k==='flight'?a:k==='rail'?'Przejazd '+code+' • okolice '+a:'Okolice '+a;
+ const at=simClockSeconds,desc=brief+(code?' Numer w symulatorze '+code+'.':'')+(k==='flight'?' ETA '+formatGameTime(at+720)+'.':'');
+ const data={k,at,code};
+ if(k==='waste'){
+  const dest=(PRG_ADDRESS_DATA[city]||[]).filter(r=>r[0]&&haversineKm(lat,lng,r[2],r[3])<1.6&&haversineKm(lat,lng,r[2],r[3])>.25&&getJRGForCoordinates(r[2],r[3]));
+  if(!dest.length)return;
+  const start=outingPick(dest);data.dest=[lat,lng,street];data.from=start.slice(2,4);
+ }
+ const point=data.from||[lat,lng];
+ return {id,city,street:data.from?prgAddress(PRG_ADDRESS_DATA[city].find(r=>r[2]===point[0]&&r[3]===point[1])):street,lat:point[0],lng:point[1],jrg:getJRGForCoordinates(...point),type,subtype:inferIncidentClassification(desc,type).subtype,desc,caller:k==='flight'?'Służba lotniskowa':generateRandomPolishCaller(),dispatchKind:'case900',scenario:true,case900:data,approximate:false,isExpressway:false};
+}
+function inject900(c){
+ if(c.dispatchKind||c.isExpressway||c.search||c.openLine||c.wx87||c.relatedId||monitoringCall(c)||isStormWeather()||Math.random()>.22)return;
+ const bag=Object.keys(stories900).filter(k=>!(regional.recent900||[]).includes(k)&&(k!=='plant'||isSimulationNight())&&(k!=='party'||getSimulationClockParts().hour>=15)&&(k!=='flight'||Math.random()<.14));
+ while(bag.length){
+  const k=bag.splice(Math.floor(Math.random()*bag.length),1)[0],next=new900(c.id,k,c);
+  if(!next)continue;
+  for(const key of Object.keys(c))delete c[key];
+  Object.assign(c,next);regional.recent900=[...(regional.recent900||[]),k].slice(-5);
+  rememberCprPoint(c);return;
+ }
+}
+function bind900(e,p){
+ if(!p.case900||p.city!==e.city||p.street!==e.street||p.type!==e.type)return;
+ const x=e.case900={...p.case900,roll:Math.random(),stage:0};
+ e.storyChecked=e.findingChecked=true;e.falseAlarmCandidate=false;
+ e.recon814=stories900[x.k][3];
+ e.people={injured:({machine:1,party:2})[x.k]||0,dead:0};
+ e.remainingSeconds=({silo:740,plant:530,farms:600,garage:460,ruin:410})[x.k]||200;
+ if(x.k==='flight'){
+  e.point=[e.lat,e.lng];log8(e,'CPR','Koncentracja przy terminalu. ETA '+formatGameTime(x.at+720));
+ }
+ if(x.k==='rail')log8(e,'CPR','Żółta naklejka '+x.code+' • '+e.city+' • '+e.street);
+}
+function report900(e,text){
+ e.developmentReport=text;
+ if(incidentLead(e))actionReport(e,text);else notice90('Karta '+e.id+' • '+text);
+ log8(e,'Sytuacja',text);
+}
+function moveWaste900(e,x,t){
+ if(x.stopped||incidentLead(e)){x.stopped=true;return}
+ if(!x.requested){
+  x.requested=true;
+  getRoadRouting(...x.from,...x.dest.slice(0,2),true).then(result=>{
+   const path=result?.coordinates;
+   if(path?.length>2&&!x.stopped)x.path=Array.from({length:6},(_,i)=>path[Math.round((path.length-1)*i/5)]);
+  }).catch(()=>{});
+ }
+ const r=Math.min(1,Math.floor((t-x.at)/36)/5);
+ if(r<=0||x.r===r)return;
+ const cars=e.vehicles.filter(v=>['PREP','TRAVEL'].includes(v.phase)&&!v.detachedReturn&&!v.toPoint).map(v=>[v,current22(e,v)]);
+ x.r=r;[e.lat,e.lng]=r<1&&x.path?x.path[Math.round(r*5)]:x.from.map((c,i)=>c+(x.dest[i]-c)*r);
+ for(const [v,a] of cars)reroute22(v,a,[e.lat,e.lng]);
+ if(r===1){
+  x.stopped=true;e.street=x.dest[2];e.revision=(e.revision||0)+1;
+  operationalPhone('update900','Kierowca śmieciarki','Zatrzymałem się. '+e.city+', '+e.street+'.',e.id);
+  report900(e,'Pojazd zatrzymał się. Skorygowano punkt dojazdu.');
+ }
+}
+function service900(e,key){return e.serviceArrivals?.[key]||serviceDone(e,key)}
+function event900(e,t,lead){
+ const x=e.case900;if(!x)return;
+ const k=x.k;
+ if(k==='waste')moveWaste900(e,x,t);
+ if(k==='flight'&&!x.stage&&t>=x.at+720){
+  x.stage=1;x.outcome=x.roll<.25?'Odwołanie zabezpieczenia, samolot skierowano na inne lotnisko.':x.roll<.88?'Samolot wylądował, nikt nie potrzebuje pomocy.':'Awaryjne lądowanie, ośmiu poszkodowanych. Potrzebne dodatkowe siły i ZRM.';
+  e.people.injured=x.roll>=.88?8:0;e.remainingSeconds=e.people.injured?400:15;
+  e.recon814=x.outcome;operationalPhone('update900','Port Lotniczy Lublin',x.outcome,e.id);report900(e,x.outcome);
+ }
+ if(!lead||!e.reconReport||e.closure||e.hold900)return;
+ x.start??=t;
+ if(k==='flight')return;
+ follow900(e,x,t);
+ if(k==='rail'&&!x.contact&&t-x.start>480){x.contact=t+120;actionReport(e,'Dyspozytor kolejowy powiadomiony przez CPR. Czekamy na potwierdzenie.')}
+ if(k==='rail'&&x.contact&&t>=x.contact&&!x.confirmed){x.confirmed=true;report900(e,'Dyspozytor kolejowy potwierdził wstrzymanie ruchu przy '+x.code+'.')}
+ if(x.stage===0&&t-x.start>=96){
+  x.stage=1;let msg=stories900[k][4];
+  if(k==='child'){
+   const risk=(t-x.at>600||Number(currentWeather?.temp??currentWeather?.temperature)>25);
+   e.people.injured=+(x.roll<(risk?.82:.25));msg=e.people.injured?'Dziecko wymaga pomocy medycznej. Potwierdź ZRM.':'Opiekun jest na miejscu. Dziecko przytomne, przekazujemy do oceny.';
+  }
+  if(k==='kayak'&&x.roll<.42){msg='Policja odnalazła właściciela na brzegu. Kończymy sprawdzanie.';e.remainingSeconds=25;x.found=true}
+  if(k==='party')e.people.injured+=1+Math.floor(x.roll*8);
+  if(k==='machine'&&x.roll>=.75){e.people.critical=true;msg+=' Ustal z dyspozytorem medycznym możliwość zadysponowania LPR.'}
+  if(k==='machine'&&x.roll<.5)msg='Uzyskaliśmy dostęp, wystarczą siły na miejscu. Potwierdź ZRM.';
+  if(k==='ruin'&&x.roll<.45)msg='Policja ustaliła miejsce pobytu osoby widzianej w pustostanie. Budynek sprawdzi nadzór.';
+  if(k==='garage'||k==='plant'){
+   operations846(e,'Rota I',lead.id,'Mamy osobę przy wyjściu, potrzebna pomoc.');
+   e.people.injured++;x.relay=t+36;
+  }
+  if(k==='silo'&&!x.contact)msg='Wciąż czekamy na sprzęt gospodarza. Ustal możliwość podstawienia ładowarki.';
+  if(k==='farms'){
+   const wind=activeWeatherEpisode?.started&&wxHere87(e,activeWeatherEpisode)?Number(activeWeatherEpisode.gust)||0:parseFloat(currentWeather?.wind)||0;
+   const spread=!e.contained&&(t-x.at>720||wind>28||x.roll<.38)&&atScene(e).length<4;
+   msg=spread?'Ogień przeszedł na sąsiednie zabudowania. Potrzebujemy kolejnych sił.':'Udało się utrzymać obronę sąsiednich budynków.';
+   if(spread){
+    const row=(PRG_ADDRESS_DATA[e.city]||[]).filter(r=>{const km=haversineKm(e.lat,e.lng,r[2],r[3]);return km>.03&&km<.45}).sort((a,b)=>haversineKm(e.lat,e.lng,a[2],a[3])-haversineKm(e.lat,e.lng,b[2],b[3]))[0];
+    if(row){x.spread=row.slice(2,4);msg+=' '+prgAddress(row)+'.'}
+    e.fireStage=Math.max(2,e.fireStage||0);e.remainingSeconds+=250;
+   }
+  }
+  if(k==='coach'||k==='party'||k==='plant')operationalPhone('update900',k==='coach'?'Opiekun grupy':k==='party'?'Organizator wesela':'Ochrona zakładu',msg,e.id);
+  if(msg)report900(e,msg);
+ }
+ if(x.relay&&t>=x.relay){delete x.relay;report900(e,'Rota wyprowadziła poszkodowanego. Potwierdź dodatkowy ZRM.')}
+ if(x.stage===1&&t-x.start>=420){
+  x.stage=2;
+  const more={coach:x.contact?'Lista sprawdzona. Dziecko jest z drugą grupą.':'Trwają poszukiwania dziecka. Potrzebna Policja.',plant:x.contact?'Administrator przekazał klucze i listę. Pracownicy opuścili halę.':'Bez wykazu sprawdzamy dalsze pomieszczenia.',gas:service900(e,'gas')?'Gazownicy zabezpieczyli sieć.':'Brak potwierdzenia od gazowników. Ulica nadal wyłączona.',silo:x.contact?'Ładowarka na miejscu, opróżniamy zbiornik.':'Rozładunek będzie dłuższy, nie mamy ładowarki.',kayak:x.found?'Właściciel bezpieczny.':atScene(e).some(v=>v.gear||/łód|ponton/i.test(v.name))?'Załoga łodzi sprawdza następny odcinek.':'Proszę o sprawdzenie kolejnego odcinka rzeki przez sąsiednią komendę.'};
+  if(more[k]){if(!x.contact&&['silo','plant','coach'].includes(k))e.remainingSeconds+=120;report900(e,more[k])}
+ }
+}
+const contact900={rail:['Dyspozytor kolejowy','Przyjęto identyfikator przejazdu. Oddzwonimy po potwierdzeniu zatrzymania ruchu.'],coach:['Przewoźnik','Sprawdzimy listy obu grup.'],plant:['Administrator zakładu','Przywożę klucze i wykaz pracowników.'],silo:['Gospodarz','Organizuję ładowarkę i ciągnik z przyczepą.'],kayak:['Sąsiednia komenda','Sprawdzimy niższy odcinek rzeki.'],flight:['Służba lotniskowa','Zbiórka przy terminalu. Oczekujcie na informację o lądowaniu.']};
+const supplies900=['Paliwo','Butle','Posiłki','Zmiana ratowników','Oświetlenie','Namiot','Miejsce odpoczynku'];
+function order900(e,action,operator){
+ if(!e||e.status!=='ACTIVE'||e.type==='PZR'||e.regionalTrip||e.plannedOuting)throw Error('Karta niedostępna.');
+ const x=e.case900,t=simClockSeconds;
+ if(x?.k==='rail'&&typeof action==='string'&&/^rail[AB]\|/.test(action)){
+  const [side,id]=action.split('|'),v=e.vehicles.find(a=>a.id===id&&!a.detachedReturn&&!a.toPoint&&['TRAVEL','PREP'].includes(a.phase)&&unitExactLocations[a.unitName]);
+  if(!v)throw Error('Zastęp już nie jest w drodze.');
+  const ends=railSides900(e);
+  if(!ends)throw Error('Brak dwóch potwierdzonych dojazdów w pobliżu przejazdu.');
+  const via=ends[side==='railA'?0:1],pos=current22(e,v);
+  v.access6='Strona '+side.at(-1)+' od '+prgAddress(via);v.approach900=true;
+  reroute22(v,pos,[e.lat,e.lng],[via.slice(2,4),[e.lat,e.lng]]);
+  log8(e,v.id,v.access6);incidentUpdate(e,v,'Przyjąłem. '+v.access6+'.',currentCountyCallsign,true);return;
+ }
+ if(action==='contact'&&x&&!x.contact&&contact900[x.k]){
+  const [label,msg]=contact900[x.k];
+  x.contact=t+120;
+  const call=operationalPhone('update900',label,msg,e.id,{status:'active',owner:operator,logs:[label+' — '+msg]});
+  log8(e,label,msg);return call.key;
+ }
+ if(action==='guard'&&e.hold900&&!e.hold900.unit){
+  const keep=guardCrew(atScene(e));
+  if(!keep||e.vehicles.some(v=>v.run90||v.phase==='ONSITE'&&v.specialistKind))throw Error('Do dozoru potrzebna jest dostępna OSP bez trwających zadań specjalnych.');
+  leaveGuard(e,keep,'Decyzja stanowiska o pozostawieniu dozoru.');
+  e.hold900.unit=keep.id;log8(e,'Dozór',keep.id);return;
+ }
+ if(supplies900.includes(action)&&e.logistics900?.[action]?.state==='need'){
+  const item=e.logistics900[action];
+  item.state='sent';item.due=t+600+Math.floor(Math.random()*16)*60;
+  log8(e,'Logistyka',action+' • transport organizowany przez zaplecze • ETA '+formatGameTime(item.due));return;
+ }
+ throw Error('Polecenie już wykonane lub niedostępne.');
+}
+function logistics900(e,t){
+ const elapsed=t-(e.work900??=t),on=atScene(e);
+ if(!e.logistics900&&(on.length<4||elapsed<1800))return;
+ const items=e.logistics900??={};
+ for(const [name,it] of Object.entries(items))if(it.state==='sent'&&it.due<=t){
+  it.state='done';actionReport(e,'Zaplecze dotarło. '+name+' na miejscu.');log8(e,'Zaplecze',name+' • zrealizowano');
+  if(name==='Zmiana ratowników')for(const v of on)if(ospOnCard861(v))v.onsiteSinceGame=t;
+ }
+ if(t<(e.nextLog900||0)||on.length<4)return;
+ const thresholds=[3600,1800,7200,10800,1800,4800,6000];
+ const next=supplies900.find((a,i)=>!items[a]&&elapsed>=thresholds[i]&&(i!==1||e.type==='P')&&(i!==4||isSimulationNight()));
+ if(next){
+  items[next]={state:'need',at:t};e.nextLog900=t+900;
+  actionReport(e,'Potrzebujemy wsparcia logistycznego. '+next+' — możesz to zorganizować?');log8(e,'KDR','Zapotrzebowanie • '+next);
+ }
+}
+function delay900(e){
+ const x=e.case900,t=simClockSeconds;
+ if(e.hold900)return false;
+ if(x&&e.remainingSeconds<=2){
+  if(x.k==='flight'&&!x.stage)return true;
+  if(x.k==='rail'&&!x.confirmed){
+   if(!x.contact&&t-x.start>480){x.contact=t+120;actionReport(e,'Kontakt z koleją przez CPR, czekamy na potwierdzenie.')}
+   return t-x.start<1200;
+  }
+  if(x.k==='gas'&&!service900(e,'gas')&&t-x.start<3000)return true;
+  if(x.k==='kayak'&&!x.found&&t-x.start<2100)return true;
+ }
+ return !!(e.logistics900&&Math.floor(t/12)%2&&Object.values(e.logistics900).some(it=>it.state!=='done'&&t-it.at>600));
+}
+function transfer900(e,on,osp){
+ if(e.hold900){
+  if(simClockSeconds<e.hold900.until){e.remainingSeconds=2;return true}
+  e.handover='Przekazano miejsce • '+e.hold900.to+' • '+getSimulationTimeOnly();
+  log8(e,'Przekazanie',e.handover);actionReport(e,e.handover);delete e.hold900;return false;
+ }
+ if(e.closure||e.inquiry||e.guardChecked900)return;
+ e.guardChecked900=true;
+ const k=e.case900?.k,building=/budyn|stod[oó]ł|pustostan|magazyn|hali|garaż/i.test(e.desc);
+ if(!['ruin','plant','farms','silo','garage'].includes(k)&&(!building||Math.random()>.24))return;
+ const [why,to]=k==='ruin'?['Czekamy na nadzór budowlany.','przedstawiciel nadzoru']:k==='plant'||k==='garage'?['Administrator jedzie na miejsce.','administrator']:['Właściciel poza krajem. Gmina ustala pełnomocnika.','pełnomocnik właściciela'];
+ e.remainingSeconds=2;e.hold900={until:simClockSeconds+1200+Math.floor(Math.random()*45)*60,to};
+ report900(e,'Zakończyliśmy działania ratownicze. '+why+(osp&&on.length>1?' Zostawić jedną OSP do dozoru?':' Pozostajemy do przekazania.'));return true;
+}
+function style900(v){
+ let hash=serviceDay()|0;
+ for(const c of String(v.unitName||v.id))hash=(Math.imul(hash,31)+c.charCodeAt(0))|0;
+ return Math.abs(hash)%4;
+}
+function ack900(v){return ['Przyjąłem.','Zrozumiałem, dziękuję.','Prawidłowo.', 'Dobra, przyjąłem.'][style900(v)]}
+function radioTick900(e,t,lead){
+ const cars=incoming861(e).filter(v=>!v.pending83&&!v.roadStop&&!v.detachedReturn&&!v.reliefFor&&!v.staged&&!v.specialistKind&&v.travelTime>8&&unitExactLocations[v.unitName]);
+ if(!e.approach900&&cars.length>=2&&!cars[1].access6&&!cars[1].via22&&!e.road822&&!e.search&&!e.point&&!e.case900?.dest&&Math.random()<.022){
+  const [a,b]=cars,from=current22(e,b),to=[e.lat,e.lng];
+  const options=(PRG_ADDRESS_DATA[e.city]||[]).filter(r=>{const km=haversineKm(e.lat,e.lng,r[2],r[3]);return r[0]&&km>.08&&km<.45&&km+haversineKm(...from,r[2],r[3])<haversineKm(...from,...to)+.35});
+  const via=outingPick(options);
+  if(!via)e.approach900={done:true};
+  if(via&&!b.via22){
+   const road=prgAddress(via);
+   e.approach900={a:a.id,b:b.id,road,at:t+24,pt:via.slice(2,4)};
+   incidentUpdate(e,a,code88(b)+' dla '+code88(a)+', dasz radę podjechać od strony '+road+'?',radioVehicleLabel(b.id),true);
+  }
+ }
+ const z=e.approach900;
+ if(z&&!z.done&&t>=z.at){
+  z.done=true;const a=cars.find(v=>v.id===z.a),b=cars.find(v=>v.id===z.b);
+  if(a&&b&&!b.via22&&!b.access6){
+   b.approach900=true;b.access6='Dojazd przez '+z.road;reroute22(b,current22(e,b),[e.lat,e.lng],[z.pt,[e.lat,e.lng]]);
+   incidentUpdate(e,b,'Przyjąłem, podjadę przez '+z.road+'.',radioVehicleLabel(a.id),true);
+   log8(e,b.id,b.access6);
+  }
+ }
+ if(!lead||!e.reconReport||e.closure||e.hold900)return;
+ logistics900(e,t);
+ if(!e.quiet900&&!air846.get('event:'+e.id)?.line.length&&!(air846.get('event:'+e.id)?.until>Date.now())&&atScene(e).length>=4&&(e.people?.injured>=2||e.fireStage>=2)&&!pauseRadio89('event:'+e.id)){
+  actionReport(e,'Proszę na chwilę o ciszę na kanale działań, podam sytuację.');e.quiet900=t+48;
+ }
+ if(e.quiet900>0&&t>=e.quiet900){
+  e.quiet900=-1;actionReport(e,(e.developmentReport||e.reconReport)+' Na miejscu '+atScene(e).length+' zastępów. Koniec ciszy na kanale.');
+ }
+ if(!e.ask900&&t-e.work900>180&&cars.length&&!e.quiet900){
+  const v=cars.find(v=>v.travelTime>24&&lift848(v))||cars.find(v=>v.travelTime>45);
+  if(v&&!e.kdrQuestion){e.ask900={id:v.id,at:t};actionReport(e,'Daleko jeszcze '+(lift848(v)?'sprzęt wysokościowy':code88(v))+'?')}
+ }
+ const r=e.reserve900;
+ if(r&&!r.closed&&t>=r.check){
+  const assigned=activeSupportVehicles(e).filter(v=>promised849('heavy',v)&&!r.before.includes(v.id)).length>=r.expected;
+  if(assigned||e.contained||e.overhaul){r.closed=true;r.note=assigned?'Drugi ciężki zadysponowany.':'Zakończono oczekiwanie na wsparcie.'}
+  else if(e.fireStage>r.stage||e.pump850?.dry||waterGap(e)>0||e.case900?.spread){
+   r.closed=true;r.note='KDR pyta o drugi ciężki '+r.from+'.';actionReport(e,'Aktualna jeszcze możliwość zadysponowania ciężkiego '+r.from+'? Sytuacja się pogorszyła.');
+  }else r.check=t+120;
+ }
+}
+function tick900(e){
+ if(e.status!=='ACTIVE'||e.plannedOuting||e.regionalTrip||e.type==='PZR'||e.falseAlarmDetected)return;
+ const lead=incidentLead(e),t=simClockSeconds;
+ if(e.status900)for(const [kind,line]of Object.entries(e.status900))if(line.includes('zapowiedziany')&&activeSupportVehicles(e).some(v=>v.phase!=='ONSITE'&&promised849(kind,v)))e.status900[kind]=line.split(' zapowiedziany')[0]+' został przydzielony';
+ if(lead&&e.lastLead900!==lead.id){journal900('Dowodzenie',lead.id,e.lastLead900?'Przejęcie od '+e.lastLead900:'Objęcie dowodzenia',e.id);e.lastLead900=lead.id}
+ event900(e,t,lead);radioTick900(e,t,lead);
+ if(e.child900&&lead&&!e.offered900){
+  e.offered900=true;
+  const v=atScene(e).find(v=>v!==lead&&!v.specialistKind&&typeof canSpare850==='function'&&canSpare850(e,v));
+  if(v)actionReport(e,'Do drugiego wypadku na końcu zatoru mogę zwolnić '+code88(v)+'. Przedysponujesz go?');
+ }
+}
+function journal900(group,who,text,id){
+ const rows=regional.journal900??=[];
+ rows.push([simClockSeconds,group,String(who||'SWD').slice(0,70),String(text||'').slice(0,220),id??'']);
+ if(rows.length>350)rows.splice(0,rows.length-350);
+}
+function commandLog900(nick,q,e){
+ const name=({alarm:'Alarmowanie',save:'Karta',finish:'Zakończenie',recall:'Powrót',status:'Gotowość',staffCrew:'Obsada',radio:'Radio',main:'Radio',phoneAccept:'Telefon',phoneService:'Telefon',phonePass:'Telefon',operations:'Dowodzenie',order900:'Decyzja',ewid:'Meldunek',group:'Grupy',exercise900:'Scenariusz'})[q.op];
+ if(!name)return;
+ const call=q.key&&swdPhoneCalls.find(c=>c.key===q.key);
+ const msg=({status:q.id+' • '+({red:'wycofany',green:'gotowy',yellow:'ograniczona gotowość'})[q.status],staffCrew:q.unit+' • '+unitsPSP.find(u=>u.name===q.unit)?.vehicles[q.index]?.id+' • '+q.crew+' os.',alarm:q.ids?.join(', '),save:e?getSafePlace(e):q.street,phoneAccept:call?.label,phonePass:call?.label+' → '+q.text,phoneService:serviceTypes[q.service]?.[0],order900:q.action,exercise900:q.kind})[q.op];
+ journal900(name,nick,msg||q.text||q.vehicle||q.action||q.op,e?.id??call?.id);
+}
+function journalPanel900(){
+ const d=extraDialog('Dziennik operacyjny • '+currentCountyCallsign,850);
+ const q=document.createElement('input');q.placeholder='Szukaj po ID, osobie, zastępie lub treści';q.style.width='54%';d.append(q);
+ const select=document.createElement('select');d.append(select);
+ const rows=()=>regional.journal900||[];
+ select.add(new Option('Wszystkie wpisy',''));for(const k of new Set(rows().map(r=>r[1])))select.add(new Option(k,k));
+ extraButton(d,'Zamknij',()=>d.remove());
+ const list=document.createElement('div');list.style.cssText='max-height:55vh;overflow:auto;margin-top:8px';d.append(list);
+ let prev;
+ function draw(){
+  list.replaceChildren();prev=rows().at(-1);
+  for(const [t,k,who,text,id] of rows().slice().reverse()){
+   if(select.value&&select.value!==k||!normalizeRadioText([who,text,id,k].join(' ')).includes(normalizeRadioText(q.value)))continue;
+   const row=opsLine(list,'');row.style.cssText+=';display:grid;grid-template-columns:85px 105px 120px 55px 1fr;overflow-wrap:anywhere';
+   for(const v of [ewTime8(t),k,who,id?'#'+id:'',text]){const cell=document.createElement('span');cell.textContent=v;row.append(cell)}
+  }
+  if(!list.children.length)opsLine(list,'Brak wpisów dla tego filtra.');
+ }
+ select.onchange=q.oninput=draw;draw();
+ const timer=setInterval(()=>{if(!d.isConnected)clearInterval(timer);else if(rows().at(-1)!==prev)draw()},1500);
+}
+function situation900(d,e){
+ const x=e.case900;
+ if(e.child900||e.parent822)opsLine(d,'Powiązana karta wypadku • ID '+(e.child900||e.parent822));
+ if(e.ask900?.answer)opsLine(d,'Odpowiedź o dojeździe '+e.ask900.id+' • '+e.ask900.answer);
+ if(x||e.hold900||e.logistics900||e.reserve900){
+ const go=async action=>{try{const key=await swdRequest({op:'order900',id:e.id,action});d.remove();if(action==='contact')openSwdPhone(key);else openOperations(e.id)}catch(err){alert(err.message)}};
+ if(x){
+  const line=opsLine(d,'Sytuacja • '+(e.developmentReport||e.reconReport||e.desc));
+  if(x.k==='rail'){
+   opsLine(d,x.code+' • '+(x.confirmed?'Ruch wstrzymany':x.contact?'Czekamy na potwierdzenie':'Brak potwierdzenia z kolei'));
+   const rolling=railSides900(e)?e.vehicles.filter(v=>['PREP','TRAVEL'].includes(v.phase)&&!v.toPoint&&!v.detachedReturn&&unitExactLocations[v.unitName]):[];
+   for(const v of rolling){
+    const row=opsLine(d,v.id+' • '+(v.access6||'Dojazd do przejazdu'));
+    for(const side of ['A','B'])extraButton(row,'Strona '+side,()=>go('rail'+side+'|'+v.id));
+   }
+  }
+  if(x.k==='flight'&&!x.stage){
+   const el=document.createElement('b');line.append(el);
+   const count=()=>{const left=Math.max(0,x.at+720-simClockSeconds);el.textContent=' • Do lądowania '+Math.floor(left/60)+' min '+left%60+' s'};
+   count();const timer=setInterval(()=>{if(!d.isConnected)clearInterval(timer);else count()},1000);
+  }
+  if(contact900[x.k]&&!x.contact)extraButton(line,'Zadzwoń • '+contact900[x.k][0],()=>go('contact'));
+ }
+ if(e.hold900){const row=opsLine(d,'Przekazanie • '+e.hold900.to+' • ok. '+formatGameTime(e.hold900.until));
+ if(!e.hold900.unit&&guardCrew(atScene(e)))extraButton(row,'Zostaw OSP i zwolnij pozostałych',()=>go('guard'))}
+ for(const [name,it] of Object.entries(e.logistics900||{})){
+  const row=opsLine(d,name+' • '+({need:'oczekuje',sent:'w drodze do '+formatGameTime(it.due||0),done:'na miejscu'})[it.state]);
+  if(it.state==='need')extraButton(row,'Zorganizuj',()=>go(name));
+ }
+ if(e.reserve900)opsLine(d,'Ustalenia KDR • '+e.reserve900.note);
+ }
+}
+function exercise900(){
+ const d=extraDialog('Scenariusze • bieżąca zmiana',620);
+ opsLine(d,'Wybór uruchamia zgłoszenie CPR w tej rozgrywce. Drugie zdarzenie w zatorze pojawia się w trakcie działań na ekspresówce.');
+ extraButton(d,'Wyszukaj przejazd kolejowy',()=>{const win=extraDialog('Przejazdy • numery symulowane',580);crossing900(win);extraButton(win,'Zamknij',()=>win.remove());d.remove()});
+ for(const [k,row] of Object.entries(stories900))if(rows900(k).length){
+ const b=extraButton(d,row[2],async()=>{try{await swdRequest({op:'exercise900',kind:k});d.remove()}catch(err){alert(err.message)}});
+ b.style.cssText='display:block;width:100%;text-align:left;white-space:normal;height:auto;padding:5px';
+ }
+ extraButton(d,'Zamknij',()=>d.remove());
+}
+function railSides900(e){
+ const dist=r=>haversineKm(e.lat,e.lng,r[2],r[3]);
+ const near=(PRG_ADDRESS_DATA[e.city]||[]).filter(r=>dist(r)>.055&&dist(r)<1.6).sort((a,b)=>dist(a)-dist(b));
+ const a=near[0],b=a&&near.find(r=>angle822(bear822([e.lat,e.lng],a.slice(2,4)),bear822([e.lat,e.lng],r.slice(2,4)))>120);
+ return b?[a,b]:null;
+}
+function crossing900(d){
+ const rows=rows900('rail');if(!rows.length)return;
+ const q=document.createElement('input');q.placeholder='Numer SIM lub miejscowość';q.style.width='65%';d.append(q);
+ const panel=document.createElement('div');panel.style.cssText='max-height:210px;overflow:auto';d.append(panel);
+ const update=()=>{
+ panel.replaceChildren();
+ rows.forEach(([city,addr,y,x],i)=>{
+  const label='SIM-'+String(i+1).padStart(3,'0')+' • '+city+' • okolice '+addr;
+  if(!normalizeRadioText(label).includes(normalizeRadioText(q.value)))return;
+  const row=opsLine(panel,label+' ');
+  extraButton(row,'Mapa',()=>{d.remove();switchMainView('map');setTimeout(()=>{if(leafletMap){leafletMap.setView([y,x],17);const node=document.createElement('b');node.textContent=label;L.popup().setLatLng([y,x]).setContent(node).openOn(leafletMap)}},180)});
+ });
+ };
+ q.oninput=update;update();
+}
+function demand900(e){
+ const k=e.case900.k;
+ const map={garage:['prm'],rail:['rail','police'],gas:['gas','police'],kayak:['wopr','police'],coach:['prm','police'],child:['prm'],party:['prm'],machine:['prm'],ruin:['building'],plant:['prm'],flight:e.people?.injured?['prm','police']:[]};
+ return (map[k]||[]).filter(key=>!e.services?.[key]&&!e.serviceArrivals?.[key]&&!serviceDone(e,key));
+}
+function resource900(e){
+ const k=e.case900.k,cars=activeSupportVehicles(e);
+ if(e.hold900||e.contained||e.overhaul)return 'Wystarczamy.';
+ if(e.type==='P'&&waterGap(e)>0)return waterRequest(e);
+ if(k==='flight'&&!e.case900.stage)return 'Czekamy na informację z lotniska.';
+ if(k==='kayak'&&!e.case900.found&&!cars.some(v=>v.gear||/łód|ponton/i.test(v.name)))return 'Potrzeba łodzi do sprawdzenia nurtu.';
+ if((k==='machine'&&e.case900.roll>=.5||k==='ruin'&&e.case900.roll>=.45)&&!cars.some(v=>v.specialistKind||/SCRt/i.test(v.name)))return 'Potrzebujemy specjalistycznego wsparcia.';
+ const min=({garage:3,plant:3,farms:e.case900.spread?4:3,silo:2,coach:2,ruin:2,gas:2,flight:e.people?.injured?4:1})[k]||1;
+ return cars.length<min?'Potrzebuję jeszcze '+(min-cars.length)+' zast.':'Na tę chwilę wystarczamy.';
+}
+function follow900(e,x,t){
+ if(t-x.start<900||x.resolution)return;
+ const k=x.k;
+ if(!['kayak','coach','gas','ruin','plant','party','machine','rail','child'].includes(k))return;
+ let msg='';
+ if(k==='kayak'&&!x.found){
+  if(x.contact||atScene(e).some(v=>v.specialistKind||v.gear)){msg='Patrol na drugim odcinku odnalazł kajakarza. Przekazujemy go ratownikom.';x.found=true;e.people.injured=1}
+  else if(t-x.start>1900){msg='Policja potwierdza odnalezienie właściciela na brzegu.';x.found=true}
+ }
+ if(k==='coach')msg='Opiekun potwierdził obecność dziecka w drugiej grupie. Wszyscy pasażerowie odnalezieni.';
+ if(k==='gas'&&(service900(e,'gas')||t-x.start>2900))msg='Dyspozytor sieci potwierdził odcięcie gazu. Sprawdzamy budynki przed przekazaniem.';
+ if(k==='ruin')msg=x.roll<.45?'Przeszukanie zakończone. Brak osób pod gruzami.':'Odnaleźliśmy osobę poza strefą zawalenia. Nadzór sprawdza obiekt.';
+ if(k==='plant')msg='Stan pracowników uzgodniony z kierownikiem. Nie ma już osób zaginionych.';
+ if(k==='party')msg='Zakończono weryfikację liczby poszkodowanych. Łącznie '+e.people.injured+' osób.';
+ if(k==='machine')msg=atScene(e).some(v=>v.specialistKind)?'Grupa pomogła uwolnić pracownika.':'Pracownik uwolniony. Oczekujemy na dalsze decyzje ZRM.';
+ if(k==='rail'&&x.confirmed)msg='Auto usunięte z przejazdu, zgłosiliśmy zakończenie prac dyspozytorowi kolei.';
+ if(k==='child'&&e.people.injured&&service900(e,'prm'))msg='Dziecko pod opieką zespołu ratownictwa medycznego.';
+ if(msg){x.resolution=msg;report900(e,msg)}
 }
