@@ -26,7 +26,7 @@ function pickDistrictTown(){
  return town;
 }
 // --- STAŁA WERSJI APLIKACJI SWDST ---
-const APP_VERSION = isDistrictDesk?"SWDST 8.49 • SKKP "+deskPlace:"SWDST 8.49 (Lublin KM PSP - Powiat Lubelski)";
+const APP_VERSION = isDistrictDesk?"SWDST 8.50 • SKKP "+deskPlace:"SWDST 8.50 (Lublin KM PSP - Powiat Lubelski)";
 
 // --- MODUŁ AUDIO ---
 const audioSelekt = new Audio('selekty/selekt.wav'); // OSP spoza KSRG
@@ -3129,7 +3129,8 @@ function updateMapMarkers() {
         const evLng = hasSavedCoordinates ? Number(ev.lng) : fallback[1];
 
         ev.vehicles.forEach((v, vehicleIndex) => {
- if(v.run90&&v.phase==='ONSITE'){const m=v.run90;const p=m.path[Math.round((m.path.length-1)*Math.max(0,Math.min(1,1-m.left/m.total)))];put('travel:'+ev.id+':'+v.id+':water',L.marker(p,{icon:L.divIcon({html:'<b style="background:#083677;color:white;white-space:nowrap;padding:3px">'+v.id+' • WODA</b>'})}).bindPopup(m.state));return;}
+ if(v.run90&&v.phase==='ONSITE'){const m=v.run90;const step=(m.path.length-1)*Math.max(0,Math.min(1,1-m.left/m.total));
+ const a=m.path[Math.floor(step)],b=m.path[Math.ceil(step)],p=a.map((val,i)=>Number(val)+(b[i]-val)*(step%1));put('travel:'+ev.id+':'+v.id+':water',L.marker(p,{icon:L.divIcon({html:'<b style="background:#083677;color:white;white-space:nowrap;padding:3px">'+safe841(v.id)+' • '+safe841(m.state)+'</b>'})}).bindPopup(safe841(m.state)+' • '+Math.round(v.litres850||0)+' / '+capacity850(v)+' l'));return;}
             if ((v.phase === 'TRAVEL' || v.phase === 'RETURN') ) {
                 const unitLoc = unitExactLocations[v.unitName];
                 if (!unitLoc) return;
@@ -3254,7 +3255,7 @@ function updateMapMarkers() {
         }
         for(const v of entry.cars)if(v.pos){
             const back=v.phase==='RETURN';
-            const html='<div style="transform:'+truckShift841(...v.pos)+';background:'+(back?'#3498db':'#e74c3c')+';color:#000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff;border:2px solid '+(back?'#1b4f72':'#78281f')+';border-radius:12px;padding:2px 8px;font:bold 11px Arial;white-space:nowrap;box-shadow:0 0 8px #0009">🚒 '+safe841(v.id)+' ('+(back?'Powrót':'Dojazd')+')</div>';
+            const html='<div style="transform:'+truckShift841(...v.pos)+';background:'+(back?'#3498db':'#e74c3c')+';color:#000;text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff;border:2px solid '+(back?'#1b4f72':'#78281f')+';border-radius:12px;padding:2px 8px;font:bold 11px Arial;white-space:nowrap;box-shadow:0 0 8px #0009">🚒 '+safe841(v.id)+' ('+(v.water850?safe841(v.water850):back?'Powrót':'Dojazd')+')</div>';
             put('shared:'+key+':'+v.id,L.marker(v.pos,{zIndexOffset:1100,icon:L.divIcon({className:'',html,iconSize:[0,0]})}).bindPopup(line841(v)+'<br>'+place));
         }
     }
@@ -6308,7 +6309,7 @@ function runSimulationTick() {
             if(nightLanding(ev)){updateServices(ev);if(serviceDone(ev,'lpr'))ev.remainingSeconds=0;}
             const allUnitsOnScene = (!ev.search||ev.search.fixed)&&allDispatchedUnitsArrived(ev)&&(!nightLanding(ev)||serviceDone(ev,'lpr'));
             if (ev.type !== 'PZR' && allUnitsOnScene && !ev.recognitionPending && ev.remainingSeconds > 0) {
-                if(!(ev.local837?.kind==='forest'&&!ev.local837.found&&ev.remainingSeconds<=2)&&!hold90(ev)&&(!ev.flow90||ev.flow90.ready||ev.contained||ev.overhaul||ev.flow90.rounds>0||simClockSeconds%36===0)&&!heightPaused87(ev)&&(!grassWork(ev)||grassStaff(ev,atScene(ev)).sufficient||simClockSeconds%24===0))ev.remainingSeconds--; needsRender = true;
+                if(!(ev.local837?.kind==='forest'&&!ev.local837.found&&ev.remainingSeconds<=2)&&!hold90(ev)&&(!ev.pump850?.dry||simClockSeconds%60===0)&&(!ev.flow90||ev.flow90.ready||ev.contained||ev.overhaul||ev.flow90.rounds>0||simClockSeconds%36===0)&&!heightPaused87(ev)&&(!grassWork(ev)||grassStaff(ev,atScene(ev)).sufficient||simClockSeconds%24===0))ev.remainingSeconds--; needsRender = true;
             } else if (ev.type !== 'PZR' && allUnitsOnScene && !ev.recognitionPending && ev.remainingSeconds === 0) {
                 if(hold90(ev)||ev.awaitingProvince&&reportDue(ev))return;
                 if(ev.awaitingProvince){delete ev.awaitingProvince;triggerEventFinishAndReturn(ev);needsRender=true;return;}
@@ -9923,7 +9924,7 @@ function waterValue(v){
 function waterGap(e,includeMoving=false){
  if(grassWork(e))return false;
  const w=e.waterSupply;
- if(!w||e.overhaul||e.status==='FINISHED')return 0;
+ if(!w||w.resolved||e.flow90?.ready||e.overhaul||e.status==='FINISHED')return 0;
  return Math.max(0,w.need-activeSupportVehicles(e).filter(x=>!w.before.includes(x.id)&&(includeMoving||x.phase==='ONSITE')).reduce((n,x)=>n+waterValue(x),0));
 }
 function waterRequest(e){
@@ -9971,7 +9972,7 @@ function sceneChanges(e,v){
  const large=/hal[aię]|magazyn|zaklad|rozleg|wielkopow|lasu|stod|gospodarcz/.test(d);
  const engines=on.filter(x=>/^G(C|L)?BA/i.test(x.name)).length;
  const shortage=grassWork(e)?!grassStaff(e,on).sufficient:engines<(large?3:2)||missing835(e,on)>0;
- if(!grassWork(e)&&!e.waterChecked&&elapsed>=180&&(large||/domu|budyn|dach|kamienic|poddasz|mieszkan|las |stog/.test(d))){
+ if(!e.pump850&&!grassWork(e)&&!e.waterChecked&&elapsed>=180&&(large||/domu|budyn|dach|kamienic|poddasz|mieszkan|las |stog/.test(d))){
   e.waterChecked=true;
   if(Math.random()<(large?.50:.22)&&!on.some(x=>waterValue(x)>=4)){
    e.waterSupply={need:large?4:2,before:on.map(x=>x.id)};
@@ -10681,6 +10682,13 @@ function openOperations(id=selectedEvIdForRadio){
  if(e.chain)opsLine(d,'Powiązane z kartą '+e.chain);
  if(e.cancelDecision)opsLine(d,'Decyzja po odwołaniu zgłoszenia • '+e.cancelDecision);
  if(e.cprUpdate)opsLine(d,'Uzupełnienie CPR • '+e.cprUpdate);
+ if(e.pump850){
+  opsLine(d,'Woda • '+balance850(e));
+  opsLine(d,'Hydrant • '+(e.pump850.source||'rozpoznanie')+' • kursy '+(e.flow90?.rounds||0));
+  for(const car of activeSupportVehicles(e).filter(v=>v.phase==='ONSITE'&&capacity850(v)))
+   opsLine(d,car.id+' • '+Math.round(car.litres850??capacity850(car))+' / '+capacity850(car)+' l • '+(car.run90?.state||'na miejscu'));
+ }
+ if(e.reserve850?.asked&&!e.reserve850.closed)opsLine(d,'KDR prosi o gotowość dwóch GCBA. Bez wyjazdu.');
  if(e.reconReport&&sizeText849(e))opsLine(d,'Rozpoznanie KDR • '+sizeText849(e)+(e.size849?.initial?' Wcześniejszy meldunek • '+e.size849.initial+' m.':''));
  for(const k of Object.keys(e.promises849||{}))opsLine(d,'Oczekiwanie na potwierdzenie • '+({heavy:'GCBA',lift:'SH / SD',medium:'GBA',osp:'OSP',team:'dodatkowy zastęp'})[k]);
  if(e.lodged)opsLine(d,'Zamówione miejsca noclegowe – '+e.lodged);
@@ -12198,8 +12206,8 @@ function extraScene83(e){
  }
  if(!e.reconReport||!incidentLead(e))return;
  if(e.type==='P'&&!e.contained&&!grassWork(e)&&!e.intake83&&/budyn|stod|hal[ai]|magazyn|domu|mieszkan|dach|gospodar|stog|zaklad|poddasz|kamienic|lasu/.test(desc)){
-  if(!e.waterChecked&&!e.waterSupply&&!/lasu/.test(desc)&&e.remainingSeconds>60)return;
-  const remote=e.waterSupply&&!e.waterSupply.resolved||/lasu/.test(desc);
+  if(!e.waterChecked&&!e.waterSupply&&(e.pump850||!/lasu/.test(desc)&&e.remainingSeconds>60))return;
+  const remote=e.waterSupply&&!e.waterSupply.resolved||!e.pump850&&/lasu/.test(desc);
   e.intake83=remote?'Ustalam punkt czerpania wody przy sprawnym hydrancie na dojeździe od strony jednostki. Kolejne wozy kierować tam po wodę.':'Sprawdziliśmy hydrant przy wjeździe na posesję, wydajność wystarczająca. Kolejny zastęp do zasilania pierwszego wozu.';
   actionReport(e,e.intake83);log8(e,'KDR',e.intake83);
   for(const car of cars)if(car.phase==='TRAVEL'&&waterValue(car))car.waterNote83=e.intake83;
@@ -14673,39 +14681,50 @@ async function go90(p){
 }
 function supply90(e,lead){
  const t=simClockSeconds;
- if(!e.waterSupply||grassWork(e)||e.type!=='P')return;
+ if((!e.waterSupply||grassWork(e)||e.type!=='P')&&!e.vehicles.some(v=>v.run90))return;
  const f=e.flow90??={rounds:0,info:'Rozpoznajemy punkt czerpania.',due:t+120};
- const end=e.contained||e.overhaul||e.remainingSeconds<35;
+ const end=!e.waterSupply||e.type!=='P'||e.contained||e.overhaul||e.remainingSeconds<35;
  for(const v of e.vehicles){
   let m=v.run90;if(!m)continue;
   if(v.phase!=='ONSITE'){delete v.run90;continue}
   if(!m.fill&&trafficWait(e,{...v,trafficSeen:m.seen,travelGeometry:m.path,travelTime:m.left,baseRouteSeconds:m.total}))continue;
+  if(m.fill)v.litres850=Math.min(capacity850(v),(v.litres850||0)+200);
   if(--m.left>0)continue;
   if(m.back){
-   f.rounds++;delete v.run90;v.next90=t+144;
+   f.rounds++;v.litres850=capacity850(v);delete v.run90;v.next90=t+144;
    f.info=label88(v)+' wraca z wodą. Kursów łącznie '+f.rounds+'.';
    incidentUpdate(e,v,'Woda na miejscu'+(end?'.':', po zrzucie jedziemy ponownie.'),radioVehicleLabel(lead.id),true);
-  }else if(!m.fill){m.fill=true;m.left=m.total=12;m.path=[m.path.at(-1),m.path.at(-1)];m.state='Napełnianie'}
-  else{m.fill=false;m.back=true;m.left=m.total=f.sec;m.path=f.path.slice().reverse();m.state='Powrót z wodą'}
+  }else if(!m.fill){m.fill=true;m.left=m.total=Math.max(1,Math.ceil((capacity850(v)-(v.litres850||0))/200));m.path=[m.path.at(-1),m.path.at(-1)];m.state='Napełnianie'}
+  else{v.litres850=capacity850(v);m.fill=false;m.back=true;m.left=m.total=f.sec;m.path=f.path.slice().reverse();m.state='Powrót z wodą'}
  }
  if(end||t<f.due)return;
  const on=atScene(e);
  if(!f.mode){
-  const source=on.find(v=>v.travelGeometry?.length>2);
+  const source=on.find(v=>v.travelGeometry?.length>=2);
   if(!source||on.some(v=>/wężow|^SW\b/i.test(v.name))||Math.random()<.25){
    f.mode='line';f.due=t+420;f.info='Rozwijamy magistralę od drugiego hydrantu.';actionReport(e,f.info);return;
   }
   const route=source.travelGeometry,pt=route.at(-1);let i=route.length-2;
   while(i>0&&haversineKm(...route[i],...pt)<1)i--;
-  f.path=route.slice(i).reverse();f.sec=Math.max(10,Math.round(source.baseRouteSeconds*(f.path.length-1)/route.length)||18);
-  f.mode='cars';f.info='Punkt czerpania na trasie dojazdu, około '+haversineKm(...route[i],...pt).toFixed(1)+' km od nas. Organizuję dowożenie.';actionReport(e,f.info);
+  f.path=route.slice(i).reverse();
+  if(f.path.length===2){
+   const [a,b]=f.path,km=haversineKm(...a,...b);
+   const ratio=Math.min(1,1/Math.max(.001,km));
+   f.path=Array.from({length:21},(_,j)=>a.map((p,k)=>p+(b[k]-p)*ratio*j/20));
+  }
+  const km=f.path.slice(1).reduce((sum,p,j)=>sum+haversineKm(...f.path[j],...p),0);
+  f.sec=Math.max(10,Math.round(km*10));
+  f.mode='cars';f.info='Punkt czerpania na trasie dojazdu, około '+haversineKm(...f.path.at(-1),...pt).toFixed(1)+' km od nas. Organizuję dowożenie.';actionReport(e,f.info);
  }
  if(f.mode==='line'){
-  if(on.filter(v=>waterValue(v)).length>=2&&!f.ready){f.ready=true;e.waterSupply.resolved=true;f.info='Magistrala pracuje, zasilanie ciągłe.';actionReport(e,f.info)}
+  if(on.some(v=>waterValue(v))&&!f.ready){f.ready=true;e.waterSupply.resolved=true;f.info='Magistrala pracuje, zasilanie ciągłe.';actionReport(e,f.info)}
   return;
  }
  if(e.vehicles.filter(v=>v.run90).length>=2)return;
- const car=on.filter(v=>v!==lead&&waterValue(v)&&!(v.next90>t)&&!v.reliefFor&&!v.dutyOfficer).sort((a,b)=>waterValue(b)-waterValue(a))[0];
+ const carriers=on.filter(v=>!v.staged&&!v.toPoint&&capacity850(v));
+ if(carriers.length<2)return;
+ const car=carriers.filter(v=>v!==lead&&!(v.next90>t)&&!v.reliefFor&&!v.dutyOfficer&&!v.sector&&
+  (v.litres850??0)<=capacity850(v)*.25).sort((a,b)=>capacity850(b)-capacity850(a))[0];
  if(car){
   car.run90={path:f.path,left:f.sec,total:f.sec,state:'Dojazd po wodę',seen:{}};
   f.due=t+120;actionReport(e,label88(car)+', pojedź po wodę do punktu czerpania.');
@@ -14726,6 +14745,7 @@ function scene90(e,lead){
  if(e.falseAlarmDetected&&!e.monitoringAlarm&&e.dispatchKind!=='ecall'&&!x.callBack&&e.cprRef){x.callBack=true;status90(e,'Nic tu nie widać. Oddzwoń do zgłaszającego, niech wyjdzie przed posesję.')}
  if(x.callBack&&!x.relay&&elapsed<540&&e.remainingSeconds<3)e.remainingSeconds=3;
  if(e.falseAlarmDetected)return;
+ pump850(e,lead);
  supply90(e,lead);
  if(!x.eta&&elapsed>90){
   const r=e.serviceLog?.find(r=>!r.arrival&&!r.end&&serviceLeft(r)>180&&serviceTypes[r.key]);
@@ -15696,5 +15716,82 @@ function scene849(e){
   e.correction6='Poprawiam po sprawdzeniu dalszego odcinka. '+size+' '+spill849(e,activeSupportVehicles(e)).reason;
   e.reconReport=e.correction6;e.remainingSeconds=Math.max(e.remainingSeconds||0,90);
   log8(e,lead.id,e.correction6);actionReport(e,e.correction6,lead);
+ }
+}
+
+// 8.50 • bilans wody w litrach i czasie symulacji
+function capacity850(v){
+ if(!v)return 0;
+ const name=String(v.name||'').trim();
+ if(/cystern/i.test(name)||v.id==='302[L]82')return 1000*(Number(name.match(/(?:^|\s)([12]\d|3[0-5])(?:\s|\/|$)/)?.[1])||18);
+ if(!/^G(?:C|L)?BA/i.test(name))return 0;
+ const qty=Number(name.replace(',','.').match(/(?:^|\s)(\d+(?:\.\d+)?)\s*\//)?.[1]);
+ return qty>0&&qty<=25?Math.round(qty*1000):/^GCBA/i.test(name)?5000:/^GLBA/i.test(name)?1000:2500;
+}
+function tanks850(e){
+ return atScene(e).filter(v=>!v.staged&&!v.toPoint&&capacity850(v)>0);
+}
+function balance850(e){
+ const w=e.pump850,here=tanks850(e);
+ if(!w)return '';
+ return 'Na miejscu '+Math.round(here.reduce((s,v)=>s+(v.litres850??capacity850(v)),0))+' l • prądy '+w.lines+' • pobór '+w.draw+' l/min • zasilanie '+w.rate+' l/min • zużyto '+Math.round(w.used)+' l.';
+}
+function pump850(e,lead){
+ if(e.type!=='P'||e.falseAlarmDetected||e.finding||e.closure||e.plannedOuting||e.regionalTrip||e.job90||!e.reconReport){if(e.pump850)e.pump850.dry=false;return;}
+ const t=simClockSeconds,cars=tanks850(e);
+ if(!cars.length&&!e.pump850)return;
+ const big=/hal[ai]|magazyn|lasu|stod|zaklad|rozleg/.test(normalizeRadioText(e.desc));
+ const w=e.pump850??={last:t,used:0,hydrant:Math.random(),check:t+120,lines:0,rate:0,draw:0};
+ for(const v of cars)v.litres850??=capacity850(v);
+ const elapsed=Math.max(0,Math.min(60,t-w.last));w.last=t;
+ const working=!e.overhaul&&!e.contained&&!e.falseAlarmDetected&&e.remainingSeconds>2;
+ const engines=cars.filter(v=>/^G/i.test(v.name.trim())).length;
+ const nominal=Math.min(4,(big?2:1)+(e.fireStage||e.growth835||0));
+ w.lines=working?Math.min(nominal,engines*2):0;
+ w.draw=w.lines*(grassWork(e)?100:200);
+ if(working&&t>=w.check&&!w.source){
+  e.waterChecked=true;
+  const fail=e.waterSupply||w.hydrant<(big?.42:.20);
+  if(fail&&!grassWork(e)){
+   w.source=w.hydrant<.12||e.waterSupply?'niesprawny':'słabe ciśnienie';
+   w.local=w.source==='niesprawny'?0:100;
+   e.waterSupply??={need:big?4:2,before:cars.map(v=>v.id)};
+   e.intake83=w.local?'Za małe ciśnienie na hydrancie.':'Hydrant przy miejscu działań niesprawny.';
+   actionReport(e,e.intake83+' Sprawdź możliwość zasilania z innego punktu.',lead);
+  }else{
+   w.source='sprawny';w.local=big?1000:800;
+  }
+ }
+ if(e.waterSupply&&!e.waterSupply.resolved&&w.source==='sprawny'){w.source='awaria';w.local=0}
+ w.rate=e.flow90?.ready?1000:(w.local||0);
+ let delta=(w.draw-w.rate)*elapsed/60;
+ if(!working)delta=0;
+ const expected=w.draw*elapsed/60;
+ // Najpierw opróżnia się wóz przewidziany do dowożenia.
+ const order=cars.slice().sort((a,b)=>Number(a===lead)-Number(b===lead)||capacity850(b)-capacity850(a));
+ for(const v of order){
+  const litres=v.litres850;
+  v.litres850=Math.max(0,Math.min(capacity850(v),litres-delta));
+  delta-=litres-v.litres850;
+ }
+ w.used+=Math.max(0,expected-Math.max(0,delta));
+ const dry=working&&delta>0;
+ if(dry!==!!w.dry){
+  if(working)actionReport(e,dry?'Kończy się woda, ograniczamy podawanie prądów. Potrzebuję zasilania.':'Zasilanie wznowione, wracamy do gaszenia.',lead);
+  w.dry=dry;
+ }
+ if(working&&!e.reserve850&&!e.waterSupply&&e.remainingSeconds>90&&w.source&&engines>=nominal&&
+    (big||e.growth835||e.fireStage)&&evaluateTacticalForces(e).sufficient){
+  e.reserve850={stage:e.fireStage||0,asked:Math.random()<.35};
+  if(e.reserve850.asked)actionReport(e,'Na razie wystarczamy. Przygotuj mi dwóch ciężkich na wypadek rozprzestrzenienia ognia. Jeszcze ich nie wysyłaj.',lead);
+ }
+ const reserve=e.reserve850;
+ if(reserve?.asked&&!reserve.closed){
+  if(!working){reserve.closed=true;actionReport(e,'Sytuacja opanowana, rezerwa ciężkich niepotrzebna.',lead)}
+  else if((e.fireStage||0)>reserve.stage){
+   reserve.closed=true;
+   const missing=Math.max(0,2-incoming861(e).filter(v=>/^GCBA/i.test(v.name)).length);
+   if(missing)actionReport(e,missing===2?'Pożar się rozwija, podeślij teraz te dwa ciężkie.':'Pożar się rozwija, podeślij jeszcze jednego ciężkiego.',lead);
+  }
  }
 }

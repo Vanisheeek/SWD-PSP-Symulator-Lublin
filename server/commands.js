@@ -1514,6 +1514,38 @@ function location847(cards,n){
  if(list.some(x=>has(x.city)))list=list.filter(x=>has(x.city));
  return list.filter(x=>!x.num||x.full===x.num||x.full.endsWith(' '+x.num)).map(x=>x.e);
 }
+function support850(e,n){
+ const enough=/\b(?:wy)?starcz\w*|\bdacie rade\b|\bporadzicie sobie\b/.test(n);
+ const more=/potrzeb|doslac|dysponowac jeszcze|podeslac|poslac jeszcze/.test(n);
+ if(!enough&&(!more||!/sis|sil[ya]|srodk|wsparci|pomoc|zastep|woz|auto/.test(n)))return;
+ if(/nie potrzeb|nie dos|nie podsy|odwol|zawroc/.test(n))return;
+ if(/hydrant|wod[ayęe]|zasilani|czerpani|dowozen|pian|paliw|sorbent|ludzi|osob|ratownik|aparato|pradu|minut|czasu|polic|zrm|karet|butl|weza|wezy/.test(n))return;
+ if(!/\b(?:sis|sil[ya]|srodk\w*|pomoc\w*|wsparci\w*|zastep\w*|woz\w*|aut\w*|sredni\w*|ciezk\w*|g[cl]?ba\w*|sh|sd|osp|jrg|drabin\w*|podnosnik\w*|jada|jedzie|drodze|dacie|poradzicie)\b/.test(n)&&! /^(?:to |czy |tyle |wam )?(?:wy)?starcz\w*$/.test(n))return;
+ if(!e||e.status!=='ACTIVE')return 'Powtórz, do którego zdarzenia?';
+ const cars=activeSupportVehicles(e).filter(x=>!x.dutyOfficer&&!x.toPoint&&!x.staged&&!cargo87(x));
+ if(!incidentLead(e))return 'Jeszcze dojeżdżamy. Po rozpoznaniu podam, czego potrzeba.';
+ const ok=msg=>(enough?'Tak, ':'Nie, ')+msg;
+ const missing=msg=>(enough?'Nie. ':'Tak. ')+msg;
+ if(e.contained||e.overhaul||e.falseAlarmDetected||e.closure||e.finding)return ok('na miejscu wystarczymy.');
+ if(!e.reconReport)return 'Nie wiem jeszcze. Trwa rozpoznanie, zaraz dam znać.';
+ const on=cars.filter(x=>x.phase==='ONSITE');
+ const sent=cars.filter(x=>x.phase==='TRAVEL'||x.phase==='PREP');
+ const trial={...e,vehicles:cars.map(x=>({...x,notified861:e.id}))};
+ const pending=reinforcementStatus(trial);
+ if(pending.startsWith('Nadal potrzebne'))return missing(pending.split('.')[0]+'.');
+ const check=evaluateTacticalForces(trial);
+ if(!check.sufficient){
+  if(windJob848(e)==='lift')return missing('Potrzebuję jeszcze podnośnika albo drabiny.');
+  return missing(detailedSupport(trial,cars));
+ }
+ const gap=e.waterSupply?.resolved||e.flow90?.ready?0:waterGap(trial,true);
+ if(gap)return missing(gap>2?'Potrzebuję jeszcze cysterny albo dwóch ciężkich.':gap===2?'Podeślij jeszcze ciężki do dowożenia wody.':'Podeślij jeszcze jeden gaśniczy do dowożenia wody.');
+ if(pending.startsWith('Wsparcie na miejscu'))return ok('wystarczymy. ')+pending;
+ if(pending.startsWith('Czekamy na'))return ok('czekamy na dojazd.');
+ if(!sent.length||evaluateTacticalForces({...e,vehicles:on}).sufficient&&!waterGap(e)&&!pending)return ok('wystarczymy na miejscu.');
+ if(sent.some(x=>x.phase==='PREP'))return ok('jeśli zadysponowane zastępy dojadą, wystarczymy. Część jeszcze nie wyjechała.');
+ return ok(sent.some(x=>/^GBA/i.test(x.name))&&sent.some(x=>/^GCBA/i.test(x.name))?'średni i ciężki wystarczą.':'z tymi, co jadą, wystarczymy.');
+}
 function forces847(e){
  if(!e)return 'Podaj numer karty.';
  if(e.contained||e.overhaul||e.falseAlarmDetected)return 'Nie, na tę chwilę siły wystarczają.';
@@ -1540,6 +1572,9 @@ async function radio847(q,raw,channel){
  const prefix=n.match(/^(?:(?:lublin|opole|pulawy|lubartow|leczna) )?(?:998|98) (?:dla )?/);
  let body=n.slice(prefix?.[0].length||0).replace(/^(?:dla|wywoluje) /,'');
  const speak=(who,msg,event,extra={})=>{
+  if(event&&who&&incidentLead(event)?.id===who){
+   event.history850=[...(event.history850||[]),{at:simClockSeconds,question:raw.slice(0,250),answer:msg.slice(0,350)}].slice(-30);
+  }
   const name=who?radioVehicleLabel(who):'Radio';
   dispatchLine(channel,currentCountyCallsign,name,raw,true);
   dispatchLine(channel,name,currentCountyCallsign,msg,false);
@@ -1587,6 +1622,11 @@ async function radio847(q,raw,channel){
  const who=target||lead?.id;
  const current=source||(!target&&active.find(e=>e.vehicles.some(v=>v.id===radioLastSender.get('main')?.id&&v.phase==='ONSITE')&&Date.now()-radioLastSender.get('main')?.at<120000));
  if(current&&targets.length<=1){
+  const leader=incidentLead(current);
+  const dialogue=await talk850(current,n,raw,leader);
+  if(dialogue)return speak(leader.id,dialogue,current);
+  const support=support850(current,n);
+  if(support)return speak(incidentLead(current)?.id||target||incoming861(current)[0]?.id,support,current);
   const kdr=incidentLead(current);
   if(kdr&&!question&&!raw.includes('?')){
    const reply=promise849(current,n);
@@ -1734,3 +1774,124 @@ async function radio847(q,raw,channel){
 }
 
 const calls849=new Map();
+
+// 8.50 • ustalenia pozostają przy właściwej karcie
+function roster850(e){
+ return activeSupportVehicles(e).filter(v=>!v.dutyOfficer&&!v.staged&&!v.toPoint&&!cargo87(v));
+}
+function canSpare850(e,v){
+ const lead=incidentLead(e);
+ if(!lead||v===lead||v.run90||v.sector||v.specialistKind||v.phase!=='ONSITE'||!e.reconReport)return false;
+ const left=roster850(e).filter(c=>c!==v&&!c.run90&&c.phase==='ONSITE');
+ if(!left.length)return false;
+ if(e.falseAlarmDetected||e.contained||e.overhaul)return true;
+ const copy={...e,vehicles:left};
+ if(!evaluateTacticalForces(copy).sufficient||waterGap(copy,true)||reinforcementStatus(copy).startsWith('Nadal'))return false;
+ const w=e.pump850;
+ return !w||!capacity850(v)||!w.dry&&left.some(c=>capacity850(c))&&left.reduce((s,c)=>s+(c.litres850??capacity850(c)),0)>=Math.max(0,w.draw-w.rate)*5;
+}
+function offer850(e,kind,n,station,earlier=[]){
+ const cars=roster850(e);
+ const assigned=new Set(cars.map(c=>c.id));
+ const prior=earlier.filter(v=>{
+  const real=[...unitsPSP,...unitsOSP].find(u=>u.name===v.unitName)?.vehicles.find(c=>c.id===v.id);
+  return !assigned.has(v.id)&&real&&paAvailable(real);
+ });
+ const excluded=new Set([...assigned,...prior.map(v=>v.id)]);
+ const distance=v=>{
+  const p=unitExactLocations[v.unitName];
+  return p?haversineKm(e.lat,e.lng,p.lat,p.lng):Infinity;
+ };
+ if(!e.reconReport)return 'Jeszcze rozpoznajemy, za chwilę określę potrzeby.';
+ if(e.contained||e.overhaul||e.falseAlarmDetected)return 'Na tę chwilę nic więcej nie dosyłaj.';
+ const count=/\b(dwa|dwie|dwoch|2)\b/.test(n.replace(/^\d{1,3} (?:l )?\d\d /,''))?2:1;
+ const pool=(station?[station]:[...unitsPSP,...unitsOSP]).flatMap(u=>u.vehicles.filter(v=>!excluded.has(v.id)&&(kind==='engine'?capacity850(v)>0:promised849(kind,v))&&(kind!=='medium'||capacity850(v)>=2000)&&paAvailable(v)&&!getReturningVehicleState(v.id)).map(v=>({...v,unitName:u.name,phase:'TRAVEL'})));
+ if(!pool.length)return 'Nie widzę dostępnego samochodu tego typu. Co możesz mi jeszcze podesłać?';
+ pool.sort((a,b)=>distance(a)-distance(b)||capacity850(b)-capacity850(a));
+ const offer=pool.slice(0,count);
+ if(offer.length<count)return 'Widzę tylko jeden dostępny. Podaj kryptonim drugiego.';
+ const trial={...e,vehicles:[...cars,...prior,...offer]};
+ const proposals=[...prior,...offer].map(({id,unitName,name,phase,obsada})=>({id,unitName,name,phase,obsada}));
+ e.dialog850.proposals=proposals.slice(-6);
+ const total=offer.reduce((s,v)=>s+capacity850(v),0);
+ const replacing=kind==='medium'&&/zamiast|w zamian|za ciezk/.test(n);
+ const heavy=replacing&&[...unitsPSP,...unitsOSP].flatMap(u=>u.vehicles).filter(v=>promised849('heavy',v)&&paAvailable(v)).sort((a,b)=>capacity850(a)-capacity850(b))[0];
+ const required=heavy?capacity850(heavy):5000;
+ const water=e.pump850;
+ const litres=water?Math.max(0,water.draw-water.rate)*5:0;
+ const have=[...cars,...prior].filter(c=>!c.run90).reduce((s,c)=>s+(c.litres850??capacity850(c)),0);
+ const specific=e.reinforcement?.kinds?.some(k=>k.startsWith('ciężki'))&&reinforcementStatus(e).startsWith('Nadal');
+ const label=station?station.name:offer.map(v=>v.id.replace('[L]','-')).join(' i ');
+ if(replacing&&(specific||total<required||waterGap(trial,true)>0||have+total<litres)){e.dialog850.proposals=prior;return 'Nie, potrzebuję ciężkiego. '+label+' mają razem '+total+' l, '+(specific?'a potrzebny jest GCBA.':'przy tej zamianie nadal brakuje zapasu.');}
+ const before={...e,vehicles:[...cars,...prior]};
+ if(!replacing&&evaluateTacticalForces(before).sufficient&&!waterGap(before,true)&&!reinforcementStatus(before).startsWith('Nadal')&&have>=litres){
+  e.dialog850.proposals=proposals.slice(0,prior.length);
+  return prior.length?'Nie, z wcześniej proponowanym wsparciem wystarczymy.':'Na razie wystarczamy, zostaw w rezerwie.';
+ }
+ if(!evaluateTacticalForces(trial).sufficient||waterGap(trial,true)||have+total<litres)
+  return 'Możesz podesłać '+label+', ale to jeszcze nie wystarczy. '+(!evaluateTacticalForces(trial).sufficient?detailedSupport(trial,trial.vehicles):'Potrzebuję więcej wody.');
+ return 'Tak, podeślij '+label+'.'+(total?' Będzie dodatkowo '+total+' l wody.':'');
+}
+async function talk850(e,n,raw,lead){
+ if(!e||!lead||e.status!=='ACTIVE'||e.plannedOuting||e.regionalTrip||e.type==='PZR')return;
+ if(!e.dialog850&&/^(?:a )?jeszcze jed(?:en|nego)\b/.test(n)){
+  const request=normalizeRadioText([e.reconReport,e.developmentReport,...(e.reinforcement?.kinds||[])].filter(Boolean).join(' '));
+  const types=[/ciezk|gcba/.test(request)&&'heavy',/sredni|\bgba\b/.test(request)&&'medium',/podnos|drabin/.test(request)&&'lift'].filter(Boolean);
+  if(types.length===1)e.dialog850={kind:types[0],at:simClockSeconds};
+ }
+ const prev=e.dialog850;
+ if(prev?.release&&simClockSeconds-prev.at<300&&/^(?:tak |to |dobra )?(?:odeslij|zwolnij|oddaj)(?: go)?$/.test(n)&&!raw.includes('?')){
+  const v=roster850(e).find(c=>c.id===prev.release);delete prev.release;
+  if(!v||!canSpare850(e,v))return 'Sytuacja się zmieniła, nie mogę go zwolnić.';
+  release847(e,v);return v.phase==='RETURN'||v.detachedReturn?'Odsyłam '+code88(v)+' do jednostki.':'Nie udało się potwierdzić powrotu.';
+ }
+ const fresh=prev&&simClockSeconds-prev.at<900;
+ if(/^(?:jeszcze |a )?(?:jeden|jednego|drugi|drugiego)(?: tez)?$/.test(n)&&fresh)n='jeszcze jeden';
+ const follow=/^(?:a |to )?(?:jeszcze (?:jednego|jeden|jedna|drugi|dwa)|a drugi|drugiego tez|jeszcze jeden zastep|kolejny|jeszcze jeden tez)$/.test(n);
+ const question=raw.includes('?')||/\b(czy|moge|mozesz|zadysponowac|podeslac|doslac|pasuje|wystarczy|potrzebujesz|starczy)\b/.test(n);
+ const name=n.match(/(?:^| )(?:jedzie do (?:ciebie|was)|jedzie|zadysponowac|zadysponuj|zaalarmuj|podeslac)(?: ci| wam)? (?:osp )?(.+)$/)?.[1];
+ const station=name&&unitsOSP.find(u=>normalizeRadioText(ospRadioName(u).replace(/^OSP /,''))===name);
+ const kind=station?'engine':follow&&fresh?prev.kind:/sredni|\bgba\b/.test(n)?'medium':/ciezk|gcba/.test(n)?'heavy':/podnos|drabin|\b(?:sd|sh)\b/.test(n)?'lift':'';
+ const remember=()=>{e.dialog850={kind,station:station?.name,at:simClockSeconds}};
+ if(/(?:ile|jak|stan|podaj|macie|dziala|sprawny|znalaz|sprawdz|gdzie|jest)/.test(n)&&/hydrant|wody|woda|litrow|pradow|zasilanie|punkt czerpania/.test(n)&&e.pump850&&!/zawroc|odeslij/.test(n)){
+  const w=e.pump850;
+  return (e.flow90?.info||'Hydrant • '+(w.source||'trwa sprawdzanie')+'.')+' '+balance850(e);
+ }
+ if(/(?:mozesz|mozna|dasz rade|zwolnisz|potrzebuje twoj|oddasz|zwolnij|odeslij|oddaj)/.test(n)&&/zwolni|oddaj|oddasz|odeslij|potrzebuje twoj/.test(n)&&kind&&!station){
+  remember();
+  const car=roster850(e).find(v=>promised849(kind,v)&&canSpare850(e,v));
+  if(!car){
+   const same=roster850(e).filter(v=>promised849(kind,v));
+   if(same.some(v=>v.run90))return 'Nie, ten samochód jest w trakcie dowożenia wody.';
+   if(same.some(v=>v.phase==='ONSITE'))return 'Nie, potrzebuję go jeszcze na miejscu.'+(e.pump850?.dry?' Mamy problem z zasilaniem.':'');
+   return 'Nie mam takiego zastępu na miejscu.';
+  }
+  if(!question&&/^(?:\d{1,3} (?:l )?\d\d )?(?:zwolnij|odeslij|oddaj) /.test(n)){
+   release847(e,car);
+   return car.phase==='RETURN'||car.detachedReturn?'Odsyłam '+code88(car)+' do jednostki.':'Nie udało się potwierdzić powrotu.';
+  }
+  e.dialog850.release=car.id;
+  return 'Mogę zwolnić '+code88(car)+'. Potwierdź, czy go odesłać.';
+ }
+ if(station){
+  remember();
+  const assigned=roster850(e).find(v=>v.unitName===station.name);
+  if(!question&&/^(?:\d{1,3} (?:l )?\d\d )?(?:zadysponuj|zaalarmuj) /.test(n)){
+   if(assigned)return 'Ten zastęp jest już na karcie.';
+   const v=station.vehicles.find(v=>capacity850(v)&&paAvailable(v)&&!getReturningVehicleState(v.id));
+   if(!v)return 'Brak dostępnego gaśniczego w '+station.name+'.';
+   try{await applyCommand6({op:'alarm',id:e.id,mode:'digitex',ids:[v.id]})}catch{return 'Nie udało się uruchomić alarmowania. Sprawdź dostępność jednostki.'}
+   return e.vehicles.some(c=>c.id===v.id&&!c.awaitAlarm&&c.phase==='PREP')?'Przyjąłem, alarmowanie '+station.name+'.':'Sprawdź alarmowanie w karcie.';
+  }
+  if(assigned)assigned.notified861=e.id;
+  if(!question)return 'Przyjąłem informację o '+station.name+'.'+(assigned?'':' Jeszcze nie widzę przydziału na karcie.');
+  if(assigned)return 'Już widzę ten zastęp na karcie.';
+ }
+ if(follow&&!kind)return 'Doprecyzuj, jaki zastęp masz na myśli?';
+ if(kind&&(follow||station||/moge (?:ci |wam )?(?:dac|podeslac|wyslac|poslac)|zamiast|w zamian|zadysponowac|podeslac|doslac|pasuje/.test(n))&&!/\bnie\b/.test(n)){
+  remember();
+  return offer850(e,kind,n,station,follow?prev.proposals:[]);
+ }
+ if(kind&&/wystarcz|starcz|jedzie|jada|potrzeb|podesle|dosle|wysle/.test(n))remember();
+ if(/co (?:ci |wam )?(?:obiecalem|mialem podeslac)|o czym rozmawialismy|ostatnie ustalenia/.test(n))return e.history850?.length?'Ostatnio ustaliliśmy • '+e.history850.at(-1).answer:'Jeszcze nic nie ustaliliśmy.';
+}

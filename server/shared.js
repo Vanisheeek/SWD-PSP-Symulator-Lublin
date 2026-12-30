@@ -1,5 +1,8 @@
 'use strict';
 function position(v,e,state){
+ if(v.phase==='ONSITE'&&v.run90){
+  const m=v.run90;return position({phase:'TRAVEL',travelGeometry:m.path,travelTime:m.left,baseRouteSeconds:m.total},e,state);
+ }
  const back=v.phase==='RETURN';
  if(!back&&v.phase!=='TRAVEL')return;
  let path=back?v.returnGeometry:v.travelGeometry;
@@ -39,7 +42,7 @@ function share(rooms,roomName,approved){
      }
     }
     const cars=(e.vehicles||[]).filter(v=>v.phase==='DONE'?e.kwGroup&&!v.refusalReason&&!v.cancelledDispatch&&!v.nextCard88:(e.status==='ACTIVE'||v.phase==='RETURN')).map(v=>({
-     terminal:!!v.terminal845,id:v.id,name:v.name,unit:v.unitName,origin:roomName(r),crew:v.obsada,kind:v.specialistKind,km:v.kwKm||'',
+     water850:v.run90?.state,terminal:!!v.terminal845,id:v.id,name:v.name,unit:v.unitName,origin:roomName(r),crew:v.obsada,kind:v.specialistKind,km:v.kwKm||'',
      phase:v.awaitAlarm?'ASSIGN':v.phase,pos:position(v,e,state),eta:v.phase==='TRAVEL'?v.travelTime:v.phase==='RETURN'?v.returnTime:null
     }));
     if(e.kwGroup){

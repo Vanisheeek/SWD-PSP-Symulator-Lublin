@@ -30,7 +30,7 @@ module.exports=function province({rooms,users,online,approved,ADMIN_UID,requireO
    id:e.id,status:e.kwOtherActive?'ACTIVE':e.status,localDone:e.status!=='ACTIVE',type:e.type,subtype:e.subtype,city:e.city,street:e.street,time:e.time,
    highway:e.highway,approximate:e.approximate,planned:!!e.plannedOuting,jrg:e.kwJrg||e.jrg,last843:e.history843?.at(-1)||null,desc:e.desc,lat:e.lat,lng:e.lng,kdr:e.kdrVehicleId,report:e.reconReport,
    services:Object.keys(e.services||{}).filter(k=>e.services[k]),
-   cars:(e.vehicles||[]).map(v=>({terminal:!!v.terminal845,pos:position(v,e,state),kind:v.specialistKind,km:v.kwKm||'',movement:v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':v.roadStop?'Postój – zgłoszenie':v.phase==='RETURN'?'Powrót':'Dojazd',id:v.id,unit:v.unitName,phase:v.awaitAlarm?'ASSIGN':v.phase,crew:v.obsada}))
+   cars:(e.vehicles||[]).map(v=>({terminal:!!v.terminal845,pos:position(v,e,state),kind:v.specialistKind,km:v.kwKm||'',movement:v.run90?v.run90.state:v.staged?'PKSiŚ':v.toPoint?'Do PKSiŚ':v.roadStop?'Postój – zgłoszenie':v.phase==='RETURN'?'Powrót':'Dojazd',id:v.id,unit:v.unitName,phase:v.awaitAlarm?'ASSIGN':v.phase,crew:v.obsada}))
   }));
   const c=state.currentCPRData;
   if(c)cards.unshift({id:c.id,status:'CPR',time:'—',type:c.type,subtype:c.subtype,city:c.city,street:c.street,desc:c.desc,jrg:c.jrg,lat:c.lat,lng:c.lng,cars:[]});
