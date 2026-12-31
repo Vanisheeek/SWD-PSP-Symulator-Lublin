@@ -71,7 +71,7 @@ var RAW_PROFILES = [
             "SHD-25 MAN TGL",
             2
           ],
-          [
+        [
         "PJRG Dęblin - Masów",
         "Dęblin",
         "Remiza",
@@ -81,7 +81,7 @@ var RAW_PROFILES = [
         [
           [
             "521[L]25",
-            "GCBA 5/36 Scania P360",
+            "GCBA 5/36 Scania P360"
             4
           ]
         ]
