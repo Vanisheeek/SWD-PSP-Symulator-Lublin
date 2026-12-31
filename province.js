@@ -240,7 +240,7 @@ window.provinceUI=(()=>{
   if(mapMode&&!window.L)throw Error('Nie udało się załadować Leaflet. Sprawdź połączenie.');
   const d=modal(mapMode?'Wspólna mapa wojewódzka':'Bilans wojewódzki',1140),bar=row(d);
   const shift=select(bar,[['','Wszystkie zmiany'],[1,'I'],[2,'II'],[3,'III']]);
-  const county=select(bar,[['','Wszystkie komendy'],['lubelski','Lublin'],['opolski','Opole Lubelskie'],['pulawski','Puławy'],['leczynski','Łęczna'],['swidnicki','Świdnik'],['lubartowski','Lubartów']]);
+  const county=select(bar,[['','Wszystkie komendy'],['lubelski','Lublin'],['opolski','Opole Lubelskie'],['pulawski','Puławy'],['leczynski','Łęczna'],['swidnicki','Świdnik'],['krasnicki','Kraśnik'],['rycki','Ryki'],['lubartowski','Lubartów']]);
   const archive=check(bar,'Pokaż też zapisy pustych zmian');
   const info=div(d),box=div(d,null,'pvbox');box.style.height='59vh';
   let map,layer,first=true;
@@ -267,7 +267,7 @@ window.provinceUI=(()=>{
     if(stats.storm){
      weather.push(name+' • '+stats.storm);
      if(mapMode){
-      const center={lubelski:[51.25,22.56],opolski:[51.14,21.97],pulawski:[51.41,21.97],leczynski:[51.305,22.966],swidnicki:[51.16,22.84],lubartowski:[51.53,22.60]}[r.county];
+      const center={lubelski:[51.25,22.56],opolski:[51.14,21.97],pulawski:[51.41,21.97],leczynski:[51.305,22.966],swidnicki:[51.16,22.84],krasnicki:[50.927,22.249],rycki:[51.617,21.942],lubartowski:[51.53,22.60]}[r.county];
       const label=document.createElement('span');label.textContent=name+' • '+stats.storm+' • położenie orientacyjne';
       L.circle(center,{radius:15000,color:'#693b9b',fillOpacity:.09,weight:2,dashArray:'6 5'}).addTo(layer).bindTooltip(label);
       points.push(center)
@@ -318,7 +318,7 @@ window.provinceUI=(()=>{
  }
  function resetPanel846(){
   const d=popup('Reset zmian • wszystkie komendy',460);
-  const stations=[['lubelski','Lublin'],['opolski','Opole Lubelskie'],['pulawski','Puławy'],['leczynski','Łęczna'],['swidnicki','Świdnik'],['lubartowski','Lubartów']];
+  const stations=[['lubelski','Lublin'],['opolski','Opole Lubelskie'],['pulawski','Puławy'],['leczynski','Łęczna'],['swidnicki','Świdnik'],['krasnicki','Kraśnik'],['rycki','Ryki'],['lubartowski','Lubartów']];
   const county=el(d,'select'),shift=el(d,'select');
   for(const [id,name] of [...stations,['all','Wszystkie komendy']])county.add(new Option(name,id));
   ['I','II','III','Wszystkie zmiany'].forEach((x,i)=>shift.add(new Option(i===3?x:'Zmiana '+x,i+1)));
@@ -398,12 +398,12 @@ window.provinceUI=(()=>{
   choose(r);fitMap()
  }
  function fitMap(){
-  const bounds={lubelski:[[50.86,22.05],[51.53,22.97]],opolski:[[50.95,21.73],[51.34,22.33]],lubartowski:[[51.35,22.18],[51.72,23.03]],swidnicki:[[50.96,22.63],[51.29,23.08]],leczynski:[[51.17,22.66],[51.44,23.27]],pulawski:[[51.26,21.72],[51.68,22.4]]};
+  const bounds={lubelski:[[50.86,22.05],[51.53,22.97]],opolski:[[50.95,21.73],[51.34,22.33]],lubartowski:[[51.35,22.18],[51.72,23.03]],krasnicki:[[50.77,21.81],[51.06,22.48]],rycki:[[51.52,21.61],[51.8,22.25]],swidnicki:[[50.96,22.63],[51.29,23.08]],leczynski:[[51.17,22.66],[51.44,23.27]],pulawski:[[51.26,21.72],[51.68,22.4]]};
   workspaceMap?.fitBounds(bounds[area.value]||[[50.24,21.55],[52.3,24.18]],{animate:false,padding:[8,8]})
  }
  const names834={kw:'Oczekuje na KW',change:'Do poprawy',done:'Zatwierdzony',review:'Kontrola w komendzie',fix:'Zwrócony do JRG',desk:'W opracowaniu',jrg:'W JRG',partial:'Częściowy',osp:'Oczekuje na OSP',base:'Powrót do bazy'};
  const fields834={partial:'Częściowy',rescue:'Ratownicze',size:'Wielkość / rodzaj AF',object:'Obiekt',owner:'Właściciel / poszkodowany',cause:'Przyczyna',arrival:'Pierwszy dojazd',finish:'Koniec działań',vehicles:'Pojazdy',crew:'Ratownicy',gear:'Sprzęt',injured:'Ranni',dead:'Zgony',evacuated:'Ewakuowani',rescued:'Uratowani',area:'Powierzchnia',water:'Woda (l)',loss:'Straty (tys. zł)',saved:'Uratowane mienie (tys. zł)',measures:'Czynności',actions:'33 • Opis działań',remarks:'34 • Uwagi / odpowiedź dla KW'};
- const reportNo=(r,e)=>e.ewid||({lubelski:'300',opolski:'480',pulawski:'500',leczynski:'460',swidnicki:'530',lubartowski:'450'}[r.county]+'[L]'+String(e.id).padStart(4,'0')+'/'+(e.year||'—'));
+ const reportNo=(r,e)=>e.ewid||({lubelski:'300',opolski:'480',pulawski:'500',leczynski:'460',swidnicki:'530',krasnicki:'440',rycki:'520',lubartowski:'450'}[r.county]+'[L]'+String(e.id).padStart(4,'0')+'/'+(e.year||'—'));
  const reviewReq=(r,e,mode,extra={})=>req('review',{county:r.county,id:r.id,card:e?.id,mode,...extra});
  let drawBuffer;
  function buffer(){
@@ -542,7 +542,7 @@ window.provinceUI=(()=>{
   desk.view='map';
   dutyLabel=div(top,'','pvfill');el(top,'span',user.nick);
   const tools=row(desk);
-  area=select(tools,[['','Wszystkie komendy'],['lubelski','SKKM Lublin'],['opolski','SKKP Opole Lubelskie'],['pulawski','SKKP Puławy'],['leczynski','SKKP Łęczna'],['swidnicki','SKKP Świdnik'],['lubartowski','SKKP Lubartów']]);
+  area=select(tools,[['','Wszystkie komendy'],['lubelski','SKKM Lublin'],['opolski','SKKP Opole Lubelskie'],['pulawski','SKKP Puławy'],['leczynski','SKKP Łęczna'],['swidnicki','SKKP Świdnik'],['krasnicki','SKKP Kraśnik'],['rycki','SKKP Ryki'],['lubartowski','SKKP Lubartów']]);
   shift=select(tools,[['','Wszystkie zmiany'],[1,'Zmiana I'],[2,'Zmiana II'],[3,'Zmiana III']]);
   stage=select(tools,[['live','Aktywne i CPR'],['all','Wszystkie zdarzenia'],['past','Zakończone']]);
   filter=input(tools,'Szukaj po ID, adresie lub opisie');
@@ -611,7 +611,7 @@ window.provinceUI=(()=>{
    for(const r of selected){
     if(wx.checked&&r.stats?.storm){
      const t=document.createElement('span');t.textContent=roomLabel(roomKey(r))+' • '+r.stats.storm+' (obszar orientacyjny)';
-     L.circle({lubelski:[51.25,22.56],opolski:[51.14,21.97],pulawski:[51.41,21.97],leczynski:[51.305,22.966],swidnicki:[51.16,22.84],lubartowski:[51.53,22.60]}[r.county],{radius:15000,color:'#693b9b',fillOpacity:.08,weight:2,dashArray:'6 5'}).addTo(layer).bindTooltip(t)
+     L.circle({lubelski:[51.25,22.56],opolski:[51.14,21.97],pulawski:[51.41,21.97],leczynski:[51.305,22.966],swidnicki:[51.16,22.84],krasnicki:[50.927,22.249],rycki:[51.617,21.942],lubartowski:[51.53,22.60]}[r.county],{radius:15000,color:'#693b9b',fillOpacity:.08,weight:2,dashArray:'6 5'}).addTo(layer).bindTooltip(t)
     }
     if(traffic.checked)for(const path of r.stats?.roads||[])L.polyline(path,{weight:5,color:'#cf1717'}).addTo(layer);
     for(const e of r.events){
@@ -781,7 +781,7 @@ window.provinceUI=(()=>{
     }
     if(!e.localDone&&r.players.length&&e.status==='ACTIVE'&&e.type!=='PZR')button(details,'Żądaj meldunku',()=>sendReport(r,e));
     title(details,'Karta '+e.id+' • '+e.type);
-    if(e.type!=='PZR'&&e.status!=='CPR'&&(e.ewid||e.year))div(details,'EWID • '+(e.ewid||({lubelski:'300',opolski:'480',pulawski:'500',leczynski:'460',swidnicki:'530',lubartowski:'450'}[r.county]+'[L]'+String(e.id).padStart(4,'0')+'/'+e.year)));
+    if(e.type!=='PZR'&&e.status!=='CPR'&&(e.ewid||e.year))div(details,'EWID • '+(e.ewid||({lubelski:'300',opolski:'480',pulawski:'500',leczynski:'460',swidnicki:'530',krasnicki:'440',rycki:'520',lubartowski:'450'}[r.county]+'[L]'+String(e.id).padStart(4,'0')+'/'+e.year)));
     div(details,[e.subtype,e.jrg,e.report,e.kdr?'KDR '+e.kdr:'',e.services?.join(', ')].filter(Boolean).join('\n'));
     if(!stationMode)for(const v of e.cars)div(details,v.id+' • '+v.unit+' • '+(phase[v.phase]||v.phase)+' • '+(v.crew||0)+' os.');
     if(e.lat&&e.lng){const a=el(details,'a','Pokaż na mapie ↗');a.href='https://www.openstreetmap.org/?mlat='+Number(e.lat)+'&mlon='+Number(e.lng)+'#map=17/'+Number(e.lat)+'/'+Number(e.lng);a.target='_blank';a.rel='noopener noreferrer'}

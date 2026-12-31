@@ -1547,6 +1547,8 @@ function support850(e,n){
  const missing=msg=>(enough?'Nie. ':'Tak. ')+msg;
  if(e.contained||e.overhaul||e.falseAlarmDetected||e.closure||e.finding)return ok('na miejscu wystarczymy.');
  if(!e.reconReport)return 'Nie wiem jeszcze. Trwa rozpoznanie, zaraz dam znać.';
+ const farm=farmReport921(e);
+ if(farm)return farm.sufficient?ok(farm.reason.charAt(0).toLowerCase()+farm.reason.slice(1)):missing(farm.reason);
  const on=cars.filter(x=>x.phase==='ONSITE');
  const sent=cars.filter(x=>x.phase==='TRAVEL'||x.phase==='PREP');
  const trial={...e,vehicles:cars.map(x=>({...x,notified861:e.id}))};
@@ -1588,7 +1590,7 @@ async function radio847(q,raw,channel){
  const cards=active.filter(e=>!e.regionalTrip&&!e.closure);
  const scope=channel?[channel]:active;
  const last=q.pa?.until>Date.now()&&q.pa.until<=Date.now()+121000?q.pa:null;
- const prefix=n.match(/^(?:(?:lublin|opole|pulawy|lubartow|swidnik|leczna) )?(?:998|98) (?:dla )?/);
+ const prefix=n.match(/^(?:(?:lublin|opole|pulawy|lubartow|krasnik|ryki|swidnik|leczna) )?(?:998|98) (?:dla )?/);
  let body=n.slice(prefix?.[0].length||0).replace(/^(?:dla|wywoluje) /,'');
  const speak=(who,msg,event,extra={})=>{
   if(event&&who&&incidentLead(event)?.id===who){
@@ -1683,7 +1685,7 @@ async function radio847(q,raw,channel){
  }
  if(!target)return;
  const tail=follow?'':body.slice(targets.at(-1).i+targets.at(-1).len).trim();
- if(!follow&&targets.length===1&&isSimpleRadioCall(raw)&&!question&&!pendingRadioCalls?.get(channel?'event:'+channel.id:'main')?.items?.length&&/^(?:|zglos sie|zgloscie sie|dla (?:(?:lublin|opole|pulawy|lubartow|swidnik|leczna) )?(?:998|98))$/.test(tail)&&(!channel||source)){
+ if(!follow&&targets.length===1&&isSimpleRadioCall(raw)&&!question&&!pendingRadioCalls?.get(channel?'event:'+channel.id:'main')?.items?.length&&/^(?:|zglos sie|zgloscie sie|dla (?:(?:lublin|opole|pulawy|lubartow|krasnik|ryki|swidnik|leczna) )?(?:998|98))$/.test(tail)&&(!channel||source)){
   const key=(channel?'event:'+channel.id:'main')+'|'+target;
   const prev=calls849.get(key),now=Date.now();
   if(prev)clearTimeout(prev.timer);
@@ -1928,6 +1930,7 @@ function answer900(e,n,raw,lead){
  if(x&&/co z |jak (?:tam|sytuacja)|podaj sytuacje|jak wyglada/.test(n)&&/ladowan|samolot|dzieck|kajak|gospodar|gazociag|pracownik|tory|przejazd|kolej|pociag|pasazer|zaloga|hala|sytuac/.test(n)){
   if(x.k==='flight'&&!x.stage)return 'Do lądowania około '+Math.ceil(Math.max(0,x.at+720-t)/60)+' minut.';
   if(x.k==='rail'&&!x.confirmed)return 'Nie mam jeszcze potwierdzenia od kolei.';
+  if(x.k==='farms'&&e.reconReport)return [x.situation921,farmReport921(e).reason].filter(Boolean).join(' ');
   return e.developmentReport||e.reconReport||'Trwa rozpoznanie.';
  }
  const a=e.ask900;
@@ -1940,7 +1943,7 @@ function answer900(e,n,raw,lead){
  if(/ostatnie ustalenia|co (?:ci |wam )?obiecalem|co ustalilismy/.test(n)&&e.memo900?.length)return [...Object.values(e.status900||{}),e.reserve900?.note].filter(Boolean).join('. ')||e.memo900.at(-1);
  if(/(?:za ile|gdzie|daleko|kiedy).*(?:wsparcie|drabin|ciezk|sredni|podnosnik)/.test(n)){
   const car=incoming861(e).find(v=>/drabin|podnosnik/.test(n)?lift848(v):/ciezk/.test(n)?promised849('heavy',v):/sredni/.test(n)?promised849('medium',v):true);
-  return car?code88(car)+' w drodze, według karty jeszcze około '+Math.ceil(car.travelTime/5)+' min.':'Nie widzę takiego zastępu w drodze na tej karcie.';
+  return car?code88(car)+' w drodze, według karty jeszcze około '+Math.ceil((car.travelTime+(car.queue27?.extra||0))/5)+' min.':'Nie widzę takiego zastępu w drodze na tej karcie.';
  }
  const kind=/ciezk|gcba/.test(n)?'heavy':/sredni|\bgba/.test(n)?'medium':/drabin|podnosnik/.test(n)?'lift':'';
  const remember=msg=>{e.memo900=[...(e.memo900||[]),msg].slice(-8);return msg};

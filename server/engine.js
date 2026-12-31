@@ -1,3 +1,4 @@
+let jamWays;
 const { JSDOM } = require("jsdom"),
   fs = require("node:fs"),
   path = require("node:path"),
@@ -24,8 +25,8 @@ function loadProfiles(file="profiles.js") {
 const programs = new Map();
 function compileCounty(county) {
   if(programs.has(county))return programs.get(county);
-  const local=county==="swidnicki"||county==="lubartowski"||county==="leczynski"||county==="opolski"||county==="pulawski";
-  const {profiles,addresses}=loadProfiles(county==="swidnicki"?"swidnik.js":county==="lubartowski"?"lubartow.js":county==="leczynski"?"leczna.js":county==="pulawski"?"pulawy.js":local?"opole.js":"profiles.js");
+  const local=county==="krasnicki"||county==="rycki"||county==="swidnicki"||county==="lubartowski"||county==="leczynski"||county==="opolski"||county==="pulawski";
+  const {profiles,addresses}=loadProfiles(county==="krasnicki"?"krasnik.js":county==="rycki"?"ryki.js":county==="swidnicki"?"swidnik.js":county==="lubartowski"?"lubartow.js":county==="leczynski"?"leczna.js":county==="pulawski"?"pulawy.js":local?"opole.js":"profiles.js");
   const program=new vm.Script([profiles,local?"":read("jrg-abakus-index.js"),...["script.js","multiplayer.js","server/commands.js"].map(read)].join("\n;\n"),{filename:county+".js"});
   programs.set(county,{program,addresses});
   return programs.get(county);
@@ -40,6 +41,7 @@ module.exports = async function engine(saved, sound, county="lubelski") {
     storageQuota: 10000000,
   });
   const w = dom.window;
+  if(county==="lubelski")Object.defineProperty(w,"swdJamWays",{configurable:true,get(){return jamWays??=JSON.parse(read("zatory.js").split("window.swdJamWays=")[1].trim().replace(/;$/, ""))}});
   const lifetime = new AbortController();
   Object.defineProperty(w.HTMLElement.prototype, "innerText", {
     get() {

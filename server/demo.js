@@ -23,7 +23,7 @@ const files = new Set([
   "admin.js",
   "script.js",
   "profiles.js",
-  "lubartow.js", "lubartow-mapa.js", "audio/lubartow/selektllb.wav", "audio/opole/selektlop.wav", "swidnik.js","swidnik-mapa.js","leczna.js", "leczna-mapa.js", "audio/leczna/selekt.wav", "opole.js", "opole-mapa.js", "pulawy.js", "pulawy-mapa.js", "zatory.js",
+  "lubartow.js", "lubartow-mapa.js", "audio/lubartow/selektllb.wav", "audio/opole/selektlop.wav", "krasnik.js","krasnik-mapa.js","ryki.js","ryki-mapa.js","swidnik.js","swidnik-mapa.js","leczna.js", "leczna-mapa.js", "audio/leczna/selekt.wav", "opole.js", "opole-mapa.js", "pulawy.js", "pulawy-mapa.js", "zatory.js",
   "audio/pulawy/selekt.wav", "audio/pulawy/nowe-zgloszenie.mp3", "audio/opole/selekt.wav",
   "jrg-abakus-index.js",
   "jrg-map-county.png",

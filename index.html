@@ -137,7 +137,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
             <div class="modal-body" style="background: #fff;">
                 <div class="form-title" style="color: #b30000;">Formatka zgłoszenia z Centrum Powiadamiania Ratunkowego</div>
                 <div style="margin-bottom: 6px; padding: 4px; background: #fff0f0; border: 1px solid #ffcccc;">
-                    <b>ID CPR:</b> <span id="cpr-id">WCPR-2026-9932</span><br>
+                    <b>ID CPR:</b> <span id="cpr-id">—</span><br>
                     <b>Miejscowość:</b> <span id="cpr-city">Lublin</span><br>
                     <b>Adres:</b> <span id="cpr-street">al. Spółdzielczości Pracy 36</span><br>
                     <b>Zgłaszający:</b> <span id="cpr-caller">Jan Kowalski (tel. 601-234-567)</span>
@@ -166,7 +166,7 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
         <div class="status-box" style="margin-left: auto;">Transmisja</div>
         <div class="status-box">Stan SIWCPR: Stan połączenia: OK</div>
         <div class="status-box">Terminale statusów</div>
-        <div class="status-box" id="clock-box" style="white-space:pre-line; text-align:center; line-height:1.35; min-width:190px;">Środa, 15.07.2026 • Lato&#10;08:15:00&#10;☀ Dzień | Prędkość 1×</div>
+        <div class="status-box" id="clock-box" style="white-space:pre-line; text-align:center; line-height:1.35; min-width:190px;">Łączenie z zegarem zmiany&#10;08:15:00&#10;☀ Dzień | Prędkość 1×</div>
     </div>
 
     <!-- MODAL: KARTA ZDARZENIA -->
@@ -381,16 +381,16 @@ html:has(#dutySheet),body:has(#dutySheet),#dutySheet{position:static!important;o
     <div class="modal-overlay" id="modal-eremiza-history"><div class="modal-window" style="width:850px;max-width:95vw;height:650px;max-height:90vh"><div class="modal-header"><span>e-Remiza – historia alarmowania OSP</span><div class="modal-close" onclick="closeModal('modal-eremiza-history')">×</div></div><div style="padding:8px">Jednostka: <select id="eremiza-unit" onchange="renderEremizaHistory()"></select></div><div class="modal-body" style="display:grid;grid-template-columns: 1fr 1.4fr;gap:12px;overflow:auto"><div id="eremiza-history-list"></div><div id="eremiza-history-detail"></div></div></div></div>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
-    const countyFiles=sessionStorage.getItem('swd-county')==='swidnicki'?['swidnik.js?v=851','swidnik-mapa.js?v=851']:sessionStorage.getItem('swd-county')==='lubartowski'?['lubartow.js?v=843','lubartow-mapa.js?v=839']:sessionStorage.getItem('swd-county')==='leczynski'?['leczna.js?v=847','leczna-mapa.js?v=836']:sessionStorage.getItem('swd-county')==='pulawski'?['pulawy.js?v=843','pulawy-mapa.js?v=830']:sessionStorage.getItem('swd-county')==='opolski'?['opole.js?v=843','opole-mapa.js?v=824']:['zatory.js?v=830','profiles.js?v=8.12.1-sis5','jrg-abakus-index.js?v=8.10.6'];
+    const countyFiles=sessionStorage.getItem('swd-county')==='krasnicki'?['krasnik.js?v=930','krasnik-mapa.js?v=930']:sessionStorage.getItem('swd-county')==='rycki'?['ryki.js?v=930','ryki-mapa.js?v=930']:sessionStorage.getItem('swd-county')==='swidnicki'?['swidnik.js?v=851','swidnik-mapa.js?v=851']:sessionStorage.getItem('swd-county')==='lubartowski'?['lubartow.js?v=843','lubartow-mapa.js?v=839']:sessionStorage.getItem('swd-county')==='leczynski'?['leczna.js?v=847','leczna-mapa.js?v=836']:sessionStorage.getItem('swd-county')==='pulawski'?['pulawy.js?v=843','pulawy-mapa.js?v=830']:sessionStorage.getItem('swd-county')==='opolski'?['opole.js?v=843','opole-mapa.js?v=824']:['zatory.js?v=830','profiles.js?v=8.12.1-sis5','jrg-abakus-index.js?v=8.10.6'];
     for(const src of countyFiles)document.write('<script src="'+src+'"><\/script>');
     </script>
-    <script src="script.js?v=920"></script>
+    <script src="script.js?v=930"></script>
 <script src="multiplayer.js?v=848"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
 <script src="firebase-config.js?v=8122bh1"></script>
-<script src="province.js?v=851"></script>
-<script src="auth.js?v=851"></script>
+<script src="province.js?v=930"></script>
+<script src="auth.js?v=930"></script>
 </body>
 </html>

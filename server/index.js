@@ -42,11 +42,11 @@ const http = require("node:http").createServer((req, res) =>
   res.end("SWD Lublin"),
 );
 const io = connectServer(http, ORIGIN);
-const rooms = ["lubelski","opolski","pulawski","leczynski","lubartowski","swidnicki"].flatMap(county=>[1, 2, 3].map((id) => ({
+const rooms = ["lubelski","opolski","pulawski","leczynski","lubartowski","swidnicki","krasnicki","rycki"].flatMap(county=>[1, 2, 3].map((id) => ({
   county,
   id,
   players: new Set(),
-  ref: db.child((county==="swidnicki"?"shifts-swidnicki/":county==="lubartowski"?"shifts-lubartowski/":county==="leczynski"?"shifts-leczynski/":county==="pulawski"?"shifts-pulawski/":county==="opolski"?"shifts-opolski/":"shifts/") + id),
+  ref: db.child((county==="krasnicki"?"shifts-krasnicki/":county==="rycki"?"shifts-rycki/":county==="swidnicki"?"shifts-swidnicki/":county==="lubartowski"?"shifts-lubartowski/":county==="leczynski"?"shifts-leczynski/":county==="pulawski"?"shifts-pulawski/":county==="opolski"?"shifts-opolski/":"shifts/") + id),
   queue: Promise.resolve(),
 })));
 const online = new Set(),
@@ -84,7 +84,7 @@ function notice() {
   const ids = [...new Set(Array.from(online, (s) => s.uid))];
   for (const s of online) {
     const u = users.get(s.uid);
-    const offset=s.county==="swidnicki"?15:s.county==="lubartowski"?12:s.county==="leczynski"?9:s.county==="pulawski"?6:s.county==="opolski"?3:0;
+    const offset=s.county==="krasnicki"?18:s.county==="rycki"?21:s.county==="swidnicki"?15:s.county==="lubartowski"?12:s.county==="leczynski"?9:s.county==="pulawski"?6:s.county==="opolski"?3:0;
     s.emit("account", {
       ...u, county:s.county,
       canProvince:province.entitled(s),provinceDuty:!!s.provinceDuty,
@@ -353,6 +353,7 @@ async function handle(s, q) {
       try{
         if(q.op!=='import'&&old){
           const prev=old.state().shiftStats||{};
+          next.state().shiftStats.annual27=prev.annual27||{};
           next.state().shiftStats.archive=[prev.duty,...(Array.isArray(prev.archive)?prev.archive:[])].filter(Boolean).slice(0,14);
         }
         requireOk(allowed());
@@ -396,7 +397,7 @@ async function handle(s, q) {
 const alias = /^([a-z0-9_]{3,24})@nick\.swd-psp\.invalid$/;
 io.use(async (s, next) => {
   try {
-    s.county=s.handshake.auth.county==="swidnicki"?"swidnicki":s.handshake.auth.county==="lubartowski"?"lubartowski":s.handshake.auth.county==="leczynski"?"leczynski":s.handshake.auth.county==="skkw"?"skkw":s.handshake.auth.county==="pulawski"?"pulawski":s.handshake.auth.county==="opolski"?"opolski":"lubelski";
+    s.county=s.handshake.auth.county==="krasnicki"?"krasnicki":s.handshake.auth.county==="rycki"?"rycki":s.handshake.auth.county==="swidnicki"?"swidnicki":s.handshake.auth.county==="lubartowski"?"lubartowski":s.handshake.auth.county==="leczynski"?"leczynski":s.handshake.auth.county==="skkw"?"skkw":s.handshake.auth.county==="pulawski"?"pulawski":s.handshake.auth.county==="opolski"?"opolski":"lubelski";
     const t = await auth.verifyIdToken(s.handshake.auth.token, true);
     const name = t.email?.match(alias)?.[1],
       nick = s.handshake.auth.nick;
