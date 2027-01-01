@@ -847,7 +847,7 @@ async function staffRadioConversation(q,text,selected){
 
 
 async function communicatorCommand(q){
- const text=clean(q.text,1000).trim(), recipient=clean(q.recipient,100), unit=unitsPSP.find(u=>u.name===recipient&&/^JRG/.test(u.name));
+ const text=clean(q.text,1000).trim(), recipient=clean(q.recipient,100), unit=unitsPSP.find(u=>u.name===recipient&&/^P?JRG/.test(u.name));
  checkCommand(text&&(unit||['SKKW','Dyspozytorzy'].includes(recipient)),"Nieprawidłowy adresat.");
  const sender=clean(String(q.operator||'Dyspozytor'),100);
  communicatorAdd(sender,recipient,text);
@@ -1475,7 +1475,7 @@ function kwPlatoon(mode,id,operator){
 
 function kwOptions834(){
  const p=regional.kw;
- return {units:unitsPSP.filter(u=>/^JRG/.test(u.name)&&unitExactLocations[u.name]).map(u=>u.name),
+ return {units:unitsPSP.filter(u=>/^P?JRG/.test(u.name)&&unitExactLocations[u.name]).map(u=>u.name),
   inspection:p&&!['plan','end'].includes(p.state)?p.unit+' • '+kwLabel(p):'',
   groups:isDistrictDesk?[]:Object.entries(localGroups).map(([id,g])=>[id,g.name]),places:isDistrictDesk?[]:regionalCities.map(x=>x[0])};
 }

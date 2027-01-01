@@ -14,7 +14,8 @@ var RAW_PROFILES = [
     ],
     "bbox": "21.615546,51.529181,22.243047,51.79505",
     "jrgList": [
-      "JRG Ryki"
+      "JRG Ryki",
+      "PJRG Dęblin - Masów"
     ],
     "defaultTown": "Ryki",
     "psp": [
@@ -57,11 +58,6 @@ var RAW_PROFILES = [
             3
           ],
           [
-            "521[L]25",
-            "GCBA 5/32 Scania P450 (arch.)",
-            3
-          ],
-          [
             "521[L]26",
             "GCBA 5/40 MAN TGM",
             3
@@ -70,8 +66,10 @@ var RAW_PROFILES = [
             "521[L]53",
             "SHD-25 MAN TGL",
             2
-          ],
-        [
+          ]
+        ]
+      ],
+      [
         "PJRG Dęblin - Masów",
         "Dęblin",
         "Remiza",
@@ -81,11 +79,12 @@ var RAW_PROFILES = [
         [
           [
             "521[L]25",
-            "GCBA 5/36 Scania P360"
+            "GCBA 5/36 Scania P360",
             4
           ]
         ]
       ]
+    ],
     "osp": [
       [
         "OSP KSRG Ryki",

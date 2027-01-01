@@ -99,6 +99,22 @@ module.exports = async function engine(saved, sound, county="lubelski") {
         for(const x of [...(saved.plannedOutings||[]),...(saved.eremizaRecords||[])])if(x.unit===oldName)x.unit=newName;
       }
     }
+    if(county==='rycki'){
+      const id='521[L]25',old='JRG Ryki',post='PJRG Dęblin - Masów';
+      const target=profile.unitsPSP.find(u=>u.name===post&&u.vehicles.some(v=>v.id===id));
+      const from=saved.unitsPSP?.find(u=>u.name===old);
+      if(target&&from&&!profile.unitsPSP.find(u=>u.name===old)?.vehicles.some(v=>v.id===id)){
+        const prior=from.vehicles.find(v=>v.id===id);
+        from.vehicles=from.vehicles.filter(v=>v.id!==id);
+        let dest=saved.unitsPSP.find(u=>u.name===post);
+        if(!dest){dest={...target,vehicles:[]};saved.unitsPSP.push(dest)}
+        if(prior&&!dest.vehicles.some(v=>v.id===id))dest.vehicles.push(prior);
+        for(const e of saved.events||[])for(const v of e.vehicles||[]){
+          if(v.id===id&&v.unitName===old&&v.phase!=='DONE')v.unitName=post;
+        }
+        for(const q of saved.plannedOutings||[])if(q.vehicleId===id&&q.unit===old&&['scheduled','departed','returning','linked'].includes(q.state))q.unit=post;
+      }
+    }
     const active = new Set();
     for (const e of saved.events || []) {
       for (const v of e.vehicles || []) {

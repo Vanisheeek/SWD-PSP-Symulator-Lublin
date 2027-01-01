@@ -5291,6 +5291,7 @@ function districtStaff842(n){
  switch(n){
   case 'JRG Kraśnik':return 9;
   case 'JRG Ryki':return 9;
+  case 'PJRG Dęblin - Masów':return 4;
   case 'JRG Puławy':return 10;
   case 'JRG Łęczna':return 8;
   case 'JRG Lubartów':return 9;
@@ -5301,7 +5302,7 @@ function districtStaff842(n){
   default:return 0;
  }
 }
-function staffLimit(u){const n=typeof u==='string'?u:u?.name;return districtStaff842(n)||(/^JRG\s*1\b/i.test(n)?17:/^JRG\s*(?:[2-6]\b|Bełżyce|Bychawa)/i.test(n)?8:0);}
+function staffLimit(u){const n=typeof u==='string'?u:u?.name;return districtStaff842(n)||(/^P?JRG\s*1\b/i.test(n)?17:/^P?JRG\s*(?:[2-6]\b|Bełżyce|Bychawa)/i.test(n)?8:0);}
 function serviceDay(){
  return Date.parse(simClockBaseDate+'T00:00:00Z')/86400000+Math.floor((simClockSeconds-28800)/86400);
 }
@@ -5844,7 +5845,7 @@ async function openDispatchModal() {
         const isPSPUnit = /JRG|KP PSP|KM PSP/i.test(unit.name);
         const type = isPSPUnit ? 'PSP' : 'OSP';
         const hasFreeVehicle = unit.vehicles.some(v => !withdrawn(v)&&!gearKind(v)&&(!isVehicleInCombatAction(v.id) || selectedVehicles.some(sv => sv.id === v.id)));
-        if(isPSPUnit&&!/^JRG\b/i.test(unit.name))continue;
+        if(isPSPUnit&&!/^P?JRG\b/i.test(unit.name))continue;
         if (!closestAvailableByType[type] && hasFreeVehicle && unit.hasLocation) closestAvailableByType[type] = unit.name;
     }
 
@@ -8638,7 +8639,7 @@ function ewTeams8(e){
 }
 function ewSource8(e){
  const teams=ewTeams8(e).filter(x=>!x.relief);
- const jrg=teams.filter(x=>!x.osp&&(/^JRG/i.test(x.unit)||pspParts(x.id)));
+ const jrg=teams.filter(x=>!x.osp&&(/^P?JRG/i.test(x.unit)||pspParts(x.id)));
  return jrg.find(x=>x.id===e.kdrVehicleId)||jrg.find(x=>x.unit===e.kdrUnitName)||jrg.find(x=>x.unit===e.jrg)||jrg[0]||
   teams.find(x=>x.osp&&/\bKSRG\b/i.test(x.unit))||teams.find(x=>x.osp);
 }
@@ -9656,7 +9657,7 @@ function openCommunicator(){
  if(communicatorPanel?.isConnected)communicatorPanel.remove();
  const d=extraDialog('Komunikator służbowy – symulator',700);communicatorPanel=d;
  if(window.provinceUI)extraButton(d,'Wiadomości SKKW • gracze',()=>provinceUI.contacts());
- const recipient=document.createElement('select');for(const name of ['Dyspozytorzy','SKKW',...unitsPSP.filter(u=>/^JRG/.test(u.name)).map(u=>u.name)])recipient.add(new Option(name==='SKKW'?(window.provinceUI?.available().length?'SKKW • dyżurny':'SKKW (symulacja)'):name,name));d.append(recipient);
+ const recipient=document.createElement('select');for(const name of ['Dyspozytorzy','SKKW',...unitsPSP.filter(u=>/^P?JRG/.test(u.name)).map(u=>u.name)])recipient.add(new Option(name==='SKKW'?(window.provinceUI?.available().length?'SKKW • dyżurny':'SKKW (symulacja)'):name,name));d.append(recipient);
  const logs=document.createElement('pre');logs.style.cssText='height:260px;overflow:auto;white-space:pre-wrap;background:white;border:1px solid #aaa;padding:8px';d.append(logs);
  const hint=document.createElement('div');hint.textContent='Dyspozycja do PA: „wyjazd 302-21 do karty 12” lub „zawróć 302-21”. Podaj dokładny kryptonim i ID zapisanej karty.';d.append(hint);
  const input=document.createElement('input');input.placeholder='Wpisz wiadomość';input.maxLength=1000;input.style.width='78%';d.append(input);
@@ -9770,7 +9771,7 @@ function routineRadioTick(){
  if(!routineRadioAt){routineRadioAt=now+(12+Math.random()*12)*60000;return;}
  if(now<routineRadioAt)return;
  routineRadioAt=now+(12+Math.random()*12)*60000;
- const choices=unitsPSP.filter(u=>/^JRG/.test(u.name)&&u.vehicles.some(v=>!withdrawn(v)&&v.status==='green'&&!gearKind(v)));
+ const choices=unitsPSP.filter(u=>/^P?JRG/.test(u.name)&&u.vehicles.some(v=>!withdrawn(v)&&v.status==='green'&&!gearKind(v)));
  if(!choices.length)return;const u=choices[Math.floor(Math.random()*choices.length)],v=u.vehicles.find(v=>!withdrawn(v)&&v.status==='green'&&!gearKind(v));
  logToMainRadio(v.id+' ➔ '+currentCountyCallsign,'Próba łączności ze stanowiskiem, jak mnie odbieracie?','#ffcc00',true);
 }
@@ -14795,7 +14796,7 @@ function tick90(){
  }
 }
 function invite90(){
- const s=state90(),units=unitsPSP.filter(u=>/^JRG/.test(u.name)&&u.vehicles.some(v=>waterValue(v)&&ospExtraAvailable(v)));
+ const s=state90(),units=unitsPSP.filter(u=>/^P?JRG/.test(u.name)&&u.vehicles.some(v=>waterValue(v)&&ospExtraAvailable(v)));
  if(units.length<3)return;
  const list=[];
  while(list.length<3){
@@ -14803,7 +14804,7 @@ function invite90(){
   list.push(outingPick(u.vehicles.filter(v=>/^G(C|L)?BA/.test(v.name)&&ospExtraAvailable(v)))?.id);
  }
  if(list.some(x=>!x))return;
- const pk=outingPick(unitsPSP.filter(u=>/^JRG/.test(u.name)&&unitExactLocations[u.name]));
+ const pk=outingPick(unitsPSP.filter(u=>/^P?JRG/.test(u.name)&&unitExactLocations[u.name]));
  const target=outingPick([['Radom',51.4027,21.1471],['Rzeszów',50.0412,21.9991]]);
  const p=s.platoon={active:true,stage:'Kompletowanie',list,pk:pk.name,target,expires:simClockSeconds+3600};
  call90('platoon','SKKW Lublin','Przygotuj pluton gaśniczy do wsparcia poza województwem. '+plan90(p)+' Po zbiórce czekaj na decyzję. Urządzenia → Dyżurny SKKM → Pluton.');
